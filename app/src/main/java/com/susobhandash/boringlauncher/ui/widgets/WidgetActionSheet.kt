@@ -1,0 +1,418 @@
+package com.susobhandash.boringlauncher.ui.widgets
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.AspectRatio
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.OpenWith
+import androidx.compose.material.icons.outlined.Remove
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.susobhandash.boringlauncher.core.model.GridSpec
+import com.susobhandash.boringlauncher.data.db.BuiltinWidgetType
+import com.susobhandash.boringlauncher.data.db.HomePlacementEntity
+import com.susobhandash.boringlauncher.data.db.PlacementItemType
+import com.susobhandash.boringlauncher.ui.components.ActionSheetQuickBar
+import com.susobhandash.boringlauncher.ui.components.QuickBarAction
+import com.susobhandash.boringlauncher.ui.theme.tactilePressScale
+
+/**
+ * Long-press context sheet for built-in and 3rd-party widgets with a fixed top bar
+ * (Move, Resize, Options, Remove) and variable widget controls below.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun WidgetActionSheet(
+    placement: HomePlacementEntity,
+    activeGrid: GridSpec,
+    title: String,
+    onStartEdgeResize: () -> Unit,
+    onResize: (newSpanCols: Int, newSpanRows: Int) -> Unit,
+    onToggleTransparentBackground: (Boolean) -> Unit,
+    onUpdateClockConfig: (ClockWidgetConfig) -> Unit,
+    onEditScribble: () -> Unit,
+    onStartMove: () -> Unit,
+    onRemove: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val isClock = placement.itemType == PlacementItemType.BUILTIN_WIDGET.name &&
+        placement.builtinWidgetType == BuiltinWidgetType.CLOCK.name
+    val isScribble = placement.itemType == PlacementItemType.BUILTIN_WIDGET.name &&
+        placement.builtinWidgetType == BuiltinWidgetType.SCRIBBLE_PAD.name
+    val appearance = WidgetAppearanceConfig.parse(placement.widgetConfigJson)
+
+    var showSizeSteppers by remember { mutableStateOf(false) }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+
+            ActionSheetQuickBar(
+                actions = listOf(
+                    QuickBarAction(
+                        icon = Icons.Outlined.OpenWith,
+                        label = "Move",
+                        onClick = {
+                            onDismiss()
+                            onStartMove()
+                        }
+                    ),
+                    QuickBarAction(
+                        icon = Icons.Outlined.AspectRatio,
+                        label = "Resize",
+                        onClick = {
+                            onDismiss()
+                            onStartEdgeResize()
+                        }
+                    ),
+                    QuickBarAction(
+                        icon = if (isScribble) Icons.Outlined.EditNote else Icons.Outlined.Tune,
+                        label = if (isScribble) "Edit" else "Size Grid",
+                        onClick = {
+                            if (isScribble) {
+                                onDismiss()
+                                onEditScribble()
+                            } else {
+                                showSizeSteppers = !showSizeSteppers
+                            }
+                        }
+                    ),
+                    QuickBarAction(
+                        icon = Icons.Outlined.DeleteOutline,
+                        label = "Remove",
+                        destructive = true,
+                        onClick = {
+                            onDismiss()
+                            onRemove()
+                        }
+                    )
+                )
+            )
+
+            if (showSizeSteppers) {
+                HorizontalDivider()
+                Text(
+                    text = "Exact Grid Span",
+                    style = MaterialTheme.typography.labelLarge
+                )
+                WidgetStepperRow(
+                    label = "Width (cells)",
+                    value = placement.spanCols,
+                    min = 1,
+                    max = activeGrid.columns,
+                    onChange = { onResize(it, placement.spanRows) }
+                )
+                WidgetStepperRow(
+                    label = "Height (cells)",
+                    value = placement.spanRows,
+                    min = 1,
+                    max = activeGrid.rows,
+                    onChange = { onResize(placement.spanCols, it) }
+                )
+            }
+
+            if (isClock) {
+                val clockConfig = ClockWidgetConfig.parse(placement.widgetConfigJson)
+                val previewNow = remember { java.time.LocalDateTime.now() }
+                val activeStyles = if (clockConfig.isAnalog) {
+                    ClockStyle.analogStyles
+                } else {
+                    ClockStyle.digitalStyles
+                }
+
+                HorizontalDivider()
+                Text(
+                    text = "Clock Mode",
+                    style = MaterialTheme.typography.labelLarge
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = !clockConfig.isAnalog,
+                        onClick = {
+                            if (clockConfig.isAnalog) {
+                                onUpdateClockConfig(
+                                    clockConfig.copy(style = ClockStyle.EDITORIAL_BAR)
+                                )
+                            }
+                        },
+                        label = { Text("Digital") }
+                    )
+                    FilterChip(
+                        selected = clockConfig.isAnalog,
+                        onClick = {
+                            if (!clockConfig.isAnalog) {
+                                onUpdateClockConfig(
+                                    clockConfig.copy(style = ClockStyle.CLASSIC_SWISS)
+                                )
+                            }
+                        },
+                        label = { Text("Analog") }
+                    )
+                    if (!clockConfig.isAnalog) {
+                        FilterChip(
+                            selected = clockConfig.use24Hour,
+                            onClick = {
+                                onUpdateClockConfig(clockConfig.copy(use24Hour = !clockConfig.use24Hour))
+                            },
+                            label = { Text("24-Hour") }
+                        )
+                    }
+                }
+
+                Text(
+                    text = if (clockConfig.isAnalog) "Analog Faces" else "Digital Styles",
+                    style = MaterialTheme.typography.labelLarge
+                )
+
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(activeStyles, key = { it.name }) { candidate ->
+                        val selected = candidate == clockConfig.style
+                        val cardInteraction = remember { MutableInteractionSource() }
+                        val cardBg by animateColorAsState(
+                            targetValue = if (selected) {
+                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerLow
+                            },
+                            animationSpec = tween(200),
+                            label = "clockPreviewBg"
+                        )
+                        val cardScale by animateFloatAsState(
+                            targetValue = if (selected) 1.03f else 1f,
+                            animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+                            label = "clockPreviewScale"
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = cardBg,
+                            border = BorderStroke(
+                                width = if (selected) 1.8.dp else 1.dp,
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.outlineVariant
+                                }
+                            ),
+                            modifier = Modifier
+                                .width(118.dp)
+                                .tactilePressScale(cardInteraction, pressedScale = 0.93f)
+                                .graphicsLayer {
+                                    scaleX = cardScale
+                                    scaleY = cardScale
+                                }
+                                .clip(RoundedCornerShape(18.dp))
+                                .clickable(
+                                    interactionSource = cardInteraction,
+                                    indication = null,
+                                    onClick = {
+                                        onUpdateClockConfig(clockConfig.copy(style = candidate))
+                                    }
+                                )
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                ClockFaceContent(
+                                    config = ClockWidgetConfig(
+                                        style = candidate,
+                                        use24Hour = clockConfig.use24Hour
+                                    ),
+                                    now = previewNow,
+                                    previewMode = true,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(64.dp)
+                                )
+                                Text(
+                                    text = candidate.displayName,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    maxLines = 1
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = if (selected) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainerHigh
+                                    }
+                                ) {
+                                    Text(
+                                        text = candidate.vibeTag,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (selected) {
+                                            MaterialTheme.colorScheme.onPrimary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (isScribble) {
+                HorizontalDivider()
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { showSizeSteppers = !showSizeSteppers }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Tune,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(14.dp))
+                        Text(
+                            text = "Exact Grid Span (${placement.spanCols}×${placement.spanRows})",
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                    }
+                }
+            }
+
+            HorizontalDivider()
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable {
+                        onToggleTransparentBackground(!appearance.transparentBackground)
+                    }
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Transparent Background",
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        text = "Hide card fill & border so widget floats on wallpaper",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Switch(
+                    checked = appearance.transparentBackground,
+                    onCheckedChange = onToggleTransparentBackground
+                )
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+        }
+    }
+}
+
+@Composable
+private fun WidgetStepperRow(
+    label: String,
+    value: Int,
+    min: Int,
+    max: Int,
+    onChange: (Int) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(text = label, style = MaterialTheme.typography.bodyMedium)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(
+                onClick = { if (value > min) onChange(value - 1) },
+                enabled = value > min
+            ) {
+                Icon(Icons.Outlined.Remove, contentDescription = "Decrease $label")
+            }
+            Text(
+                text = value.toString(),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold
+            )
+            IconButton(
+                onClick = { if (value < max) onChange(value + 1) },
+                enabled = value < max
+            ) {
+                Icon(Icons.Outlined.Add, contentDescription = "Increase $label")
+            }
+        }
+    }
+}

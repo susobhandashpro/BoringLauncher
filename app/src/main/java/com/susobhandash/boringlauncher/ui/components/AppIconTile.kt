@@ -1,0 +1,168 @@
+package com.susobhandash.boringlauncher.ui.components
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.susobhandash.boringlauncher.core.model.InstalledApp
+import com.susobhandash.boringlauncher.data.apps.InstalledAppsRepository
+import com.susobhandash.boringlauncher.data.db.AppOverrideEntity
+import com.susobhandash.boringlauncher.ui.theme.BoringThemeTokens
+import com.susobhandash.boringlauncher.ui.theme.tactilePressScale
+import com.susobhandash.boringlauncher.ui.theme.withWallpaperShadow
+
+/**
+ * Reusable app icon + optional label tile for Home grid, Dock, Folders, and App Drawer.
+ * Applies active icon pack, themed icon mode, icon shape, icon scale, press spring, and shadow legibility.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun AppIconTile(
+    app: InstalledApp,
+    appsRepository: InstalledAppsRepository,
+    onClick: () -> Unit,
+    onLongPress: () -> Unit,
+    modifier: Modifier = Modifier,
+    override: AppOverrideEntity? = null,
+    labelOverride: String? = null,
+    showLabel: Boolean = true,
+    iconSize: Dp = 48.dp,
+    labelColor: Color? = null,
+    isMoveSource: Boolean = false,
+    enableLongPress: Boolean = true,
+    useDrawerIconPack: Boolean = false
+) {
+    val tokens = BoringThemeTokens.surfaces
+    val visuals = BoringThemeTokens.visuals
+    val interactionSource = remember { MutableInteractionSource() }
+    val renderConfig = visuals.renderConfigFor(
+        customIconPack = override?.customIconPack,
+        customIconDrawable = override?.customIconDrawable,
+        useDrawerIconPack = useDrawerIconPack
+    )
+
+    val iconBitmap by produceState<ImageBitmap?>(
+        initialValue = null,
+        key1 = app.appKey,
+        key2 = renderConfig
+    ) {
+        value = appsRepository.getAppIcon(app.appKey, renderConfig)
+    }
+
+    val resolvedLabel = labelOverride ?: override?.customLabel ?: app.label
+    val scaledIconSize = iconSize * visuals.iconScale
+    val highlightShape = RoundedCornerShape(16.dp)
+    val resolvedLabelColor = labelColor ?: tokens.contentOnOverlay
+    val labelStyle = if (labelColor == Color.White) {
+        MaterialTheme.typography.labelSmall.withWallpaperShadow()
+    } else {
+        MaterialTheme.typography.labelSmall
+    }
+
+    Column(
+        modifier = modifier
+            .tactilePressScale(interactionSource, pressedScale = 0.92f)
+            .clip(highlightShape)
+            .then(
+                if (isMoveSource) {
+                    Modifier
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.22f))
+                        .border(1.5.dp, MaterialTheme.colorScheme.primary, highlightShape)
+                } else {
+                    Modifier
+                }
+            )
+            .then(
+                if (enableLongPress) {
+                    Modifier.combinedClickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                        onClick = onClick,
+                        onLongClick = onLongPress
+                    )
+                } else {
+                    Modifier.clickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                        onClick = onClick
+                    )
+                }
+            )
+            .padding(horizontal = 4.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .size(scaledIconSize)
+                .clip(visuals.iconShape),
+            contentAlignment = Alignment.Center
+        ) {
+            if (iconBitmap != null) {
+                Image(
+                    bitmap = iconBitmap!!,
+                    contentDescription = resolvedLabel,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(tokens.cardContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = resolvedLabel.take(1).uppercase(),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = tokens.contentOnOverlay,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        }
+
+        if (showLabel) {
+            Spacer(modifier = Modifier.height(5.dp))
+            Text(
+                text = resolvedLabel,
+                style = labelStyle,
+                color = resolvedLabelColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}

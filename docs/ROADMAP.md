@@ -1,0 +1,91 @@
+# Custom Android Launcher — Phased Build Roadmap
+
+**Strategy:** Build intuitively from basic core interactions up to advanced customization—verifying each phase on **Android 14+ Phone & Tablet** before moving forward.
+
+---
+
+## Phase 0 — Project Scaffold & Architecture Foundation
+**Goal:** Clean Kotlin + Jetpack Compose project ready to run as an Android Home launcher.
+- Set up Gradle project (Android 14+ / API 34+, Kotlin, Jetpack Compose, Material 3, Room, DataStore).
+- Register `CATEGORY_HOME` / `CATEGORY_DEFAULT` launcher activity, edge-to-edge insets, and predictive back handling.
+- Implement adaptive `WindowSizeClass` shell distinguishing **Phone** (5-icon dock) and **Tablet** (8-icon dock, tablet grid density).
+- Wire **Long-press on empty home space → Launcher Settings** shell.
+
+**Exit Criteria:** Installs cleanly, selectable as default Home app, renders empty adaptive Phone/Tablet home + dock + Launcher Settings screen.
+
+---
+
+## Phase 1 — Core Home Grid, Dock & Categorized A–Z Drawer (Basic UX First)
+**Goal:** A clean, fast daily-driver launcher for organizing and launching apps.
+- App discovery via `LauncherApps` (icon + label + system category metadata).
+- **Multi-page home grid:** Place, move, reorder, and remove app icons; persistent **5-icon (Phone) / 8-icon (Tablet) dock**.
+- **Swipe-up App Drawer:**
+  - **Default view:** A–Z grouped by letter sections with **top strips**.
+  - **Categorized view:** **Bottom category bar**, **auto-seeded** from Android app categories with user customization (add/rename/reassign).
+  - **Hidden apps:** Basic hide/unhide toggle from drawer.
+- **Long-press app menu:** Native Android app shortcuts + App Info / Uninstall / Categorize / Hide.
+
+**Exit Criteria:** Smooth daily app launching, page management, A–Z top-strip drawer, bottom-bar auto-seeded categories, and hidden apps.
+
+---
+
+## Phase 2 — Folders & Essential Gestures
+**Goal:** Grouping and core muscle-memory interactions.
+- **Home Folders:** Drag-to-create, rename, and organize icons.
+- **Dual Manual Folder Resizing:**
+  - Resize **folder footprint** on the home grid (1×1 up to custom spans).
+  - Resize **open folder popup grid** (custom rows × columns).
+- **Folder Cover Options:** Standard preview, **minimalist glyph**, or **custom icon**.
+- **Core Gestures:**
+  - **Double-tap empty home space → Lock screen** (`AccessibilityService`, biometric-safe).
+  - Swipe down → System notification shade.
+  - *(Advanced icon/folder swipe-up secondary actions kept lightweight/optional so UI stays intuitive.)*
+
+**Exit Criteria:** Flexible folders (both footprint and popup resizing) + reliable biometric-safe double-tap lock.
+
+---
+
+## Phase 3 — Visual Customization Engine (Minimalist / Material / Frosted)
+**Goal:** Cohesive visual personalization without cluttered settings.
+- **Surface Style Presets:** **Minimalist** (default), **Material** (Material You), and **Frosted** (translucent glass).
+- **Icons:** 3rd-party icon pack discovery (`<queries>`) + default-mode Material You themed icons + per-app override.
+- **Icon Shape & Size:** Mask shapes (circle, squircle, rounded square, etc.) + size scale.
+- **Font Shape & Size:** Curated built-in fonts (+ optional `.ttf`/`.otf` import later), font size scaling, and label visibility toggle.
+
+**Exit Criteria:** Switching Minimalist/Material/Frosted, icon packs, shapes, sizes, or fonts updates home, dock, folders, and drawer consistently.
+
+---
+
+## Phase 4 — 3rd-Party Widgets & Built-In Widget Library (v1)
+**Goal:** Combine Android's widget ecosystem with theme-matched built-in tools.
+- **3rd-Party & System Widgets:** `AppWidgetHost` + `ACTION_APPWIDGET_BIND` flow, move, and tablet/phone responsive resizing (`SizeF`).
+- **Built-In Theme-Synced Widgets (v1):**
+  1. **Clock Widget:** Digital & Analog toggle; tapping opens **system Clock app**.
+  2. **Quick Actions Pane:** **Torch** (`CameraManager`), **Android System Settings**, and **Lock Screen**.
+  3. **Scribble Pad:** **Typed quick notes** that **persist across reboots and lock/unlock cycles**.
+
+**Exit Criteria:** Both 3rd-party widgets and all 3 built-in widgets work reliably across lock/unlock and device restarts.
+
+---
+
+## Phase 5 — Optional Time-Based Wallpaper Engine
+**Goal:** Simple, intuitive local wallpaper rotation.
+- Local image folder selection via SAF (`OPEN_DOCUMENT_TREE`).
+- Two clean modes: **Day / Night** schedule and **Interval rotation**.
+- Apply to **Home**, **Lock screen**, or **Both**, plus optional subtle legibility scrim.
+
+**Exit Criteria:** Reliable background rotation from the chosen local folder without complex configuration.
+
+---
+
+## Phase 6 — Notification Stack, Polish & Multi-Device Backup
+**Goal:** Advanced awareness features and multi-device portability.
+- **Notification Integration (`NotificationListenerService`):**
+  - **Notification dots** on icons.
+  - **Notification Stack Widget:** Active + persisted past notifications directly on home screen; tap launches the source app / notification action.
+- **Advanced Polish (Optional Enhancements):**
+  - Optional biometric lock on Hidden Apps.
+  - Icon/folder swipe-up secondary launch actions.
+- **Export / Import Backup:** Portable JSON export/import of Phone & Tablet layouts, categories, folders, and preferences + quick snapshots.
+
+**Exit Criteria:** Full-featured v1 across phone and tablet, ready to lock for GitHub.

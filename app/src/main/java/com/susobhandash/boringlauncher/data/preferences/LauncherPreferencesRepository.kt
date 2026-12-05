@@ -1,0 +1,405 @@
+package com.susobhandash.boringlauncher.data.preferences
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.susobhandash.boringlauncher.core.model.DeviceFormFactor
+import com.susobhandash.boringlauncher.core.model.DeviceProfileDefaults
+import com.susobhandash.boringlauncher.core.model.DockBackgroundPreset
+import com.susobhandash.boringlauncher.core.model.DockCornerPreset
+import com.susobhandash.boringlauncher.core.model.DockStylePreset
+import com.susobhandash.boringlauncher.core.model.DrawerViewMode
+import com.susobhandash.boringlauncher.core.model.FontFamilyPreset
+import com.susobhandash.boringlauncher.core.model.GridSpec
+import com.susobhandash.boringlauncher.core.model.IconShapePreset
+import com.susobhandash.boringlauncher.core.model.SurfaceStyle
+import com.susobhandash.boringlauncher.core.model.WallpaperScheduleMode
+import com.susobhandash.boringlauncher.core.model.WallpaperTarget
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+private val Context.launcherDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "boring_launcher_prefs"
+)
+
+/**
+ * Persisted launcher preferences covering per-device grids, gestures, and Phase 3 visual customization.
+ */
+data class LauncherPreferences(
+    val surfaceStyle: SurfaceStyle = SurfaceStyle.MINIMALIST,
+    val phoneGrid: GridSpec = DeviceProfileDefaults.defaultPhoneGrid,
+    val tabletGrid: GridSpec = DeviceProfileDefaults.defaultTabletGrid,
+    val doubleTapToLockEnabled: Boolean = true,
+    val swipeDownNotificationsEnabled: Boolean = true,
+    val iconPackPackage: String? = null,
+    val useSeparateDrawerIconPack: Boolean = false,
+    val drawerIconPackPackage: String? = null,
+    val themedIconsEnabled: Boolean = false,
+    val iconShape: IconShapePreset = IconShapePreset.DEFAULT,
+    val iconScale: Float = 1.0f,
+    val fontPreset: FontFamilyPreset = FontFamilyPreset.SYSTEM,
+    val customFontName: String? = null,
+    val fontScale: Float = 1.0f,
+    val showHomeLabels: Boolean = true,
+    val wallpaperEngineEnabled: Boolean = false,
+    val wallpaperFolderUri: String? = null,
+    val wallpaperFolderName: String? = null,
+    val wallpaperScheduleMode: WallpaperScheduleMode = WallpaperScheduleMode.DAY_NIGHT,
+    val wallpaperIntervalHours: Int = 6,
+    val wallpaperTarget: WallpaperTarget = WallpaperTarget.BOTH,
+    val wallpaperScrimAlpha: Float = 0.0f,
+    val wallpaperLastSlot: String? = null,
+    val wallpaperLastIndex: Int = -1,
+    val wallpaperLastAppliedEpochMs: Long = 0L,
+    val dockEnabled: Boolean = true,
+    val dockStyle: DockStylePreset = DockStylePreset.EDGE_SHELF,
+    val dockBackground: DockBackgroundPreset = DockBackgroundPreset.THEME_DEFAULT,
+    val dockOpacity: Float = 0.65f,
+    val dockCorners: DockCornerPreset = DockCornerPreset.SOFT,
+    val dockShowLabels: Boolean = false,
+    val drawerViewMode: DrawerViewMode = DrawerViewMode.ALPHABETICAL
+) {
+    fun gridFor(formFactor: DeviceFormFactor): GridSpec = when (formFactor) {
+        DeviceFormFactor.PHONE -> phoneGrid
+        DeviceFormFactor.TABLET -> tabletGrid
+    }
+}
+
+/**
+ * DataStore-backed repository for launcher-wide visual and per-device layout preferences.
+ */
+class LauncherPreferencesRepository(private val context: Context) {
+
+    val preferences: Flow<LauncherPreferences> = context.launcherDataStore.data.map { prefs ->
+        val surfaceStyle = prefs[KEY_SURFACE_STYLE]
+            ?.let { raw -> SurfaceStyle.entries.firstOrNull { it.name == raw } }
+            ?: SurfaceStyle.MINIMALIST
+
+        val phoneGrid = GridSpec(
+            columns = prefs[KEY_PHONE_COLUMNS] ?: DeviceProfileDefaults.defaultPhoneGrid.columns,
+            rows = prefs[KEY_PHONE_ROWS] ?: DeviceProfileDefaults.defaultPhoneGrid.rows,
+            dockCapacity = prefs[KEY_PHONE_DOCK] ?: GridSpec.PHONE_DOCK_CAPACITY,
+            pageCount = prefs[KEY_PHONE_PAGES] ?: GridSpec.DEFAULT_PAGE_COUNT
+        )
+
+        val tabletGrid = GridSpec(
+            columns = prefs[KEY_TABLET_COLUMNS] ?: DeviceProfileDefaults.defaultTabletGrid.columns,
+            rows = prefs[KEY_TABLET_ROWS] ?: DeviceProfileDefaults.defaultTabletGrid.rows,
+            dockCapacity = prefs[KEY_TABLET_DOCK] ?: GridSpec.TABLET_DOCK_CAPACITY,
+            pageCount = prefs[KEY_TABLET_PAGES] ?: GridSpec.DEFAULT_PAGE_COUNT
+        )
+
+        val iconShape = prefs[KEY_ICON_SHAPE]
+            ?.let { raw -> IconShapePreset.entries.firstOrNull { it.name == raw } }
+            ?: IconShapePreset.DEFAULT
+
+        val fontPreset = prefs[KEY_FONT_PRESET]
+            ?.let { raw -> FontFamilyPreset.entries.firstOrNull { it.name == raw } }
+            ?: FontFamilyPreset.SYSTEM
+
+        val scheduleMode = prefs[KEY_WALLPAPER_MODE]
+            ?.let { raw -> WallpaperScheduleMode.entries.firstOrNull { it.name == raw } }
+            ?: WallpaperScheduleMode.DAY_NIGHT
+
+        val target = prefs[KEY_WALLPAPER_TARGET]
+            ?.let { raw -> WallpaperTarget.entries.firstOrNull { it.name == raw } }
+            ?: WallpaperTarget.BOTH
+
+        val dockStyle = prefs[KEY_DOCK_STYLE]
+            ?.let { raw -> DockStylePreset.entries.firstOrNull { it.name == raw } }
+            ?: DockStylePreset.EDGE_SHELF
+
+        val dockBackground = prefs[KEY_DOCK_BG]
+            ?.let { raw -> DockBackgroundPreset.entries.firstOrNull { it.name == raw } }
+            ?: DockBackgroundPreset.THEME_DEFAULT
+
+        val dockCorners = prefs[KEY_DOCK_CORNERS]
+            ?.let { raw -> DockCornerPreset.entries.firstOrNull { it.name == raw } }
+            ?: DockCornerPreset.SOFT
+
+        val drawerViewMode = prefs[KEY_DRAWER_VIEW_MODE]
+            ?.let { raw -> DrawerViewMode.entries.firstOrNull { it.name == raw } }
+            ?: DrawerViewMode.ALPHABETICAL
+
+        LauncherPreferences(
+            surfaceStyle = surfaceStyle,
+            phoneGrid = phoneGrid,
+            tabletGrid = tabletGrid,
+            doubleTapToLockEnabled = prefs[KEY_DOUBLE_TAP_LOCK] ?: true,
+            swipeDownNotificationsEnabled = prefs[KEY_SWIPE_DOWN_NOTIFS] ?: true,
+            iconPackPackage = prefs[KEY_ICON_PACK]?.takeIf { it.isNotBlank() },
+            useSeparateDrawerIconPack = prefs[KEY_SEPARATE_DRAWER_ICON_PACK] ?: false,
+            drawerIconPackPackage = prefs[KEY_DRAWER_ICON_PACK]?.takeIf { it.isNotBlank() },
+            themedIconsEnabled = prefs[KEY_THEMED_ICONS] ?: false,
+            iconShape = iconShape,
+            iconScale = (prefs[KEY_ICON_SCALE] ?: 1.0f).coerceIn(0.80f, 1.25f),
+            fontPreset = fontPreset,
+            customFontName = prefs[KEY_CUSTOM_FONT_NAME]?.takeIf { it.isNotBlank() },
+            fontScale = (prefs[KEY_FONT_SCALE] ?: 1.0f).coerceIn(0.85f, 1.25f),
+            showHomeLabels = prefs[KEY_SHOW_HOME_LABELS] ?: true,
+            wallpaperEngineEnabled = prefs[KEY_WALLPAPER_ENABLED] ?: false,
+            wallpaperFolderUri = prefs[KEY_WALLPAPER_FOLDER_URI]?.takeIf { it.isNotBlank() },
+            wallpaperFolderName = prefs[KEY_WALLPAPER_FOLDER_NAME]?.takeIf { it.isNotBlank() },
+            wallpaperScheduleMode = scheduleMode,
+            wallpaperIntervalHours = (prefs[KEY_WALLPAPER_INTERVAL_HOURS] ?: 6).coerceIn(1, 24),
+            wallpaperTarget = target,
+            wallpaperScrimAlpha = (prefs[KEY_WALLPAPER_SCRIM] ?: 0.0f).coerceIn(0.0f, 0.55f),
+            wallpaperLastSlot = prefs[KEY_WALLPAPER_LAST_SLOT],
+            wallpaperLastIndex = prefs[KEY_WALLPAPER_LAST_INDEX] ?: -1,
+            wallpaperLastAppliedEpochMs = prefs[KEY_WALLPAPER_LAST_APPLIED_MS] ?: 0L,
+            dockEnabled = prefs[KEY_DOCK_ENABLED] ?: true,
+            dockStyle = dockStyle,
+            dockBackground = dockBackground,
+            dockOpacity = (prefs[KEY_DOCK_OPACITY] ?: 0.65f).coerceIn(0.20f, 0.98f),
+            dockCorners = dockCorners,
+            dockShowLabels = prefs[KEY_DOCK_SHOW_LABELS] ?: false,
+            drawerViewMode = drawerViewMode
+        )
+    }
+
+    suspend fun setSurfaceStyle(style: SurfaceStyle) {
+        context.launcherDataStore.edit { prefs ->
+            prefs[KEY_SURFACE_STYLE] = style.name
+        }
+    }
+
+    suspend fun setDoubleTapToLock(enabled: Boolean) {
+        context.launcherDataStore.edit { prefs ->
+            prefs[KEY_DOUBLE_TAP_LOCK] = enabled
+        }
+    }
+
+    suspend fun setSwipeDownNotifications(enabled: Boolean) {
+        context.launcherDataStore.edit { prefs ->
+            prefs[KEY_SWIPE_DOWN_NOTIFS] = enabled
+        }
+    }
+
+    suspend fun setIconPackPackage(packageName: String?) {
+        context.launcherDataStore.edit { prefs ->
+            if (packageName.isNullOrBlank()) {
+                prefs.remove(KEY_ICON_PACK)
+            } else {
+                prefs[KEY_ICON_PACK] = packageName
+            }
+        }
+    }
+
+    suspend fun setUseSeparateDrawerIconPack(enabled: Boolean) {
+        context.launcherDataStore.edit { prefs ->
+            prefs[KEY_SEPARATE_DRAWER_ICON_PACK] = enabled
+        }
+    }
+
+    suspend fun setDrawerIconPackPackage(packageName: String?) {
+        context.launcherDataStore.edit { prefs ->
+            if (packageName.isNullOrBlank()) {
+                prefs.remove(KEY_DRAWER_ICON_PACK)
+            } else {
+                prefs[KEY_DRAWER_ICON_PACK] = packageName
+            }
+        }
+    }
+
+    suspend fun setThemedIconsEnabled(enabled: Boolean) {
+        context.launcherDataStore.edit { prefs ->
+            prefs[KEY_THEMED_ICONS] = enabled
+        }
+    }
+
+    suspend fun setIconShape(shape: IconShapePreset) {
+        context.launcherDataStore.edit { prefs ->
+            prefs[KEY_ICON_SHAPE] = shape.name
+        }
+    }
+
+    suspend fun setIconScale(scale: Float) {
+        context.launcherDataStore.edit { prefs ->
+            prefs[KEY_ICON_SCALE] = scale.coerceIn(0.80f, 1.25f)
+        }
+    }
+
+    suspend fun setFontPreset(preset: FontFamilyPreset, customFontName: String? = null) {
+        context.launcherDataStore.edit { prefs ->
+            prefs[KEY_FONT_PRESET] = preset.name
+            if (customFontName != null) {
+                prefs[KEY_CUSTOM_FONT_NAME] = customFontName
+            }
+        }
+    }
+
+    suspend fun setFontScale(scale: Float) {
+        context.launcherDataStore.edit { prefs ->
+            prefs[KEY_FONT_SCALE] = scale.coerceIn(0.85f, 1.25f)
+        }
+    }
+
+    suspend fun setShowHomeLabels(show: Boolean) {
+        context.launcherDataStore.edit { prefs ->
+            prefs[KEY_SHOW_HOME_LABELS] = show
+        }
+    }
+
+    suspend fun setWallpaperEngineEnabled(enabled: Boolean) {
+        context.launcherDataStore.edit { prefs ->
+            prefs[KEY_WALLPAPER_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setWallpaperFolder(uri: String?, folderName: String?) {
+        context.launcherDataStore.edit { prefs ->
+            if (uri.isNullOrBlank()) {
+                prefs.remove(KEY_WALLPAPER_FOLDER_URI)
+                prefs.remove(KEY_WALLPAPER_FOLDER_NAME)
+            } else {
+                prefs[KEY_WALLPAPER_FOLDER_URI] = uri
+                if (!folderName.isNullOrBlank()) {
+                    prefs[KEY_WALLPAPER_FOLDER_NAME] = folderName
+                }
+            }
+            prefs.remove(KEY_WALLPAPER_LAST_SLOT)
+            prefs[KEY_WALLPAPER_LAST_INDEX] = -1
+        }
+    }
+
+    suspend fun setWallpaperScheduleMode(mode: WallpaperScheduleMode) {
+        context.launcherDataStore.edit { prefs ->
+            prefs[KEY_WALLPAPER_MODE] = mode.name
+        }
+    }
+
+    suspend fun setWallpaperIntervalHours(hours: Int) {
+        context.launcherDataStore.edit { prefs ->
+            prefs[KEY_WALLPAPER_INTERVAL_HOURS] = hours.coerceIn(1, 24)
+        }
+    }
+
+    suspend fun setWallpaperTarget(target: WallpaperTarget) {
+        context.launcherDataStore.edit { prefs ->
+            prefs[KEY_WALLPAPER_TARGET] = target.name
+        }
+    }
+
+    suspend fun setWallpaperScrimAlpha(alpha: Float) {
+        context.launcherDataStore.edit { prefs ->
+            prefs[KEY_WALLPAPER_SCRIM] = alpha.coerceIn(0.0f, 0.55f)
+        }
+    }
+
+    suspend fun recordWallpaperApplied(slot: String?, index: Int, appliedAtEpochMs: Long) {
+        context.launcherDataStore.edit { prefs ->
+            if (slot != null) prefs[KEY_WALLPAPER_LAST_SLOT] = slot else prefs.remove(KEY_WALLPAPER_LAST_SLOT)
+            prefs[KEY_WALLPAPER_LAST_INDEX] = index
+            prefs[KEY_WALLPAPER_LAST_APPLIED_MS] = appliedAtEpochMs
+        }
+    }
+
+    suspend fun setDockEnabled(enabled: Boolean) {
+        context.launcherDataStore.edit { prefs ->
+            prefs[KEY_DOCK_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setDockStyle(style: DockStylePreset) {
+        context.launcherDataStore.edit { prefs ->
+            prefs[KEY_DOCK_STYLE] = style.name
+        }
+    }
+
+    suspend fun setDockBackground(background: DockBackgroundPreset) {
+        context.launcherDataStore.edit { prefs ->
+            prefs[KEY_DOCK_BG] = background.name
+        }
+    }
+
+    suspend fun setDockOpacity(opacity: Float) {
+        context.launcherDataStore.edit { prefs ->
+            prefs[KEY_DOCK_OPACITY] = opacity.coerceIn(0.20f, 0.98f)
+        }
+    }
+
+    suspend fun setDockCorners(corners: DockCornerPreset) {
+        context.launcherDataStore.edit { prefs ->
+            prefs[KEY_DOCK_CORNERS] = corners.name
+        }
+    }
+
+    suspend fun setDockShowLabels(show: Boolean) {
+        context.launcherDataStore.edit { prefs ->
+            prefs[KEY_DOCK_SHOW_LABELS] = show
+        }
+    }
+
+    suspend fun setDrawerViewMode(mode: DrawerViewMode) {
+        context.launcherDataStore.edit { prefs ->
+            prefs[KEY_DRAWER_VIEW_MODE] = mode.name
+        }
+    }
+
+    suspend fun updateGridSpec(formFactor: DeviceFormFactor, grid: GridSpec) {
+        context.launcherDataStore.edit { prefs ->
+            when (formFactor) {
+                DeviceFormFactor.PHONE -> {
+                    prefs[KEY_PHONE_COLUMNS] = grid.columns
+                    prefs[KEY_PHONE_ROWS] = grid.rows
+                    prefs[KEY_PHONE_DOCK] = grid.dockCapacity
+                    prefs[KEY_PHONE_PAGES] = grid.pageCount
+                }
+                DeviceFormFactor.TABLET -> {
+                    prefs[KEY_TABLET_COLUMNS] = grid.columns
+                    prefs[KEY_TABLET_ROWS] = grid.rows
+                    prefs[KEY_TABLET_DOCK] = grid.dockCapacity
+                    prefs[KEY_TABLET_PAGES] = grid.pageCount
+                }
+            }
+        }
+    }
+
+    companion object {
+        private val KEY_SURFACE_STYLE = stringPreferencesKey("surface_style")
+        private val KEY_PHONE_COLUMNS = intPreferencesKey("phone_columns")
+        private val KEY_PHONE_ROWS = intPreferencesKey("phone_rows")
+        private val KEY_PHONE_DOCK = intPreferencesKey("phone_dock_capacity")
+        private val KEY_PHONE_PAGES = intPreferencesKey("phone_pages")
+        private val KEY_TABLET_COLUMNS = intPreferencesKey("tablet_columns")
+        private val KEY_TABLET_ROWS = intPreferencesKey("tablet_rows")
+        private val KEY_TABLET_DOCK = intPreferencesKey("tablet_dock_capacity")
+        private val KEY_TABLET_PAGES = intPreferencesKey("tablet_pages")
+        private val KEY_DOUBLE_TAP_LOCK = booleanPreferencesKey("double_tap_lock")
+        private val KEY_SWIPE_DOWN_NOTIFS = booleanPreferencesKey("swipe_down_notifications")
+        private val KEY_ICON_PACK = stringPreferencesKey("icon_pack_package")
+        private val KEY_SEPARATE_DRAWER_ICON_PACK = booleanPreferencesKey("separate_drawer_icon_pack")
+        private val KEY_DRAWER_ICON_PACK = stringPreferencesKey("drawer_icon_pack_package")
+        private val KEY_THEMED_ICONS = booleanPreferencesKey("themed_icons_enabled")
+        private val KEY_ICON_SHAPE = stringPreferencesKey("icon_shape")
+        private val KEY_ICON_SCALE = floatPreferencesKey("icon_scale")
+        private val KEY_FONT_PRESET = stringPreferencesKey("font_preset")
+        private val KEY_CUSTOM_FONT_NAME = stringPreferencesKey("custom_font_name")
+        private val KEY_FONT_SCALE = floatPreferencesKey("font_scale")
+        private val KEY_SHOW_HOME_LABELS = booleanPreferencesKey("show_home_labels")
+        private val KEY_WALLPAPER_ENABLED = booleanPreferencesKey("wallpaper_enabled")
+        private val KEY_WALLPAPER_FOLDER_URI = stringPreferencesKey("wallpaper_folder_uri")
+        private val KEY_WALLPAPER_FOLDER_NAME = stringPreferencesKey("wallpaper_folder_name")
+        private val KEY_WALLPAPER_MODE = stringPreferencesKey("wallpaper_schedule_mode")
+        private val KEY_WALLPAPER_INTERVAL_HOURS = intPreferencesKey("wallpaper_interval_hours")
+        private val KEY_WALLPAPER_TARGET = stringPreferencesKey("wallpaper_target")
+        private val KEY_WALLPAPER_SCRIM = floatPreferencesKey("wallpaper_scrim_alpha")
+        private val KEY_WALLPAPER_LAST_SLOT = stringPreferencesKey("wallpaper_last_slot")
+        private val KEY_WALLPAPER_LAST_INDEX = intPreferencesKey("wallpaper_last_index")
+        private val KEY_WALLPAPER_LAST_APPLIED_MS = longPreferencesKey("wallpaper_last_applied_ms")
+        private val KEY_DOCK_ENABLED = booleanPreferencesKey("dock_enabled")
+        private val KEY_DOCK_STYLE = stringPreferencesKey("dock_style")
+        private val KEY_DOCK_BG = stringPreferencesKey("dock_background")
+        private val KEY_DOCK_OPACITY = floatPreferencesKey("dock_opacity")
+        private val KEY_DOCK_CORNERS = stringPreferencesKey("dock_corners")
+        private val KEY_DOCK_SHOW_LABELS = booleanPreferencesKey("dock_show_labels")
+        private val KEY_DRAWER_VIEW_MODE = stringPreferencesKey("drawer_view_mode")
+    }
+}

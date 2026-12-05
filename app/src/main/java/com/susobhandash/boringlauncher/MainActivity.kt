@@ -1,0 +1,475 @@
+package com.susobhandash.boringlauncher
+
+import android.app.role.RoleManager
+import android.content.Intent
+import android.os.Bundle
+import android.provider.Settings
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import com.susobhandash.boringlauncher.core.model.DeviceFormFactor
+import com.susobhandash.boringlauncher.core.model.DrawerViewMode
+import com.susobhandash.boringlauncher.core.model.FontFamilyPreset
+import com.susobhandash.boringlauncher.core.model.GridSpec
+import com.susobhandash.boringlauncher.data.preferences.CustomFontStorage
+import com.susobhandash.boringlauncher.data.preferences.LauncherPreferences
+import com.susobhandash.boringlauncher.data.widgets.WidgetProviderEntry
+import com.susobhandash.boringlauncher.system.LauncherSystemActions
+import com.susobhandash.boringlauncher.ui.home.HomeShellScreen
+import com.susobhandash.boringlauncher.ui.theme.BoringTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private data class PendingWidgetRequest(
+    val appWidgetId: Int,
+    val entry: WidgetProviderEntry,
+    val formFactor: DeviceFormFactor,
+    val grid: GridSpec,
+    val preferredPage: Int
+)
+
+/**
+ * Primary launcher home activity hosting BoringLauncher's adaptive phone/tablet shell.
+ */
+class MainActivity : ComponentActivity() {
+
+    private val resumeCheckTrigger = mutableStateOf(0)
+    private var pendingWidgetBind: PendingWidgetRequest? = null
+    private var pendingWidgetConfigure: PendingWidgetRequest? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+
+        val app = application as BoringApplication
+        val preferencesRepository = app.preferencesRepository
+        val appsRepository = app.installedAppsRepository
+        val workspaceRepository = app.workspaceRepository
+        val widgetHost = app.widgetHost
+        val torchController = app.torchController
+        val wallpaperEngine = app.wallpaperEngine
+        val roleManager = getSystemService(RoleManager::class.java)
+
+        handleApplyThemeIntent(intent)
+        requestHighRefreshRate()
+
+        setContent {
+            val preferences by preferencesRepository.preferences.collectAsStateWithLifecycle(
+                initialValue = LauncherPreferences()
+            )
+            val scope = rememberCoroutineScope()
+
+            LaunchedEffect(
+                preferences.wallpaperEngineEnabled,
+                preferences.wallpaperFolderUri,
+                preferences.wallpaperScheduleMode,
+                preferences.wallpaperIntervalHours
+            ) {
+                wallpaperEngine.syncSchedule(preferences)
+            }
+
+            var customFontFamily by remember {
+                mutableStateOf(CustomFontStorage.loadCustomFontFamily(this@MainActivity))
+            }
+
+            var isDefaultHome by remember {
+                mutableStateOf(roleManager?.isRoleHeld(RoleManager.ROLE_HOME) == true)
+            }
+            var isAccessibilityEnabled by remember {
+                mutableStateOf(LauncherSystemActions.isAccessibilityEnabled(this@MainActivity))
+            }
+
+            val triggerValue = resumeCheckTrigger.value
+            LaunchedEffect(triggerValue) {
+                isDefaultHome = roleManager?.isRoleHeld(RoleManager.ROLE_HOME) == true
+                isAccessibilityEnabled = LauncherSystemActions.isAccessibilityEnabled(this@MainActivity)
+            }
+
+            val roleRequestLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.StartActivityForResult()
+            ) {
+                isDefaultHome = roleManager?.isRoleHeld(RoleManager.ROLE_HOME) == true
+            }
+
+            val bindWidgetLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.StartActivityForResult()
+            ) { result ->
+                val pending = pendingWidgetBind
+                pendingWidgetBind = null
+                if (pending != null) {
+                    if (result.resultCode == RESULT_OK) {
+                        proceedAfterWidgetBind(pending)
+                    } else {
+                        widgetHost.deleteAppWidgetId(pending.appWidgetId)
+                    }
+                }
+            }
+
+            val fontPickerLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.OpenDocument()
+            ) { uri ->
+                if (uri != null) {
+                    scope.launch {
+                        val result = withContext(Dispatchers.IO) {
+                            CustomFontStorage.importFontFromUri(this@MainActivity, uri)
+                        }
+                        result.onSuccess { displayName ->
+                            customFontFamily = withContext(Dispatchers.IO) {
+                                CustomFontStorage.loadCustomFontFamily(this@MainActivity)
+                            }
+                            preferencesRepository.setFontPreset(
+                                preset = FontFamilyPreset.CUSTOM,
+                                customFontName = displayName
+                            )
+                        }.onFailure {
+                            Toast.makeText(
+                                this@MainActivity,
+                                "Please select a valid .ttf or .otf font file",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }
+                }
+            }
+
+            val wallpaperFolderLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.OpenDocumentTree()
+            ) { treeUri ->
+                if (treeUri != null) {
+                    runCatching {
+                        contentResolver.takePersistableUriPermission(
+                            treeUri,
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION
+                        )
+                    }
+                    scope.launch {
+                        val folderName = withContext(Dispatchers.IO) {
+                            wallpaperEngine.resolveFolderDisplayName(treeUri)
+                        }
+                        preferencesRepository.setWallpaperFolder(treeUri.toString(), folderName)
+                        preferencesRepository.setWallpaperEngineEnabled(true)
+                        val outcome = wallpaperEngine.applyNextWallpaper(forceAdvance = true)
+                        outcome.onSuccess { msg ->
+                            Toast.makeText(this@MainActivity, msg, Toast.LENGTH_SHORT).show()
+                        }.onFailure { err ->
+                            Toast.makeText(
+                                this@MainActivity,
+                                err.message ?: "Could not apply wallpaper",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }
+                }
+            }
+
+            BoringTheme(
+                surfaceStyle = preferences.surfaceStyle,
+                iconShapePreset = preferences.iconShape,
+                iconScale = preferences.iconScale,
+                iconPackPackage = preferences.iconPackPackage,
+                useSeparateDrawerIconPack = preferences.useSeparateDrawerIconPack,
+                drawerIconPackPackage = preferences.drawerIconPackPackage,
+                themedIconsEnabled = preferences.themedIconsEnabled,
+                fontPreset = preferences.fontPreset,
+                customFontFamily = customFontFamily,
+                fontScale = preferences.fontScale,
+                showHomeLabels = preferences.showHomeLabels
+            ) {
+                HomeShellScreen(
+                    preferences = preferences,
+                    appsRepository = appsRepository,
+                    workspaceRepository = workspaceRepository,
+                    widgetHost = widgetHost,
+                    torchController = torchController,
+                    wallpaperEngine = wallpaperEngine,
+                    isDefaultHome = isDefaultHome,
+                    isAccessibilityEnabled = isAccessibilityEnabled,
+                    onSelectSurfaceStyle = { style ->
+                        scope.launch { preferencesRepository.setSurfaceStyle(style) }
+                    },
+                    onSelectIconPack = { pkg ->
+                        scope.launch { preferencesRepository.setIconPackPackage(pkg) }
+                    },
+                    onSetUseSeparateDrawerIconPack = { enabled ->
+                        scope.launch { preferencesRepository.setUseSeparateDrawerIconPack(enabled) }
+                    },
+                    onSelectDrawerIconPack = { pkg ->
+                        scope.launch { preferencesRepository.setDrawerIconPackPackage(pkg) }
+                    },
+                    onSetThemedIcons = { enabled ->
+                        scope.launch { preferencesRepository.setThemedIconsEnabled(enabled) }
+                    },
+                    onSelectIconShape = { shape ->
+                        scope.launch { preferencesRepository.setIconShape(shape) }
+                    },
+                    onSetIconScale = { scale ->
+                        scope.launch { preferencesRepository.setIconScale(scale) }
+                    },
+                    onSelectFontPreset = { preset ->
+                        scope.launch { preferencesRepository.setFontPreset(preset) }
+                    },
+                    onImportCustomFont = {
+                        fontPickerLauncher.launch(
+                            arrayOf(
+                                "font/ttf",
+                                "font/otf",
+                                "application/x-font-ttf",
+                                "application/x-font-opentype",
+                                "application/octet-stream"
+                            )
+                        )
+                    },
+                    onSetFontScale = { scale ->
+                        scope.launch { preferencesRepository.setFontScale(scale) }
+                    },
+                    onSetShowHomeLabels = { show ->
+                        scope.launch { preferencesRepository.setShowHomeLabels(show) }
+                    },
+                    onSetDockEnabled = { enabled ->
+                        scope.launch { preferencesRepository.setDockEnabled(enabled) }
+                    },
+                    onSelectDockStyle = { style ->
+                        scope.launch { preferencesRepository.setDockStyle(style) }
+                    },
+                    onSelectDockBackground = { bg ->
+                        scope.launch { preferencesRepository.setDockBackground(bg) }
+                    },
+                    onSetDockOpacity = { op ->
+                        scope.launch { preferencesRepository.setDockOpacity(op) }
+                    },
+                    onSelectDockCorners = { corners ->
+                        scope.launch { preferencesRepository.setDockCorners(corners) }
+                    },
+                    onSetDockShowLabels = { show ->
+                        scope.launch { preferencesRepository.setDockShowLabels(show) }
+                    },
+                    onSelectDrawerViewMode = { mode ->
+                        scope.launch { preferencesRepository.setDrawerViewMode(mode) }
+                    },
+                    onSetWallpaperEnabled = { enabled ->
+                        scope.launch { preferencesRepository.setWallpaperEngineEnabled(enabled) }
+                    },
+                    onPickWallpaperFolder = {
+                        wallpaperFolderLauncher.launch(null)
+                    },
+                    onSelectWallpaperMode = { mode ->
+                        scope.launch { preferencesRepository.setWallpaperScheduleMode(mode) }
+                    },
+                    onSelectWallpaperInterval = { hours ->
+                        scope.launch { preferencesRepository.setWallpaperIntervalHours(hours) }
+                    },
+                    onSelectWallpaperTarget = { target ->
+                        scope.launch { preferencesRepository.setWallpaperTarget(target) }
+                    },
+                    onSelectWallpaperScrim = { alpha ->
+                        scope.launch { preferencesRepository.setWallpaperScrimAlpha(alpha) }
+                    },
+                    onApplyWallpaperNow = {
+                        scope.launch {
+                            val outcome = wallpaperEngine.applyNextWallpaper(forceAdvance = true)
+                            outcome.onSuccess { msg ->
+                                Toast.makeText(this@MainActivity, msg, Toast.LENGTH_SHORT).show()
+                            }.onFailure { err ->
+                                Toast.makeText(
+                                    this@MainActivity,
+                                    err.message ?: "No wallpapers found",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+                    },
+                    onUpdateGrid = { formFactor, grid ->
+                        scope.launch { preferencesRepository.updateGridSpec(formFactor, grid) }
+                    },
+                    onSetDoubleTapToLock = { enabled ->
+                        scope.launch { preferencesRepository.setDoubleTapToLock(enabled) }
+                    },
+                    onSetSwipeDownNotifications = { enabled ->
+                        scope.launch { preferencesRepository.setSwipeDownNotifications(enabled) }
+                    },
+                    onRequestAddAppWidget = { entry, formFactor, grid, preferredPage ->
+                        val widgetId = widgetHost.allocateAppWidgetId()
+                        val request = PendingWidgetRequest(
+                            appWidgetId = widgetId,
+                            entry = entry,
+                            formFactor = formFactor,
+                            grid = grid,
+                            preferredPage = preferredPage
+                        )
+                        if (widgetHost.tryBindWidget(widgetId, entry.info)) {
+                            proceedAfterWidgetBind(request)
+                        } else {
+                            pendingWidgetBind = request
+                            bindWidgetLauncher.launch(widgetHost.createBindIntent(widgetId, entry.info))
+                        }
+                    },
+                    onOpenAccessibilitySettings = {
+                        LauncherSystemActions.openAccessibilitySettings(this@MainActivity)
+                    },
+                    onRequestDefaultHome = {
+                        if (roleManager != null &&
+                            roleManager.isRoleAvailable(RoleManager.ROLE_HOME) &&
+                            !roleManager.isRoleHeld(RoleManager.ROLE_HOME)
+                        ) {
+                            roleRequestLauncher.launch(
+                                roleManager.createRequestRoleIntent(RoleManager.ROLE_HOME)
+                            )
+                        } else {
+                            startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
+                        }
+                    },
+                    onOpenHomeSettings = {
+                        startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
+                    }
+                )
+            }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        (application as BoringApplication).widgetHost.startListening()
+    }
+
+    override fun onStop() {
+        (application as BoringApplication).widgetHost.stopListening()
+        super.onStop()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        requestHighRefreshRate()
+        resumeCheckTrigger.value += 1
+    }
+
+    private fun requestHighRefreshRate() {
+        val activeDisplay = display ?: return
+        val currentMode = activeDisplay.mode
+        val highestRefreshMode = activeDisplay.supportedModes
+            .filter {
+                it.physicalWidth == currentMode.physicalWidth &&
+                    it.physicalHeight == currentMode.physicalHeight
+            }
+            .maxByOrNull { it.refreshRate }
+            ?: return
+
+        val attrs = window.attributes
+        if (attrs.preferredDisplayModeId != highestRefreshMode.modeId ||
+            attrs.preferredRefreshRate != highestRefreshMode.refreshRate
+        ) {
+            attrs.preferredDisplayModeId = highestRefreshMode.modeId
+            attrs.preferredRefreshRate = highestRefreshMode.refreshRate
+            window.attributes = attrs
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleApplyThemeIntent(intent)
+    }
+
+    private fun handleApplyThemeIntent(intent: Intent?) {
+        val action = intent?.action ?: return
+        if (action !in APPLY_THEME_ACTIONS) return
+
+        val packPackage = intent.getStringExtra("packageName")
+            ?: intent.getStringExtra("PACKAGE_NAME")
+            ?: intent.getStringExtra("themePackageName")
+            ?: intent.getStringExtra("com.anddoes.launcher.THEME_NAME")
+            ?: intent.getStringExtra("org.adw.launcher.theme.EXTRA_THEME_NAME")
+            ?: intent.getStringExtra(Intent.EXTRA_PACKAGE_NAME)
+            ?: return
+
+        if (packPackage.isBlank()) return
+        val app = application as BoringApplication
+        lifecycleScope.launch {
+            app.preferencesRepository.setIconPackPackage(packPackage)
+            Toast.makeText(
+                this@MainActivity,
+                "Applied icon pack: $packPackage",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_CONFIGURE_APPWIDGET) {
+            val pending = pendingWidgetConfigure
+            pendingWidgetConfigure = null
+            if (pending != null) {
+                if (resultCode == RESULT_OK) {
+                    commitAppWidgetPlacement(pending)
+                } else {
+                    (application as BoringApplication).widgetHost.deleteAppWidgetId(pending.appWidgetId)
+                }
+            }
+        }
+    }
+
+    private fun proceedAfterWidgetBind(request: PendingWidgetRequest) {
+        val widgetHost = (application as BoringApplication).widgetHost
+        if (request.entry.info.configure != null) {
+            pendingWidgetConfigure = request
+            val started = widgetHost.startConfigureActivity(
+                activity = this,
+                appWidgetId = request.appWidgetId,
+                requestCode = REQUEST_CONFIGURE_APPWIDGET
+            )
+            if (!started) {
+                pendingWidgetConfigure = null
+                commitAppWidgetPlacement(request)
+            }
+        } else {
+            commitAppWidgetPlacement(request)
+        }
+    }
+
+    private fun commitAppWidgetPlacement(request: PendingWidgetRequest) {
+        val app = application as BoringApplication
+        lifecycleScope.launch {
+            val placed = app.workspaceRepository.addAppWidget(
+                appWidgetId = request.appWidgetId,
+                providerPackage = request.entry.info.provider.packageName,
+                providerClass = request.entry.info.provider.className,
+                preferredSpanCols = request.entry.suggestedCols,
+                preferredSpanRows = request.entry.suggestedRows,
+                formFactor = request.formFactor,
+                grid = request.grid,
+                preferredPage = request.preferredPage
+            )
+            if (!placed) {
+                app.widgetHost.deleteAppWidgetId(request.appWidgetId)
+                Toast.makeText(
+                    this@MainActivity,
+                    "No free space on home grid for widget",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+    }
+
+    companion object {
+        private const val REQUEST_CONFIGURE_APPWIDGET = 4001
+        private val APPLY_THEME_ACTIONS = setOf(
+            "org.adw.launcher.SET_THEME",
+            "com.novalauncher.APPLY_ICON_THEME",
+            "com.anddoes.launcher.SET_THEME",
+            "ginlemon.smartlauncher.setGSLTHEME"
+        )
+    }
+}

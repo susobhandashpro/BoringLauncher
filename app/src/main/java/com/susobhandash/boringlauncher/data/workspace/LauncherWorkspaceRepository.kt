@@ -1,0 +1,684 @@
+package com.susobhandash.boringlauncher.data.workspace
+
+import com.susobhandash.boringlauncher.core.model.DeviceFormFactor
+import com.susobhandash.boringlauncher.core.model.FolderBackgroundPreset
+import com.susobhandash.boringlauncher.core.model.FolderShapePreset
+import com.susobhandash.boringlauncher.core.model.GridSpec
+import com.susobhandash.boringlauncher.core.model.HomePlacementSolver
+import com.susobhandash.boringlauncher.core.model.InstalledApp
+import com.susobhandash.boringlauncher.data.db.AppCategoryEntity
+import com.susobhandash.boringlauncher.data.db.AppOverrideEntity
+import com.susobhandash.boringlauncher.data.db.BuiltinWidgetType
+import com.susobhandash.boringlauncher.data.db.FolderCoverStyle
+import com.susobhandash.boringlauncher.data.db.FolderEntity
+import com.susobhandash.boringlauncher.data.db.FolderItemEntity
+import com.susobhandash.boringlauncher.data.db.HomePlacementEntity
+import com.susobhandash.boringlauncher.data.db.LauncherDao
+import com.susobhandash.boringlauncher.data.db.PlacementContainer
+import com.susobhandash.boringlauncher.data.db.PlacementItemType
+import com.susobhandash.boringlauncher.data.db.ScribbleNoteEntity
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+/**
+ * Coordinates persisted home/dock placements, folders, drawer categories, and app visibility overrides.
+ */
+class LauncherWorkspaceRepository(private val dao: LauncherDao) {
+
+    fun observePlacements(formFactor: DeviceFormFactor): Flow<List<HomePlacementEntity>> {
+        return dao.observePlacements(formFactor.name)
+    }
+
+    fun observeFoldersMap(): Flow<Map<Long, FolderEntity>> {
+        return dao.observeFolders().map { list -> list.associateBy { it.id } }
+    }
+
+    fun observeFolderItemsMap(): Flow<Map<Long, List<FolderItemEntity>>> {
+        return dao.observeAllFolderItems().map { list -> list.groupBy { it.folderId } }
+    }
+
+    fun observeCategories(): Flow<List<AppCategoryEntity>> = dao.observeCategories()
+
+    fun observeOverridesMap(): Flow<Map<String, AppOverrideEntity>> {
+        return dao.observeOverrides().map { list -> list.associateBy { it.appKey } }
+    }
+
+    fun observeScribbleNotesMap(): Flow<Map<Long, ScribbleNoteEntity>> {
+        return dao.observeAllScribbleNotes().map { list -> list.associateBy { it.placementId } }
+    }
+
+    suspend fun addAppToHome(
+        app: InstalledApp,
+        formFactor: DeviceFormFactor,
+        grid: GridSpec,
+        preferredPage: Int
+    ): Boolean {
+        val current = dao.getPlacements(formFactor.name)
+        val slot = HomePlacementSolver.findNextFreeHomeSlot(current, grid, preferredPage)
+            ?: return false
+
+        dao.insertPlacement(
+            HomePlacementEntity(
+                formFactor = formFactor.name,
+                container = PlacementContainer.HOME.name,
+                pageIndex = slot.pageIndex,
+                column = slot.column,
+                row = slot.row,
+                dockSlot = -1,
+                packageName = app.packageName,
+                activityName = app.activityName,
+                userSerial = app.userSerial,
+                itemType = PlacementItemType.APP.name
+            )
+        )
+        return true
+    }
+
+    suspend fun addAppToHomeAtSlot(
+        app: InstalledApp,
+        formFactor: DeviceFormFactor,
+        grid: GridSpec,
+        pageIndex: Int,
+        column: Int,
+        row: Int
+    ): Boolean {
+        val current = dao.getPlacements(formFactor.name)
+        if (!HomePlacementSolver.canPlaceWithSpan(
+                placements = current,
+                grid = grid,
+                pageIndex = pageIndex,
+                column = column,
+                row = row,
+                spanCols = 1,
+                spanRows = 1
+            )
+        ) {
+            return false
+        }
+        dao.insertPlacement(
+            HomePlacementEntity(
+                formFactor = formFactor.name,
+                container = PlacementContainer.HOME.name,
+                pageIndex = pageIndex,
+                column = column,
+                row = row,
+                dockSlot = -1,
+                packageName = app.packageName,
+                activityName = app.activityName,
+                userSerial = app.userSerial,
+                itemType = PlacementItemType.APP.name
+            )
+        )
+        return true
+    }
+
+    suspend fun addAppToDock(
+        app: InstalledApp,
+        formFactor: DeviceFormFactor,
+        dockCapacity: Int
+    ): Boolean {
+        val current = dao.getPlacements(formFactor.name)
+        val freeSlot = HomePlacementSolver.findNextFreeDockSlot(current, dockCapacity)
+            ?: return false
+
+        dao.insertPlacement(
+            HomePlacementEntity(
+                formFactor = formFactor.name,
+                container = PlacementContainer.DOCK.name,
+                pageIndex = 0,
+                column = -1,
+                row = -1,
+                dockSlot = freeSlot,
+                packageName = app.packageName,
+                activityName = app.activityName,
+                userSerial = app.userSerial,
+                itemType = PlacementItemType.APP.name
+            )
+        )
+        return true
+    }
+
+    suspend fun addAppToDockAtSlot(
+        app: InstalledApp,
+        formFactor: DeviceFormFactor,
+        dockSlot: Int
+    ): Boolean {
+        val current = dao.getPlacements(formFactor.name)
+        val occupied = current.any {
+            it.container == PlacementContainer.DOCK.name && it.dockSlot == dockSlot
+        }
+        if (occupied) return false
+
+        dao.insertPlacement(
+            HomePlacementEntity(
+                formFactor = formFactor.name,
+                container = PlacementContainer.DOCK.name,
+                pageIndex = 0,
+                column = -1,
+                row = -1,
+                dockSlot = dockSlot,
+                packageName = app.packageName,
+                activityName = app.activityName,
+                userSerial = app.userSerial,
+                itemType = PlacementItemType.APP.name
+            )
+        )
+        return true
+    }
+
+    suspend fun moveOrSwapToHomeSlot(
+        moving: HomePlacementEntity,
+        pageIndex: Int,
+        column: Int,
+        row: Int,
+        occupant: HomePlacementEntity?,
+        grid: GridSpec,
+        formFactor: DeviceFormFactor
+    ): Boolean {
+        if (occupant == null && (moving.spanCols > 1 || moving.spanRows > 1)) {
+            val all = dao.getPlacements(formFactor.name)
+            val clampedCol = column.coerceAtMost((grid.columns - moving.spanCols).coerceAtLeast(0))
+            val clampedRow = row.coerceAtMost((grid.rows - moving.spanRows).coerceAtLeast(0))
+            if (!HomePlacementSolver.canPlaceWithSpan(
+                    placements = all,
+                    grid = grid,
+                    pageIndex = pageIndex,
+                    column = clampedCol,
+                    row = clampedRow,
+                    spanCols = moving.spanCols,
+                    spanRows = moving.spanRows,
+                    excludePlacementId = moving.id
+                )
+            ) {
+                return false
+            }
+            dao.moveOrSwapPlacement(
+                moving = moving,
+                targetContainer = PlacementContainer.HOME.name,
+                targetPageIndex = pageIndex,
+                targetColumn = clampedCol,
+                targetRow = clampedRow,
+                targetDockSlot = -1,
+                occupant = null
+            )
+            return true
+        }
+
+        dao.moveOrSwapPlacement(
+            moving = moving,
+            targetContainer = PlacementContainer.HOME.name,
+            targetPageIndex = pageIndex,
+            targetColumn = column,
+            targetRow = row,
+            targetDockSlot = -1,
+            occupant = occupant
+        )
+        return true
+    }
+
+    suspend fun moveOrSwapToDockSlot(
+        moving: HomePlacementEntity,
+        dockSlot: Int,
+        occupant: HomePlacementEntity?
+    ) {
+        dao.moveOrSwapPlacement(
+            moving = moving,
+            targetContainer = PlacementContainer.DOCK.name,
+            targetPageIndex = 0,
+            targetColumn = -1,
+            targetRow = -1,
+            targetDockSlot = dockSlot,
+            occupant = occupant
+        )
+    }
+
+    suspend fun removePlacement(placementId: Long) {
+        dao.deleteScribbleNote(placementId)
+        dao.deletePlacementById(placementId)
+    }
+
+    suspend fun addBuiltinWidget(
+        type: BuiltinWidgetType,
+        formFactor: DeviceFormFactor,
+        grid: GridSpec,
+        preferredPage: Int
+    ): Long? {
+        val current = dao.getPlacements(formFactor.name)
+        var spanCols = type.defaultSpanCols.coerceAtMost(grid.columns)
+        var spanRows = type.defaultSpanRows.coerceAtMost(grid.rows)
+        var slot = HomePlacementSolver.findNextFreeHomeSlotWithSpan(
+            placements = current,
+            grid = grid,
+            spanCols = spanCols,
+            spanRows = spanRows,
+            preferredPage = preferredPage
+        )
+        if (slot == null) {
+            spanCols = 1
+            spanRows = 1
+            slot = HomePlacementSolver.findNextFreeHomeSlot(current, grid, preferredPage)
+                ?: return null
+        }
+
+        val placementId = dao.insertPlacement(
+            HomePlacementEntity(
+                formFactor = formFactor.name,
+                container = PlacementContainer.HOME.name,
+                pageIndex = slot.pageIndex,
+                column = slot.column,
+                row = slot.row,
+                dockSlot = -1,
+                packageName = "",
+                activityName = "",
+                userSerial = 0L,
+                itemType = PlacementItemType.BUILTIN_WIDGET.name,
+                spanCols = spanCols,
+                spanRows = spanRows,
+                builtinWidgetType = type.name
+            )
+        )
+        if (type == BuiltinWidgetType.SCRIBBLE_PAD) {
+            dao.upsertScribbleNote(
+                ScribbleNoteEntity(
+                    placementId = placementId,
+                    content = "",
+                    updatedAtEpochMs = System.currentTimeMillis()
+                )
+            )
+        }
+        return placementId
+    }
+
+    suspend fun addAppWidget(
+        appWidgetId: Int,
+        providerPackage: String,
+        providerClass: String,
+        preferredSpanCols: Int,
+        preferredSpanRows: Int,
+        formFactor: DeviceFormFactor,
+        grid: GridSpec,
+        preferredPage: Int
+    ): Boolean {
+        val current = dao.getPlacements(formFactor.name)
+        var spanCols = preferredSpanCols.coerceIn(1, grid.columns)
+        var spanRows = preferredSpanRows.coerceIn(1, grid.rows)
+        var slot = HomePlacementSolver.findNextFreeHomeSlotWithSpan(
+            placements = current,
+            grid = grid,
+            spanCols = spanCols,
+            spanRows = spanRows,
+            preferredPage = preferredPage
+        )
+        if (slot == null) {
+            spanCols = 1
+            spanRows = 1
+            slot = HomePlacementSolver.findNextFreeHomeSlot(current, grid, preferredPage)
+                ?: return false
+        }
+
+        dao.insertPlacement(
+            HomePlacementEntity(
+                formFactor = formFactor.name,
+                container = PlacementContainer.HOME.name,
+                pageIndex = slot.pageIndex,
+                column = slot.column,
+                row = slot.row,
+                dockSlot = -1,
+                packageName = providerPackage,
+                activityName = providerClass,
+                userSerial = 0L,
+                itemType = PlacementItemType.APP_WIDGET.name,
+                spanCols = spanCols,
+                spanRows = spanRows,
+                appWidgetId = appWidgetId
+            )
+        )
+        return true
+    }
+
+    suspend fun resizeHomePlacementBounds(
+        placement: HomePlacementEntity,
+        formFactor: DeviceFormFactor,
+        grid: GridSpec,
+        newColumn: Int,
+        newRow: Int,
+        newSpanCols: Int,
+        newSpanRows: Int
+    ): Boolean {
+        if (placement.container != PlacementContainer.HOME.name) return false
+        val all = dao.getPlacements(formFactor.name)
+        if (!HomePlacementSolver.canPlaceWithSpan(
+                placements = all,
+                grid = grid,
+                pageIndex = placement.pageIndex,
+                column = newColumn,
+                row = newRow,
+                spanCols = newSpanCols,
+                spanRows = newSpanRows,
+                excludePlacementId = placement.id
+            )
+        ) {
+            return false
+        }
+        dao.updatePlacementBounds(placement.id, newColumn, newRow, newSpanCols, newSpanRows)
+        return true
+    }
+
+    suspend fun resizeHomePlacement(
+        placement: HomePlacementEntity,
+        formFactor: DeviceFormFactor,
+        grid: GridSpec,
+        newSpanCols: Int,
+        newSpanRows: Int
+    ): Boolean {
+        return resizeHomePlacementBounds(
+            placement = placement,
+            formFactor = formFactor,
+            grid = grid,
+            newColumn = placement.column,
+            newRow = placement.row,
+            newSpanCols = newSpanCols,
+            newSpanRows = newSpanRows
+        )
+    }
+
+    suspend fun updateWidgetConfig(placementId: Long, configJson: String?) {
+        dao.updateWidgetConfig(placementId, configJson)
+    }
+
+    suspend fun saveScribbleNote(placementId: Long, content: String) {
+        dao.upsertScribbleNote(
+            ScribbleNoteEntity(
+                placementId = placementId,
+                content = content,
+                updatedAtEpochMs = System.currentTimeMillis()
+            )
+        )
+    }
+
+    suspend fun createFolderFromApp(
+        title: String,
+        sourcePlacement: HomePlacementEntity
+    ): Long {
+        val folderId = dao.insertFolder(FolderEntity(title = title.ifBlank { "Folder" }))
+        dao.insertFolderItem(
+            FolderItemEntity(
+                folderId = folderId,
+                packageName = sourcePlacement.packageName,
+                activityName = sourcePlacement.activityName,
+                userSerial = sourcePlacement.userSerial,
+                sortOrder = 0
+            )
+        )
+        dao.insertPlacement(
+            sourcePlacement.copy(
+                packageName = "",
+                activityName = "",
+                userSerial = 0L,
+                customLabel = null,
+                itemType = PlacementItemType.FOLDER.name,
+                folderId = folderId,
+                spanCols = 1,
+                spanRows = 1
+            )
+        )
+        return folderId
+    }
+
+    suspend fun createEmptyFolderOnHome(
+        title: String,
+        formFactor: DeviceFormFactor,
+        grid: GridSpec,
+        preferredPage: Int
+    ): Long? {
+        val current = dao.getPlacements(formFactor.name)
+        val slot = HomePlacementSolver.findNextFreeHomeSlot(current, grid, preferredPage)
+            ?: return null
+        val folderId = dao.insertFolder(FolderEntity(title = title.ifBlank { "Folder" }))
+        dao.insertPlacement(
+            HomePlacementEntity(
+                formFactor = formFactor.name,
+                container = PlacementContainer.HOME.name,
+                pageIndex = slot.pageIndex,
+                column = slot.column,
+                row = slot.row,
+                dockSlot = -1,
+                packageName = "",
+                activityName = "",
+                userSerial = 0L,
+                itemType = PlacementItemType.FOLDER.name,
+                folderId = folderId,
+                spanCols = 1,
+                spanRows = 1
+            )
+        )
+        return folderId
+    }
+
+    suspend fun groupPlacementsIntoFolder(
+        title: String,
+        movingApp: HomePlacementEntity,
+        targetApp: HomePlacementEntity
+    ): Long {
+        return dao.createFolderFromTwoPlacements(
+            title = title.ifBlank { "Folder" },
+            primaryPlacement = targetApp,
+            secondaryPlacement = movingApp
+        )
+    }
+
+    suspend fun groupDrawerAppWithPlacementIntoFolder(
+        title: String,
+        drawerApp: InstalledApp,
+        targetAppPlacement: HomePlacementEntity
+    ): Long {
+        val folderId = dao.insertFolder(FolderEntity(title = title.ifBlank { "Folder" }))
+        dao.insertFolderItems(
+            listOf(
+                FolderItemEntity(
+                    folderId = folderId,
+                    packageName = targetAppPlacement.packageName,
+                    activityName = targetAppPlacement.activityName,
+                    userSerial = targetAppPlacement.userSerial,
+                    sortOrder = 0
+                ),
+                FolderItemEntity(
+                    folderId = folderId,
+                    packageName = drawerApp.packageName,
+                    activityName = drawerApp.activityName,
+                    userSerial = drawerApp.userSerial,
+                    sortOrder = 1
+                )
+            )
+        )
+        dao.insertPlacement(
+            targetAppPlacement.copy(
+                packageName = "",
+                activityName = "",
+                userSerial = 0L,
+                customLabel = null,
+                itemType = PlacementItemType.FOLDER.name,
+                folderId = folderId,
+                spanCols = 1,
+                spanRows = 1
+            )
+        )
+        return folderId
+    }
+
+    suspend fun moveHomeAppIntoFolder(
+        movingApp: HomePlacementEntity,
+        folderId: Long
+    ) {
+        val currentItems = dao.getFolderItems(folderId)
+        val alreadyPresent = currentItems.any {
+            it.packageName == movingApp.packageName &&
+                it.activityName == movingApp.activityName &&
+                it.userSerial == movingApp.userSerial
+        }
+        if (!alreadyPresent) {
+            val nextOrder = (currentItems.maxOfOrNull { it.sortOrder } ?: -1) + 1
+            dao.insertFolderItem(
+                FolderItemEntity(
+                    folderId = folderId,
+                    packageName = movingApp.packageName,
+                    activityName = movingApp.activityName,
+                    userSerial = movingApp.userSerial,
+                    sortOrder = nextOrder
+                )
+            )
+        }
+        dao.deletePlacementById(movingApp.id)
+    }
+
+    suspend fun addAppToFolder(folderId: Long, app: InstalledApp): Boolean {
+        val currentItems = dao.getFolderItems(folderId)
+        val alreadyPresent = currentItems.any {
+            it.packageName == app.packageName &&
+                it.activityName == app.activityName &&
+                it.userSerial == app.userSerial
+        }
+        if (alreadyPresent) return false
+        val nextOrder = (currentItems.maxOfOrNull { it.sortOrder } ?: -1) + 1
+        dao.insertFolderItem(
+            FolderItemEntity(
+                folderId = folderId,
+                packageName = app.packageName,
+                activityName = app.activityName,
+                userSerial = app.userSerial,
+                sortOrder = nextOrder
+            )
+        )
+        return true
+    }
+
+    suspend fun removeAppFromFolder(itemId: Long) {
+        dao.deleteFolderItemById(itemId)
+    }
+
+    suspend fun updateFolder(
+        folderId: Long,
+        title: String? = null,
+        coverStyle: FolderCoverStyle? = null,
+        glyphKey: String? = null,
+        customCoverAppKey: String? = null,
+        popupColumns: Int? = null,
+        popupRows: Int? = null,
+        folderShape: FolderShapePreset? = null,
+        backgroundStyle: FolderBackgroundPreset? = null,
+        customBgColorArgb: Long? = null
+    ) {
+        val existing = dao.getFolder(folderId) ?: return
+        dao.updateFolder(
+            existing.copy(
+                title = title?.trim()?.ifEmpty { existing.title } ?: existing.title,
+                coverStyle = coverStyle?.name ?: existing.coverStyle,
+                glyphKey = glyphKey ?: existing.glyphKey,
+                customCoverAppKey = customCoverAppKey ?: existing.customCoverAppKey,
+                popupColumns = (popupColumns ?: existing.popupColumns).coerceIn(2, 5),
+                popupRows = (popupRows ?: existing.popupRows).coerceIn(2, 5),
+                folderShape = folderShape?.name ?: existing.folderShape,
+                backgroundStyle = backgroundStyle?.name ?: existing.backgroundStyle,
+                customBgColorArgb = customBgColorArgb ?: existing.customBgColorArgb
+            )
+        )
+    }
+
+    suspend fun resizeFolderHomeFootprint(
+        placement: HomePlacementEntity,
+        formFactor: DeviceFormFactor,
+        grid: GridSpec,
+        newSpanCols: Int,
+        newSpanRows: Int
+    ): Boolean {
+        if (placement.container != PlacementContainer.HOME.name) return false
+        val all = dao.getPlacements(formFactor.name)
+        if (!HomePlacementSolver.canPlaceWithSpan(
+                placements = all,
+                grid = grid,
+                pageIndex = placement.pageIndex,
+                column = placement.column,
+                row = placement.row,
+                spanCols = newSpanCols,
+                spanRows = newSpanRows,
+                excludePlacementId = placement.id
+            )
+        ) {
+            return false
+        }
+        dao.updatePlacementSpan(placement.id, newSpanCols, newSpanRows)
+        return true
+    }
+
+    suspend fun dissolveFolder(placement: HomePlacementEntity, folderId: Long) {
+        dao.dissolveFolder(placement, folderId)
+    }
+
+    suspend fun createCategory(name: String): Long? {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return null
+        val nextOrder = (dao.getCategories().maxOfOrNull { it.sortOrder } ?: -1) + 1
+        return dao.insertCategory(
+            AppCategoryEntity(
+                name = trimmed,
+                systemKey = null,
+                sortOrder = nextOrder
+            )
+        )
+    }
+
+    suspend fun renameCategory(categoryId: Long, newName: String) {
+        val trimmed = newName.trim()
+        if (trimmed.isNotEmpty()) {
+            dao.renameCategory(categoryId, trimmed)
+        }
+    }
+
+    suspend fun deleteCategory(categoryId: Long) {
+        dao.clearCategoryAssignments(categoryId)
+        dao.deleteCategory(categoryId)
+    }
+
+    suspend fun assignAppCategory(appKey: String, categoryId: Long?) {
+        val existing = dao.getOverride(appKey)
+        dao.upsertOverride(
+            existing?.copy(categoryId = categoryId)
+                ?: AppOverrideEntity(appKey = appKey, categoryId = categoryId, isHidden = false)
+        )
+    }
+
+    suspend fun assignAppCategoriesBatch(assignments: Map<String, Long?>) {
+        if (assignments.isEmpty()) return
+        val existingByKey = assignments.keys.associateWith { key -> dao.getOverride(key) }
+        val toUpsert = assignments.map { (appKey, categoryId) ->
+            val existing = existingByKey[appKey]
+            existing?.copy(categoryId = categoryId)
+                ?: AppOverrideEntity(appKey = appKey, categoryId = categoryId, isHidden = false)
+        }
+        dao.upsertOverrides(toUpsert)
+    }
+
+    suspend fun setAppHidden(appKey: String, hidden: Boolean) {
+        val existing = dao.getOverride(appKey)
+        dao.upsertOverride(
+            existing?.copy(isHidden = hidden)
+                ?: AppOverrideEntity(appKey = appKey, categoryId = null, isHidden = hidden)
+        )
+    }
+
+    suspend fun setAppCustomPresentation(
+        appKey: String,
+        customIconPack: String?,
+        customIconDrawable: String?,
+        customLabel: String?
+    ) {
+        val existing = dao.getOverride(appKey)
+        dao.upsertOverride(
+            (existing ?: AppOverrideEntity(appKey = appKey)).copy(
+                customIconPack = customIconPack?.takeIf { it.isNotBlank() },
+                customIconDrawable = customIconDrawable?.takeIf { it.isNotBlank() },
+                customLabel = customLabel?.trim()?.takeIf { it.isNotEmpty() }
+            )
+        )
+    }
+}

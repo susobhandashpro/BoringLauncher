@@ -1,0 +1,53 @@
+package com.susobhandash.boringlauncher
+
+import android.app.Application
+import com.susobhandash.boringlauncher.data.apps.InstalledAppsRepository
+import com.susobhandash.boringlauncher.data.db.BoringDatabase
+import com.susobhandash.boringlauncher.data.icons.IconPackManager
+import com.susobhandash.boringlauncher.data.preferences.LauncherPreferencesRepository
+import com.susobhandash.boringlauncher.data.wallpaper.WallpaperEngine
+import com.susobhandash.boringlauncher.data.widgets.LauncherWidgetHost
+import com.susobhandash.boringlauncher.data.workspace.LauncherWorkspaceRepository
+import com.susobhandash.boringlauncher.system.TorchController
+
+/**
+ * Lightweight application container holding shared launcher database, widgets, and repositories.
+ */
+class BoringApplication : Application() {
+    lateinit var preferencesRepository: LauncherPreferencesRepository
+        private set
+
+    lateinit var database: BoringDatabase
+        private set
+
+    lateinit var iconPackManager: IconPackManager
+        private set
+
+    lateinit var installedAppsRepository: InstalledAppsRepository
+        private set
+
+    lateinit var workspaceRepository: LauncherWorkspaceRepository
+        private set
+
+    lateinit var widgetHost: LauncherWidgetHost
+        private set
+
+    lateinit var torchController: TorchController
+        private set
+
+    lateinit var wallpaperEngine: WallpaperEngine
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        preferencesRepository = LauncherPreferencesRepository(applicationContext)
+        database = BoringDatabase.create(applicationContext)
+        val dao = database.launcherDao()
+        iconPackManager = IconPackManager(applicationContext)
+        installedAppsRepository = InstalledAppsRepository(applicationContext, dao, iconPackManager)
+        workspaceRepository = LauncherWorkspaceRepository(dao)
+        widgetHost = LauncherWidgetHost(applicationContext)
+        torchController = TorchController(applicationContext)
+        wallpaperEngine = WallpaperEngine(applicationContext, preferencesRepository)
+    }
+}

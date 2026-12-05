@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">BoringLauncher</string>
+    <string name="home_empty_hint">Long-press anywhere on home for Launcher Settings</string>
+    <string name="settings_title">Launcher Settings</string>
+    <string name="set_default_home">Set as default launcher</string>
+    <string name="default_home_active">BoringLauncher is your default launcher</string>
+    <string name="accessibility_service_label">BoringLauncher Screen &amp; Gesture Actions</string>
+    <string name="accessibility_service_description">Used only for double-tap to lock screen (preserving fingerprint/face unlock) and swipe-down for notifications. BoringLauncher never reads screen content.</string>
+</resources>

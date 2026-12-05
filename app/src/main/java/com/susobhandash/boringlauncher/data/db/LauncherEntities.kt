@@ -1,0 +1,152 @@
+package com.susobhandash.boringlauncher.data.db
+
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+import com.susobhandash.boringlauncher.core.model.DeviceFormFactor
+
+/**
+ * Container type for a placed item on the launcher workspace.
+ */
+enum class PlacementContainer {
+    HOME,
+    DOCK
+}
+
+/**
+ * Type of item occupying a home or dock placement.
+ */
+enum class PlacementItemType {
+    APP,
+    FOLDER,
+    APP_WIDGET,
+    BUILTIN_WIDGET
+}
+
+/**
+ * First-party theme-synced widgets built into BoringLauncher.
+ */
+enum class BuiltinWidgetType(
+    val displayName: String,
+    val description: String,
+    val defaultSpanCols: Int,
+    val defaultSpanRows: Int
+) {
+    CLOCK(
+        displayName = "Clock",
+        description = "Digital or analog clock synced with launcher font and surface",
+        defaultSpanCols = 2,
+        defaultSpanRows = 1
+    ),
+    QUICK_ACTIONS(
+        displayName = "Quick Actions",
+        description = "Torch flashlight, Android Settings, and biometric-safe Lock",
+        defaultSpanCols = 3,
+        defaultSpanRows = 1
+    ),
+    SCRIBBLE_PAD(
+        displayName = "Scribble Pad",
+        description = "Typed quick thoughts persisted across lock/unlock and reboots",
+        defaultSpanCols = 2,
+        defaultSpanRows = 2
+    )
+}
+
+/**
+ * Visual cover style for a folder icon on the home screen or dock.
+ */
+enum class FolderCoverStyle(val displayName: String) {
+    PREVIEW_GRID("App Preview"),
+    GLYPH("Minimalist Glyph"),
+    CUSTOM_ICON("App Icon Cover")
+}
+
+/**
+ * Persisted placement of an app or folder on either the home grid or persistent dock,
+ * scoped independently per [DeviceFormFactor].
+ */
+@Entity(tableName = "home_placements")
+data class HomePlacementEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val formFactor: String,
+    val container: String,
+    val pageIndex: Int,
+    val column: Int,
+    val row: Int,
+    val dockSlot: Int,
+    val packageName: String,
+    val activityName: String,
+    val userSerial: Long,
+    val customLabel: String? = null,
+    val itemType: String = PlacementItemType.APP.name,
+    val folderId: Long? = null,
+    val spanCols: Int = 1,
+    val spanRows: Int = 1,
+    val appWidgetId: Int = -1,
+    val builtinWidgetType: String? = null,
+    val widgetConfigJson: String? = null
+)
+
+/**
+ * Persisted typed quick note belonging to a Scribble Pad widget placement.
+ */
+@Entity(tableName = "scribble_notes")
+data class ScribbleNoteEntity(
+    @PrimaryKey val placementId: Long,
+    val content: String,
+    val updatedAtEpochMs: Long
+)
+
+/**
+ * Folder definition storing title, cover style, and independent popup grid sizing.
+ */
+@Entity(tableName = "folders")
+data class FolderEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val coverStyle: String = FolderCoverStyle.PREVIEW_GRID.name,
+    val glyphKey: String? = null,
+    val customCoverAppKey: String? = null,
+    val popupColumns: Int = 3,
+    val popupRows: Int = 3,
+    val folderShape: String = "ROUNDED",
+    val backgroundStyle: String = "THEME_DEFAULT",
+    val customBgColorArgb: Long? = null
+)
+
+/**
+ * Ordered app membership inside a folder.
+ */
+@Entity(tableName = "folder_items")
+data class FolderItemEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val folderId: Long,
+    val packageName: String,
+    val activityName: String,
+    val userSerial: Long,
+    val sortOrder: Int
+)
+
+/**
+ * User-visible drawer category (auto-seeded from Android categories or user-created).
+ */
+@Entity(tableName = "app_categories")
+data class AppCategoryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val systemKey: String? = null,
+    val sortOrder: Int = 0
+)
+
+/**
+ * Per-app overrides for drawer category assignment, hidden state, and custom icon/label.
+ * [appKey] format: "<userSerial>:<packageName>/<activityName>".
+ */
+@Entity(tableName = "app_overrides")
+data class AppOverrideEntity(
+    @PrimaryKey val appKey: String,
+    val categoryId: Long? = null,
+    val isHidden: Boolean = false,
+    val customIconPack: String? = null,
+    val customIconDrawable: String? = null,
+    val customLabel: String? = null
+)
