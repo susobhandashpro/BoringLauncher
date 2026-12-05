@@ -124,3 +124,92 @@ Detailed record of completed phases, UX/usability passes, and verified build mil
   - Balanced dark `FROSTED` neutral silver-slate frost (`cardContainer`, `dockContainer`, `FrostedGlassBackdropLayer`), removed murky blackish tint on Drawer/Folder/Widgets/Dock without washing out white text contrast, added `hasLiveWindowBlur` pass-through in Drawer & Folder popups, added `.withWallpaperShadow()` to `QuickActionTile` & `ScribblePadWidgetCard`, and synced `WallpaperManager.getWallpaperColors(FLAG_SYSTEM)` ambient hues alongside 3-pass `22px` `frosted_backdrop.jpg` caching.
 - **Floating Concentric Letter Rail (`AppDrawerOverlay`):** Moved `DrawerIndexScrollerRail` and its scrub bubble into a floating `Box(Alignment.CenterEnd)` overlay over fixed-padding `LazyColumn` so tapping/scrubbing letters never shifts app icons, and replaced the rail bulge with exact C1-continuous tangent `arcTo` concentric circular curves aligned to the active letter knob across `A`–`#`.
 - **Fluid Unified Widget & Cross-Page Drag (`HomeInteractions`, `HostedAppWidgetCard`, `LauncherWidgetHost`, `HomeShellScreen`):** Routed 3rd-party `AppWidgetHostView` and built-in widgets through unified `DraggablePlacementBox` (`PointerEventPass.Initial` consumption + `holdArmedForDrag` pager lock + `suppressChildClicks` click cancellation on `BoringAppWidgetHostView`), added `beyondViewportPageCount` page retention during drags, and added soft grid boundary clamping in `DropTargetSolver`.
+
+
+## 2026-12-05 — Premium UI + Complete Drag Paging — v0.2.0 Build 2
+
+**State:** Implementation complete; Debug package/install evidence recorded in the build artifact metadata. Automated tests and runtime/visual validation explicitly deferred by owner. No pass claims for phone interactions or performance.
+
+- Fixed the edge-scroll effect being restarted when `PagerState.currentPage` changed mid-animation. A stable drag-session coroutine owns edge dwell, full-page animation, settle and cooldown; release during animation waits before placement resolution. Cancellation settles the pager without saving a move. Keep all source pages composed during a drag and clip the shelf's offscreen drawing.
+- Added 16dp page separation, full-opacity/full-scale dragged-page transitions, page/destination label and edge activation cue; destination footprint highlights return only once settled.
+- Added local visible-app search, full-name results, keyboard/Back handling, two-line/compact drawer labels, category overflow menu, session scroll retention and selected category name. Preserve custom categories and intentional Other assignments; Other selection is persisted too.
+- Refined neutral Material, calmer Fluid, smoked Frosted and restrained static Neon materials; non-glass drawer canvases are opaque. Removed perpetual border animation and package-ID action header noise. Retained custom icon packs, fonts and dock preferences.
+- Added separate home/drawer material previews with Apply/Cancel and Reduced effects. Respect disabled system animations; shared press/shape helpers and glass blur opt out. Alphabet rail has direct accessibility actions.
+- Moved add-page into indicator options and quieted its frame; app-drawer button has a larger touch target. Settings displays the new version/build identity.
+- Root application ID, database schema and debug signing identity retained. VersionCode 1 → 2; versionName 0.1.0-phase0 → 0.2.0.
+- Delivery: `:app:assembleDebug` only; no tests/lint/benchmark/runtime launch. Owner will decide acceptance method after checking limits. No commit or push.
+
+**Code:** `HomeShellScreen`, `HomeInteractions`, `HostedAppWidgetCard`, `AppDrawerOverlay`, `AppIconTile`, `AppActionSheet`, `LauncherSettingsSheet`, `AestheticPreview`, `BoringTheme`, `BoringSurfaceEffects`, additive `LauncherPreferencesRepository` options and MainActivity wiring.
+
+
+### Build 2 delivery evidence
+
+- `:app:assembleDebug --console=plain`: BUILD SUCCESSFUL; no tests, lint or runtime checks executed.
+- Artifact: `.artifacts/premium-drag-build2/BoringLauncher-v0.2.0-build2-debug.apk` (72,187,079 bytes).
+- Package: `com.susobhandash.boringlauncher`, versionName `0.2.0`, versionCode `2`, debug-signed.
+- SHA-256: `7df08e909232ad94f5afd7ad8d351fc505ed27db301a4b26a2f8d6c7ed375b2b`.
+- Signer SHA-256: `89efa1bb199fe5536bede2c0175b093909b85e125d21a936220119b3a26990b2`, matches the previous installed APK.
+- Packaged native ABIs: `armeabi-v7a`, `arm64-v8a`, `x86`, `x86_64`.
+- `adb -s <connected-device> install -r ...`: Success on the Pixel 6a. Package metadata confirms v0.2.0 Build 2. No uninstall/data clearing, app launch or interactive validation performed.
+- Build log, package metadata, signing output, delivery JSON and checksum retained beside the APK. Previous installed Build 1 APK retained for signer provenance; it is not a guaranteed downgrade path.
+- Source remains uncommitted and unpushed on main. Device appearance, data acceptance, drag behavior, performance and automated checks remain unverified pending the owner's testing decision.
+
+
+## 2026-12-05 — v0.2.1 Build 3: Frosted correction and reference-inspired clocks
+
+**Scope:** Requested owner corrections to Build 2, plus the owner's explicit clarification that analog additions should be modern/funky rather than conventional fine-line watch faces. Implementation/build/install remain authorized; tests and interactive validation remain deferred.
+
+- **B3-01 Frosted:** Replace Build 2's high-opacity charcoal/slate card gradient and dark card/badge tokens with a light pearl film that transmits wallpaper colours. Preserve the liked dock material. Shared widget/folder/drawer/shelf card surfaces inherit this treatment; clock and theme-default folder backgrounds also use the wallpaper-aligned frosted layer. Preserve explicit custom/transparent folder backgrounds and dedicated clock finishes. Low-effects uses the solid Material surface with matching theme ink.
+- **B3-02 Settings:** Move Compact drawer labels inside Font & Labels, preserving the setting value and callback.
+- **B3-03 Search spacing:** Add a 16dp bottom inset beneath the drawer app-search field; retain system-bar and IME padding.
+- **B3-04 Organizer:** Organize Categories uses a 98.5%-opaque surface and onSurface/onSurfaceVariant text, separated from wallpaper colour and detail. Assignments and custom categories remain unchanged unless the owner explicitly saves edits.
+- **B3-05 Digital faces:** Add Dayline (outline weekday with a transparent horizontal break and live time/date), Bold Day, Soft Digits, Serif Time and Handwritten. Respect 12/24h selection, theme colours, transparent-background setting and available widget dimensions. Do not display fake weather.
+- **B3-06 Analog faces:** Add Bold Dial (oversized numerals/split colour), Orbit Pop (open arcs/satellite marker), Jelly Bloom (scalloped/petal silhouette), Memphis Pop (tilted rounded tile/asymmetric numerals). Chunky capsule hands retain real hour/minute indication. Existing clock styles/config names are preserved; new named styles appear automatically in digital/analog selectors and previews.
+- **B3-07 Delivery:** versionName 0.2.1 / versionCode 3, same application ID and debug signer, universal Debug APK and in-place Pixel 6a install. No uninstall, data clear, schema change, commits or pushes.
+
+**Owner-reported acceptance:** Dragging widgets/folders across home screens worked in Build 2. This is owner evidence, not an agent-run test. The cross-page paging implementation is unchanged in Build 3.
+
+**Acceptance pending:** Owner review of lighter Frosted material on their wallpaper; organizer readability; settings/search spacing; all new clocks at short/wide/square sizes, font scales and transparency; 12/24h and midnight/date changes. Automated tests, lint, screenshots, phone interaction and performance checks have not been run for this release.
+
+
+### Build 3 delivery evidence and Frosted readability refinement
+
+- Final glass uses a lower-opacity white/pearl film, wallpaper colour transmission and a fine rim. Frosted typography gets a subtle dark contour for white ink or light contour for dark ink; Dayline outline text has local shadow support. This supports legibility without restoring a dark panel fill. It is not a claim of measured wallpaper-dependent contrast or visual acceptance.
+- `:app:assembleDebug --console=plain`: BUILD SUCCESSFUL. No tests, lint, screenshots, interactive phone checks or benchmarks run.
+- Artifact: `.artifacts/frost-clocks-build3/BoringLauncher-v0.2.1-build3-debug.apk`, 72,815,199 bytes.
+- Identity: `com.susobhandash.boringlauncher`, v0.2.1 / versionCode 3, debug.
+- SHA-256: `8d20e6cbe960d3b3f56e07a0d785642180f2a85b6f5f7b68f43e4ccab5c315ba`.
+- Signer SHA-256: `89efa1bb199fe5536bede2c0175b093909b85e125d21a936220119b3a26990b2`, same as prior installed builds.
+- Packaged native ABIs: armeabi-v7a, arm64-v8a, x86, x86_64.
+- `adb install -r` succeeded on connected Pixel 6a; package metadata confirms Build 3. No uninstall or data clear; no schema/category/placement migration. No app interaction performed after install.
+- Existing settings/layouts and clock-face selections are not reset. To choose additions: long-press a Clock widget, choose Digital or Analog, then select its face from the carousel. Digital: Dayline, Bold Day, Soft Digits, Serif Time, Handwritten. Analog: Bold Dial, Orbit Pop, Jelly Bloom, Memphis Pop.
+- Source remains uncommitted/unpushed. Owner visual review and all automated/runtime acceptance remain pending. Build 2 widget/folder cross-page moves were reported working by the owner and that paging logic was not changed in Build 3.
+
+
+## v0.2.2 Build 4 — Shared surface roles, crisp text and photo controls
+
+**Requested / implemented:**
+- **B4-01:** Reuse three application roles: popup-style glass panel, subdued Cancel-style inactive/second-layer control, and strong selected control. `LauncherSurfaceRoles.kt` owns paired inactive/selected ink, border and field/placeholder colours; shared action pills, drawer modes/fields, organizer category/filter/app rows and icon choices reuse them. Inactive is distinct from disabled.
+- **B4-02:** Remove the global Frosted text shadow and home/Shelf/native Dayline shadows. Clock-picker labels, organizer Assigned/Uncategorized sublabels and placeholders use crisp text; active and inactive fills are paired with appropriate ink. Save/Create is a plain text action without shadow.
+- **B4-03:** Shelf/folder/built-in-widget panels use the shared Frosted treatment. Home panels use a nearly opaque preblurred wallpaper crop when available, preventing sharp wallpaper geometry from leaking behind type. Where external wallpaper pixels are blocked by Android, they use a soft wallpaper-colour gradient with controlled luminance, not a claimed live blur. Shelf inner rows/tiles use the quieter Cancel-style second layer. Dock material, explicit transparent backgrounds and third-party provider rendering are retained.
+- **B4-04:** No page-indicator background. Drawer arrow has a compact visible capsule inside a 48dp clickable area. Build/version text is the final settings item.
+- **B4-05:** Expand the existing Material Icons Extended category library from 16 to 48 real vector choices. Add search and a bounded scrolling picker; retain every existing icon key and category assignment. Dialog contents can scroll on smaller screens.
+- **B4-06:** Photo Slider: single-tap left half goes to previous, right half to next, wrapping around. Double-tap opens the current content URI through ACTION_VIEW with temporary read permission. A missing viewer shows a message. Existing long-press/drag handling is retained. Slide transitions follow navigation direction.
+- **B4-07:** Slide Duration adds `0s · Manual`; zero survives JSON round-trip and prevents the timer from starting. Nonzero intervals retain 3–60s bounds. Manual image changes restart the dwell when autoplay is enabled; empty folders retain their chooser action.
+- **B4-08:** v0.2.2/versionCode 4; Debug build, in-place Pixel 6a install, docs, commit and push are authorized by the owner. Current-model substitution continues. Automated tests/lint/interactive validation remain explicitly deferred.
+
+**Protected:** Owner-created categories, intentional Other bucket, saved labels/icons/fonts, layouts, notes, widget bindings and photo SAF grants. No schema reset, data clear, uninstall or automatic recategorization. Existing named clock configurations retained. Cross-page drag fix retains owner-reported widget/folder acceptance from Build 2; Build 4 appearance/interaction acceptance is not claimed.
+
+**Pending owner acceptance:** Crisp home/Shelf/clock-picker/organizer text; inactive/selected contrast and search placeholders; glass and second-layer surfaces against wallpapers; 48-icon search/selection and smaller-screen dialog scrolling; settings footer and home-control sizing; photo previous/next/double-tap external-viewer permissions/zero-duration behavior. Existing PhotoSliderConfig test assumptions around a minimum duration may need revision when test authoring/execution is authorized. No tests were added or run in this delivery.
+
+
+### Build 4 delivery evidence
+- Final `:app:assembleDebug --console=plain`: BUILD SUCCESSFUL. No tests, lint, benchmarks or interactive phone validation run.
+- Artifact: `.artifacts/surface-roles-build4/BoringLauncher-v0.2.2-build4-debug.apk`.
+- Package: `com.susobhandash.boringlauncher`, v0.2.2 / versionCode 4, same debug signer.
+- APK SHA-256: `047ad3b418934f5183cb3cd03c114a33fbbe07f6938eb0fce1a9fb97f38b96f7`.
+- Signer SHA-256: `89efa1bb199fe5536bede2c0175b093909b85e125d21a936220119b3a26990b2`, unchanged from prior installed builds.
+- Native ABI coverage inspected: armeabi-v7a, arm64-v8a, x86, x86_64.
+- In-place `adb install -r` succeeded on Pixel 6a; installed package metadata confirms Build 4. No uninstall/data clear or UI interaction.
+- Owner authorized committing/pushing the cumulative Builds 2–4 source/docs changes to the existing `susobhandashpro/BoringLauncher` main branch. Remote was fetched with no intervening commits. Final synchronization evidence is recorded in the chat/local delivery metadata.
+- APKs, captures, hardware device identifiers and local thread bookmarks are excluded from Git. No CI workflow is configured in this repository. Runtime/visual and automated acceptance remain deferred.

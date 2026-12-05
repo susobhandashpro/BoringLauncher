@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.susobhandash.boringlauncher.ui.theme.BoringThemeTokens
 import com.susobhandash.boringlauncher.ui.theme.rememberSurfaceBrushes
+import com.susobhandash.boringlauncher.ui.theme.FrostedGlassBackdropLayer
 import org.json.JSONObject
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -62,13 +63,22 @@ enum class ClockStyle(
     RETRO_LCD("Retro 7-Seg", "Tacky", false),
     FUNKY_STICKER("Pop Sticker", "Funky", false),
     NEON_CYBER("Cyber HUD", "Cool", false),
+    OUTLINE_WEEKDAY("Dayline", "Outline", false),
+    BOLD_WEEKDAY("Bold Day", "Editorial", false),
+    SOFT_DIGITS("Soft Digits", "Rounded", false),
+    SERIF_TIME("Serif Time", "Elegant", false),
+    SCRIPT_WEEKDAY("Handwritten", "Personal", false),
 
     // Analog styles
     CLASSIC_SWISS("Swiss Dial", "Modern", true),
     MINIMAL_DOT("Pure Dot", "Minimal", true),
     FUNKY_BAUHAUS("Bauhaus Pop", "Funky", true),
     RETRO_SUNBURST("Disco Gold", "Tacky", true),
-    COOL_CHRONO("Aero Chrono", "Cool", true);
+    COOL_CHRONO("Aero Chrono", "Cool", true),
+    GLASS_NUMERAL("Bold Dial", "Graphic", true),
+    ORBIT_DIAL("Orbit Pop", "Kinetic", true),
+    PETAL_DIAL("Jelly Bloom", "Funky", true),
+    MEMPHIS_POP("Memphis Pop", "Playful", true);
 
     companion object {
         val digitalStyles: List<ClockStyle> = entries.filter { !it.isAnalog }
@@ -205,18 +215,25 @@ fun ClockFaceContent(
             .then(containerBgModifier)
             .then(containerBorderModifier)
     ) {
+        if (!config.transparentBackground && config.style !in listOf(
+            ClockStyle.RETRO_LCD, ClockStyle.FUNKY_STICKER, ClockStyle.NEON_CYBER,
+            ClockStyle.RETRO_SUNBURST, ClockStyle.COOL_CHRONO
+        )) FrostedGlassBackdropLayer(Modifier.matchParentSize(), panel = true)
         when (config.style) {
             ClockStyle.EDITORIAL_BAR -> DigitalEditorialBarFace(now, config.use24Hour, previewMode)
             ClockStyle.SWISS_STACK -> DigitalSwissStackFace(now, config.use24Hour, previewMode)
             ClockStyle.RETRO_LCD -> DigitalRetroLcdFace(now, config.use24Hour, previewMode)
             ClockStyle.FUNKY_STICKER -> DigitalFunkyStickerFace(now, config.use24Hour, previewMode)
             ClockStyle.NEON_CYBER -> DigitalNeonCyberFace(now, config.use24Hour, previewMode)
+            ClockStyle.OUTLINE_WEEKDAY, ClockStyle.BOLD_WEEKDAY, ClockStyle.SOFT_DIGITS,
+            ClockStyle.SERIF_TIME, ClockStyle.SCRIPT_WEEKDAY -> ReferenceDigitalFace(config, now, previewMode)
 
             ClockStyle.CLASSIC_SWISS -> AnalogClassicSwissFace(now, previewMode, config.transparentBackground)
             ClockStyle.MINIMAL_DOT -> AnalogMinimalDotFace(now)
             ClockStyle.FUNKY_BAUHAUS -> AnalogBauhausFace(now, previewMode)
             ClockStyle.RETRO_SUNBURST -> AnalogRetroSunburstFace(now)
             ClockStyle.COOL_CHRONO -> AnalogAeroChronoFace(now, previewMode)
+            ClockStyle.GLASS_NUMERAL, ClockStyle.ORBIT_DIAL, ClockStyle.PETAL_DIAL, ClockStyle.MEMPHIS_POP -> ReferenceAnalogFace(config.style, now, previewMode)
         }
     }
 }

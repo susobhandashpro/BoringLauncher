@@ -68,6 +68,8 @@ import com.susobhandash.boringlauncher.core.model.InstalledApp
 import com.susobhandash.boringlauncher.data.apps.InstalledAppsRepository
 import com.susobhandash.boringlauncher.data.db.AppCategoryEntity
 import com.susobhandash.boringlauncher.data.db.AppOverrideEntity
+import com.susobhandash.boringlauncher.ui.theme.launcherControlColors
+import com.susobhandash.boringlauncher.ui.theme.launcherTextFieldColors
 import com.susobhandash.boringlauncher.ui.theme.BoringThemeTokens
 import com.susobhandash.boringlauncher.ui.theme.ThemedActionPill
 import com.susobhandash.boringlauncher.ui.theme.rememberExpressivePressShape
@@ -98,7 +100,13 @@ fun CategoryOrganizerSheet(
     onUpdateCategory: ((Long, String, String?) -> Unit)? = null,
     onDeleteCategory: ((Long) -> Unit)? = null
 ) {
-    val tokens = BoringThemeTokens.surfaces
+    val organizerBackground = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.985f)
+    val tokens = BoringThemeTokens.surfaces.copy(
+        cardContainer = organizerBackground,
+        contentOnOverlay = MaterialTheme.colorScheme.onSurface,
+        mutedOnOverlay = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    val controls = launcherControlColors()
     val visuals = BoringThemeTokens.visuals
     val brushes = rememberSurfaceBrushes(tokens)
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -178,7 +186,7 @@ fun CategoryOrganizerSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = Color.Transparent,
+        containerColor = organizerBackground,
         dragHandle = null,
         shape = sheetShape
     ) {
@@ -187,7 +195,7 @@ fun CategoryOrganizerSheet(
                 .fillMaxWidth()
                 .fillMaxHeight(0.88f)
                 .clip(sheetShape)
-                .background(brushes.cardFill)
+                .background(organizerBackground)
                 .border(1.dp, brushes.cardBorder, sheetShape)
         ) {
             Column(
@@ -254,7 +262,7 @@ fun CategoryOrganizerSheet(
                             pressedCorner = 10.dp
                         )
                         val pillBg by animateColorAsState(
-                            targetValue = if (selected) MaterialTheme.colorScheme.primary else tokens.badgeContainer,
+                            targetValue = if (selected) MaterialTheme.colorScheme.primary else controls.inactive,
                             animationSpec = tween(180),
                             label = "orgCatPillBg"
                         )
@@ -406,11 +414,7 @@ fun CategoryOrganizerSheet(
                             pressedCorner = 9.dp
                         )
                         val filterBg by animateColorAsState(
-                            targetValue = if (selected) {
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.20f)
-                            } else {
-                                tokens.badgeContainer.copy(alpha = 0.72f)
-                            },
+                            targetValue = if (selected) controls.selected else controls.inactive,
                             animationSpec = tween(160),
                             label = "orgFilterBg"
                         )
@@ -435,9 +439,9 @@ fun CategoryOrganizerSheet(
                                 text = label,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = if (selected) {
-                                    MaterialTheme.colorScheme.primary
+                                    controls.onSelected
                                 } else {
-                                    tokens.contentOnOverlay
+                                    controls.onInactive
                                 },
                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                 maxLines = 1,
@@ -455,14 +459,14 @@ fun CategoryOrganizerSheet(
                     placeholder = {
                         Text(
                             text = "Filter apps by name",
-                            color = tokens.mutedOnOverlay
+                            color = controls.secondary
                         )
                     },
                     leadingIcon = {
                         Icon(
                             imageVector = Icons.Outlined.Search,
                             contentDescription = null,
-                            tint = tokens.mutedOnOverlay
+                            tint = controls.secondary
                         )
                     },
                     trailingIcon = if (filterQuery.isNotEmpty()) {
@@ -471,20 +475,12 @@ fun CategoryOrganizerSheet(
                                 Icon(
                                     imageVector = Icons.Outlined.Close,
                                     contentDescription = "Clear filter",
-                                    tint = tokens.mutedOnOverlay
+                                    tint = controls.secondary
                                 )
                             }
                         }
                     } else null,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = tokens.contentOnOverlay,
-                        unfocusedTextColor = tokens.contentOnOverlay,
-                        focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = tokens.cardBorder,
-                        focusedContainerColor = tokens.badgeContainer.copy(alpha = 0.55f),
-                        unfocusedContainerColor = tokens.badgeContainer.copy(alpha = 0.42f),
-                        cursorColor = MaterialTheme.colorScheme.primary
-                    ),
+                    colors = launcherTextFieldColors(),
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -526,7 +522,7 @@ fun CategoryOrganizerSheet(
                             targetValue = if (inSelected) {
                                 MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
                             } else {
-                                tokens.badgeContainer.copy(alpha = 0.65f)
+                                controls.inactive
                             },
                             animationSpec = tween(180),
                             label = "orgRowBg"

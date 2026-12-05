@@ -29,6 +29,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -44,6 +45,9 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -64,6 +68,8 @@ import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -80,11 +86,13 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -164,6 +172,9 @@ import com.susobhandash.boringlauncher.ui.widgets.WidgetAppearanceConfig
 import com.susobhandash.boringlauncher.ui.widgets.WidgetPickerSheet
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -246,6 +257,8 @@ fun HomeShellScreen(
     isDefaultHome: Boolean,
     isAccessibilityEnabled: Boolean,
     onSelectSurfaceStyle: (SurfaceStyle) -> Unit,
+    onSetReducedEffects: (Boolean) -> Unit,
+    onSetCompactDrawerLabels: (Boolean) -> Unit,
     onSelectNeonPrimary: (Long) -> Unit,
     onSelectIconPack: (String?) -> Unit,
     onSetUseSeparateDrawerIconPack: (Boolean) -> Unit,
@@ -336,6 +349,9 @@ fun HomeShellScreen(
     var homeGridBounds by remember { mutableStateOf<Rect?>(null) }
     var dockBounds by remember { mutableStateOf<Rect?>(null) }
     var dragSession by remember { mutableStateOf<DragSession?>(null) }
+    var dragPagingTarget by remember { mutableStateOf<Int?>(null) }
+    var dragReleasePending by remember { mutableStateOf(false) }
+    var showHomePageMenu by remember { mutableStateOf(false) }
     var holdArmedForDrag by remember { mutableStateOf(false) }
 
     val hasShelf = preferences.shelfEnabled
@@ -356,6 +372,7 @@ fun HomeShellScreen(
     val scope = rememberCoroutineScope()
     val tokens = BoringThemeTokens.surfaces
     val haptics = rememberBoringHaptics()
+    val quietEffects = BoringThemeTokens.reducedEffects
     val density = LocalDensity.current
 
     val photoSliderFolderLauncher = rememberLauncherForActivityResult(
@@ -414,9 +431,12 @@ fun HomeShellScreen(
         activeGrid,
         currentHomePage,
         isOnShelf,
-        preferences.dockEnabled
+        preferences.dockEnabled,
+        pagerState.isScrollInProgress,
+        dragPagingTarget
     ) {
         val active = dragSession ?: return@remember null
+        if (pagerState.isScrollInProgress || dragPagingTarget != null) return@remember null
         val allowDock = preferences.dockEnabled && (active.isApp || active.isFolder) &&
             active.spanCols == 1 && active.spanRows == 1
         DropTargetSolver.resolveTarget(
@@ -433,36 +453,49 @@ fun HomeShellScreen(
         )
     }
 
-    // Auto-flip home pages reliably when dragging & holding near left/right screen edges (no timer reset on 1px jitter)
-    val dragEdgeDirection = remember(
-        dragSession?.pointerWindowPos,
-        homeGridBounds,
-        pagerState.currentPage,
-        shelfOffset,
-        totalPagerPages
-    ) {
-        val session = dragSession ?: return@remember 0
-        val bounds = homeGridBounds ?: return@remember 0
-        val edgeMarginPx = with(density) { 46.dp.toPx() }
-        if (session.pointerWindowPos.y > bounds.bottom) return@remember 0
-        when {
-            session.pointerWindowPos.x < bounds.left + edgeMarginPx && pagerState.currentPage > shelfOffset -> -1
-            session.pointerWindowPos.x > bounds.right - edgeMarginPx &&
-                pagerState.currentPage < totalPagerPages - 1 -> 1
+    fun edgeDirection(): Int {
+        val session = dragSession ?: return 0
+        if (dragReleasePending) return 0
+        val bounds = homeGridBounds ?: return 0
+        val margin = with(density) { 36.dp.toPx() }
+        if (session.pointerWindowPos.y !in bounds.top..bounds.bottom) return 0
+        return when {
+            session.pointerWindowPos.x < bounds.left + margin && pagerState.settledPage > shelfOffset -> -1
+            session.pointerWindowPos.x > bounds.right - margin && pagerState.settledPage < totalPagerPages - 1 -> 1
             else -> 0
         }
     }
-    LaunchedEffect(dragEdgeDirection, pagerState.currentPage, shelfOffset, totalPagerPages) {
-        if (dragEdgeDirection == 0) return@LaunchedEffect
-        delay(420L)
-        val nextPage = (pagerState.currentPage + dragEdgeDirection).coerceIn(shelfOffset, totalPagerPages - 1)
-        if (nextPage != pagerState.currentPage) {
-            pagerState.animateScrollToPage(nextPage)
+    val dragEdgeDirection = edgeDirection()
+    // Key only by session identity and page topology, NEVER currentPage/direction.
+    LaunchedEffect(dragSession?.source, shelfOffset, totalPagerPages) {
+        if (dragSession == null) return@LaunchedEffect
+        while (dragSession != null) {
+            val direction = snapshotFlow { edgeDirection() }.first { it != 0 }
+            delay(360L)
+            if (edgeDirection() != direction) continue
+            val destination = (pagerState.settledPage + direction).coerceIn(shelfOffset, totalPagerPages - 1)
+            if (destination == pagerState.settledPage) continue
+            dragPagingTarget = destination
+            try {
+                pagerState.animateScrollToPage(destination, animationSpec = tween(if (quietEffects) 0 else 300))
+                // Explicitly settle the offset before resolving the destination footprint.
+                pagerState.scrollToPage(destination)
+                haptics.tick()
+            } finally {
+                // Cancellation (Back, gesture cancellation, topology change) must never
+                // strand the pager at a fractional offset either. No placement is saved here.
+                withContext(NonCancellable) {
+                    pagerState.scrollToPage(destination.coerceIn(0, pagerState.pageCount - 1))
+                }
+                dragPagingTarget = null
+            }
+            delay(520L) // intentional dwell before traversing another complete page
         }
     }
 
     fun startPlacedDrag(placement: HomePlacementEntity, winPos: Offset) {
         haptics.dragStart()
+        dragReleasePending = false
         movingPlacement = null
         resizingPlacementId = null
         val spanCols = placement.spanCols.coerceIn(1, activeGrid.columns)
@@ -491,6 +524,17 @@ fun HomeShellScreen(
 
     fun finishDragDrop(finalWindowPos: Offset) {
         val session = dragSession ?: return
+        if (dragPagingTarget != null || pagerState.isScrollInProgress) {
+            if (!dragReleasePending) {
+                dragReleasePending = true
+                scope.launch {
+                    snapshotFlow { dragPagingTarget == null && !pagerState.isScrollInProgress }.first { it }
+                    if (dragSession?.source == session.source) finishDragDrop(finalWindowPos)
+                }
+            }
+            return
+        }
+        dragReleasePending = false
         dragSession = null
         val allowDock = preferences.dockEnabled && (session.isApp || session.isFolder) &&
             session.spanCols == 1 && session.spanRows == 1
@@ -499,7 +543,7 @@ fun HomeShellScreen(
             homeGridBounds = if (isOnShelf) null else homeGridBounds,
             dockBounds = dockBounds,
             grid = activeGrid,
-            currentPage = currentHomePage,
+            currentPage = (pagerState.settledPage - shelfOffset).coerceIn(0, activeGrid.pageCount - 1),
             allowDock = allowDock,
             spanCols = session.spanCols,
             spanRows = session.spanRows,
@@ -742,7 +786,7 @@ fun HomeShellScreen(
     }
 
     val isDraggingFromDrawer = dragSession?.source is DragSource.DrawerApp
-    val shouldBlurHomeBackdrop = (preferences.surfaceStyle == SurfaceStyle.FROSTED ||
+    val shouldBlurHomeBackdrop = !BoringThemeTokens.reducedEffects && (preferences.surfaceStyle == SurfaceStyle.FROSTED ||
         preferences.surfaceStyle == SurfaceStyle.NEON) &&
         ((showDrawer && !isDraggingFromDrawer) || showSettings || showWidgetPicker || openFolderState != null)
     val homeBlurDp by animateDpAsState(
@@ -754,7 +798,7 @@ fun HomeShellScreen(
         animationSpec = tween(durationMillis = 220),
         label = "frostedHomeBlur"
     )
-    val effectiveWindowBlurDp = maxOf(homeBlurDp, preferences.wallpaperBlurDp.dp)
+    val effectiveWindowBlurDp = if (BoringThemeTokens.reducedEffects) 0.dp else maxOf(homeBlurDp, preferences.wallpaperBlurDp.dp)
     val windowBlurPx = with(density) { effectiveWindowBlurDp.toPx().roundToInt() }
     val hostActivity = context as? Activity
     val hostView = LocalView.current
@@ -919,12 +963,14 @@ fun HomeShellScreen(
             ) {
                 HorizontalPager(
                     state = pagerState,
-                    beyondViewportPageCount = (totalPagerPages - 1).coerceIn(1, 4),
+                    beyondViewportPageCount = if (dragSession != null || holdArmedForDrag) totalPagerPages - 1 else 1,
+                    pageSpacing = 16.dp,
                     userScrollEnabled = dragSession == null && resizingPlacementId == null && !holdArmedForDrag,
                     modifier = Modifier.fillMaxSize()
                 ) { pagerIdx ->
                     if (hasShelf && pagerIdx == 0) {
                         LeftShelfPage(
+                            modifier = Modifier.clipToBounds(),
                             hiddenCardIds = preferences.shelfHiddenCardIds,
                             appsByKey = appsByKey,
                             overrides = overrides,
@@ -978,11 +1024,13 @@ fun HomeShellScreen(
                     val isFlatMaterial = preferences.surfaceStyle == SurfaceStyle.MATERIAL
                     val isFluidExpressive = preferences.surfaceStyle == SurfaceStyle.FLUID_EXPRESSIVE
                     val pageScale = when {
+                        dragSession != null || quietEffects -> 1f
                         isFlatMaterial -> 1f
                         isFluidExpressive -> 1f - (pageOffset * 0.08f)
                         else -> 1f - (pageOffset * 0.05f)
                     }
                     val pageAlpha = when {
+                        dragSession != null || quietEffects -> 1f
                         isFlatMaterial -> 1f - (pageOffset * 0.14f)
                         isFluidExpressive -> 1f - (pageOffset * 0.42f)
                         else -> 1f - (pageOffset * 0.35f)
@@ -991,6 +1039,9 @@ fun HomeShellScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
+                            .then(if (dragSession != null) Modifier.border(
+                                1.dp, tokens.cardBorder.copy(alpha = 0.55f), RoundedCornerShape(20.dp)
+                            ) else Modifier)
                             .graphicsLayer {
                                 scaleX = pageScale
                                 scaleY = pageScale
@@ -1047,6 +1098,7 @@ fun HomeShellScreen(
                             dragSession = dragSession?.copy(pointerWindowPos = winPos)
                         },
                         onEndDrag = { winPos -> finishDragDrop(winPos) },
+                        onCancelDrag = { dragSession = null; dragReleasePending = false },
                         onResizeBounds = { placement, col, row, spanCols, spanRows ->
                             scope.launch {
                                 workspaceRepository.resizeHomePlacementBounds(
@@ -1114,6 +1166,27 @@ fun HomeShellScreen(
                     }
                 }
 
+                if (dragSession != null) {
+                    val destination = dragPagingTarget?.minus(shelfOffset)?.plus(1)
+                    Surface(
+                        shape = RoundedCornerShape(50), color = tokens.cardContainer.copy(alpha = 0.96f),
+                        modifier = Modifier.align(Alignment.TopCenter).padding(top = 10.dp)
+                    ) {
+                        Text(
+                            text = if (destination != null) "Moving to page $destination"
+                                else "Page ${pagerState.settledPage - shelfOffset + 1} of ${activeGrid.pageCount} · Hold at an edge to switch",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = tokens.contentOnOverlay,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
+                        )
+                    }
+                    if (dragEdgeDirection != 0 || dragPagingTarget != null) {
+                        Box(Modifier.align(if (dragEdgeDirection < 0) Alignment.CenterStart else Alignment.CenterEnd)
+                            .width(5.dp).fillMaxHeight(0.68f).clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)))
+                    }
+                }
+
                 if (!isOnShelf && homePlacements.isEmpty() && dockPlacements.isEmpty()) {
                     Surface(
                         shape = RoundedCornerShape(20.dp),
@@ -1137,49 +1210,31 @@ fun HomeShellScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                PageIndicatorRow(
-                    pageCount = activeGrid.pageCount,
-                    currentPage = if (isOnShelf) -1 else currentHomePage,
-                    showShelfIndicator = hasShelf,
-                    shelfActive = isOnShelf
-                )
-                if (storedGrid.pageCount < 8) {
-                    val addPageInteraction = remember { MutableInteractionSource() }
-                    val addPageShape = rememberExpressivePressShape(
-                        interactionSource = addPageInteraction,
-                        restingCorner = 16.dp,
-                        pressedCorner = 9.dp,
-                        flatCorner = 10.dp
-                    )
-                    Surface(
-                        shape = addPageShape,
-                        color = tokens.badgeContainer,
-                        border = BorderStroke(1.dp, tokens.cardBorder),
-                        modifier = Modifier
-                            .tactilePressScale(addPageInteraction, pressedScale = 0.88f)
-                            .neonGlowBorder(addPageShape, glowRadius = 8.dp, strokeWidth = 1.2.dp)
-                            .clip(addPageShape)
-                            .clickable(
-                                interactionSource = addPageInteraction,
-                                indication = null,
-                                onClick = {
-                                    haptics.tap()
-                                    val nextCount = (storedGrid.pageCount + 1).coerceAtMost(8)
-                                    onUpdateGrid(formFactor, storedGrid.copy(pageCount = nextCount))
-                                    scope.launch {
-                                        pagerState.animateScrollToPage(shelfOffset + nextCount - 1)
-                                    }
-                                }
-                            )
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Add,
-                            contentDescription = "Add home screen page",
-                            tint = tokens.badgeContent,
-                            modifier = Modifier
-                                .padding(5.dp)
-                                .size(15.dp)
+                Box {
+                    Box(Modifier.combinedClickable(
+                        onClick = { showHomePageMenu = true },
+                        onLongClick = { showHomePageMenu = true }
+                    ).semantics { contentDescription = "Home pages and page options" }.heightIn(min = 48.dp).padding(vertical = 10.dp)) {
+                        PageIndicatorRow(
+                            pageCount = activeGrid.pageCount,
+                            currentPage = if (isOnShelf) -1 else currentHomePage,
+                            showShelfIndicator = hasShelf, shelfActive = isOnShelf
                         )
+                    }
+                    DropdownMenu(expanded = showHomePageMenu, onDismissRequest = { showHomePageMenu = false }) {
+                        DropdownMenuItem(text = { Text("Add home page") }, enabled = storedGrid.pageCount < 8,
+                            onClick = {
+                                showHomePageMenu = false
+                                val nextCount = (storedGrid.pageCount + 1).coerceAtMost(8)
+                                onUpdateGrid(formFactor, storedGrid.copy(pageCount = nextCount))
+                                scope.launch {
+                                    snapshotFlow { pagerState.pageCount }.first { it >= nextCount + shelfOffset }
+                                    pagerState.animateScrollToPage(shelfOffset + nextCount - 1)
+                                }
+                            })
+                        DropdownMenuItem(text = { Text("Launcher settings") }, onClick = {
+                            showHomePageMenu = false; showSettings = true
+                        })
                     }
                 }
                 val drawerPillInteraction = remember { MutableInteractionSource() }
@@ -1189,6 +1244,10 @@ fun HomeShellScreen(
                     pressedCorner = 9.dp,
                     flatCorner = 10.dp
                 )
+                Box(Modifier.size(48.dp).clickable(
+                    interactionSource = drawerPillInteraction, indication = null,
+                    onClick = { haptics.tap(); showDrawer = true }
+                ), contentAlignment = Alignment.Center) {
                 Surface(
                     shape = drawerPillShape,
                     color = tokens.badgeContainer,
@@ -1197,23 +1256,17 @@ fun HomeShellScreen(
                         .tactilePressScale(drawerPillInteraction, pressedScale = 0.90f)
                         .neonGlowBorder(drawerPillShape, glowRadius = 8.dp, strokeWidth = 1.2.dp)
                         .clip(drawerPillShape)
-                        .clickable(
-                            interactionSource = drawerPillInteraction,
-                            indication = null,
-                            onClick = {
-                                haptics.tap()
-                                showDrawer = true
-                            }
-                        )
+
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.KeyboardArrowUp,
                         contentDescription = "Open app drawer",
                         tint = tokens.badgeContent,
                         modifier = Modifier
-                            .padding(horizontal = 12.dp, vertical = 3.dp)
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
                             .size(18.dp)
                     )
+                }
                 }
             }
 
@@ -1257,6 +1310,7 @@ fun HomeShellScreen(
                     dragSession = dragSession?.copy(pointerWindowPos = winPos)
                 },
                 onEndDrag = { winPos -> finishDragDrop(winPos) },
+                onCancelDrag = { dragSession = null; dragReleasePending = false },
                 onDoubleTapEmpty = { triggerDoubleTapLock() },
                 onLongPressEmpty = {
                     if (movingPlacement == null) showSettings = true
@@ -1372,6 +1426,7 @@ fun HomeShellScreen(
                 },
                 onStartDragApp = { app, winPos ->
                     haptics.dragStart()
+                    dragReleasePending = false
                     movingPlacement = null
                     resizingPlacementId = null
                     val customLabel = overrides[app.appKey]?.customLabel ?: app.label
@@ -1387,6 +1442,7 @@ fun HomeShellScreen(
                 onEndDragApp = { winPos ->
                     finishDragDrop(winPos)
                 },
+                onCancelDragApp = { dragSession = null; dragReleasePending = false },
                 onCreateCategory = { name, iconKey ->
                     scope.launch { workspaceRepository.createCategory(name, iconKey) }
                 },
@@ -1567,6 +1623,8 @@ fun HomeShellScreen(
                 isDefaultHome = isDefaultHome,
                 isAccessibilityEnabled = isAccessibilityEnabled,
                 onSelectSurfaceStyle = onSelectSurfaceStyle,
+                onSetReducedEffects = onSetReducedEffects,
+                onSetCompactDrawerLabels = onSetCompactDrawerLabels,
                 onSelectNeonPrimary = onSelectNeonPrimary,
                 onSelectIconPack = onSelectIconPack,
                 onSetUseSeparateDrawerIconPack = onSetUseSeparateDrawerIconPack,
@@ -2068,6 +2126,7 @@ private fun HomeGridPage(
     onStartDrag: (HomePlacementEntity, Offset) -> Unit,
     onMoveDrag: (Offset) -> Unit,
     onEndDrag: (Offset) -> Unit,
+    onCancelDrag: () -> Unit,
     onResizeBounds: (HomePlacementEntity, Int, Int, Int, Int) -> Unit,
     onDismissResize: () -> Unit,
     onDoubleTapEmpty: () -> Unit,
@@ -2217,6 +2276,7 @@ private fun HomeGridPage(
                             onDragStart = { pos -> onStartDrag(placement, pos) },
                             onDragMove = onMoveDrag,
                             onDragEnd = onEndDrag,
+                            onDragCancel = onCancelDrag,
                             modifier = Modifier.fillMaxSize()
                         ) {
                             FolderTile(
@@ -2305,6 +2365,7 @@ private fun HomeGridPage(
                             onDragEnd = { rawX, rawY ->
                                 onEndDrag(Offset(rawX, rawY))
                             },
+                            onDragCancel = onCancelDrag,
                             modifier = Modifier.fillMaxSize()
                         )
                         if (isResizingThis) {
@@ -2336,6 +2397,7 @@ private fun HomeGridPage(
                             onDragStart = { pos -> onStartDrag(placement, pos) },
                             onDragMove = onMoveDrag,
                             onDragEnd = onEndDrag,
+                            onDragCancel = onCancelDrag,
                             modifier = Modifier.fillMaxSize()
                         ) {
                             when (widgetType) {
@@ -2441,6 +2503,7 @@ private fun HomeGridPage(
                         onDragStart = { pos -> onStartDrag(placement, pos) },
                         onDragMove = onMoveDrag,
                         onDragEnd = onEndDrag,
+                        onDragCancel = onCancelDrag,
                         modifier = gestureModifier
                     ) {
                         AppIconTile(
@@ -2485,9 +2548,8 @@ private fun PageIndicatorRow(
     val pillShape = RoundedCornerShape(999.dp)
     Surface(
         shape = pillShape,
-        color = tokens.badgeContainer.copy(alpha = 0.72f),
-        border = BorderStroke(0.75.dp, tokens.cardBorder),
-        modifier = Modifier.neonGlowBorder(pillShape, glowRadius = 8.dp, strokeWidth = 1.15.dp)
+        color = Color.Transparent,
+        border = null
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
@@ -2582,6 +2644,7 @@ private fun AdaptiveDockBar(
     onStartDrag: (HomePlacementEntity, Offset) -> Unit,
     onMoveDrag: (Offset) -> Unit,
     onEndDrag: (Offset) -> Unit,
+    onCancelDrag: () -> Unit,
     onDoubleTapEmpty: () -> Unit,
     onLongPressEmpty: () -> Unit,
     onSelectMoveTarget: (Int, HomePlacementEntity?) -> Unit,
@@ -2831,6 +2894,7 @@ private fun AdaptiveDockBar(
                                         onDragStart = { pos -> onStartDrag(placement, pos) },
                                         onDragMove = onMoveDrag,
                                         onDragEnd = onEndDrag,
+                                        onDragCancel = onCancelDrag,
                                         modifier = Modifier.fillMaxSize().alpha(slotAlpha)
                                     ) {
                                         FolderTile(
@@ -2886,6 +2950,7 @@ private fun AdaptiveDockBar(
                                     onDragStart = { pos -> onStartDrag(placement, pos) },
                                     onDragMove = onMoveDrag,
                                     onDragEnd = onEndDrag,
+                                    onDragCancel = onCancelDrag,
                                     modifier = Modifier.fillMaxSize().alpha(slotAlpha)
                                 ) {
                                     AppIconTile(

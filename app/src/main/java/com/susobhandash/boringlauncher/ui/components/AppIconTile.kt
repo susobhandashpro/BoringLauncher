@@ -164,7 +164,8 @@ fun AppIconTile(
                 text = resolvedLabel,
                 style = labelStyle,
                 color = resolvedLabelColor,
-                maxLines = 1,
+                minLines = if (useDrawerIconPack && !BoringThemeTokens.compactDrawerLabels) 2 else 1,
+                maxLines = if (useDrawerIconPack && !BoringThemeTokens.compactDrawerLabels) 2 else 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth()

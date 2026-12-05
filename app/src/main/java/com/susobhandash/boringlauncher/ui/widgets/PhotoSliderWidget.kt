@@ -1,6 +1,8 @@
 package com.susobhandash.boringlauncher.ui.widgets
 
 import android.content.Context
+import android.content.Intent
+import android.widget.Toast
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.net.Uri
@@ -19,6 +21,11 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -82,7 +89,7 @@ data class PhotoSliderConfig(
             append("\"folderUri\":\"").append(escapeJson(folderUri.orEmpty())).append("\",")
             append("\"folderName\":\"").append(escapeJson(folderName.orEmpty())).append("\",")
             append("\"transition\":\"").append(transition.name).append("\",")
-            append("\"intervalSec\":").append(intervalSeconds.coerceIn(3, 60)).append(',')
+            append("\"intervalSec\":").append((if (intervalSeconds == 0) 0 else intervalSeconds.coerceIn(3, 60))).append(',')
             append("\"transparentBg\":").append(transparentBackground)
             append('}')
         }
@@ -109,7 +116,7 @@ data class PhotoSliderConfig(
             val transition = PhotoSlideTransition.entries
                 .firstOrNull { it.name == strings["transition"] }
                 ?: PhotoSlideTransition.FADE
-            val interval = scalars["intervalSec"]?.toIntOrNull()?.coerceIn(3, 60) ?: 8
+            val interval = scalars["intervalSec"]?.toIntOrNull()?.let { if (it == 0) 0 else it.coerceIn(3, 60) } ?: 8
             val transparent = scalars["transparentBg"]?.toBooleanStrictOrNull() ?: false
 
             return PhotoSliderConfig(
@@ -186,12 +193,30 @@ fun PhotoSliderWidgetCard(
     }
 
     var currentIndex by remember(imageUris) { mutableIntStateOf(0) }
-    LaunchedEffect(imageUris, config.intervalSeconds) {
-        if (imageUris.size <= 1) return@LaunchedEffect
-        while (true) {
-            delay(config.intervalSeconds * 1000L)
-            currentIndex = (currentIndex + 1) % imageUris.size
+    var slideDirection by remember(imageUris) { mutableIntStateOf(1) }
+    fun advance(direction: Int) {
+        if (imageUris.size > 1) {
+            slideDirection = direction
+            currentIndex = (currentIndex + direction + imageUris.size) % imageUris.size
         }
+    }
+    fun openCurrentPhoto() {
+        val photo = imageUris.getOrNull(currentIndex) ?: return
+        val uri = Uri.parse(photo)
+        runCatching {
+            context.startActivity(Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, context.contentResolver.getType(uri) ?: "image/*")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            })
+        }.onFailure {
+            Toast.makeText(context, "No image viewer could open this photo", Toast.LENGTH_SHORT).show()
+        }
+    }
+    // A manual change starts a fresh dwell. Zero is genuinely manual: no timer.
+    LaunchedEffect(imageUris, config.intervalSeconds, currentIndex) {
+        if (imageUris.size <= 1 || config.intervalSeconds == 0) return@LaunchedEffect
+        delay(config.intervalSeconds.coerceIn(3, 60) * 1000L)
+        advance(1)
     }
 
     val currentUri = imageUris.getOrNull(currentIndex)
@@ -237,17 +262,23 @@ fun PhotoSliderWidgetCard(
                     else -> Modifier.border(1.dp, brushes.cardBorder, shape)
                 }
             )
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = {
-                    if (imageUris.size > 1) {
-                        currentIndex = (currentIndex + 1) % imageUris.size
-                    } else {
-                        onChooseFolder()
-                    }
-                }
-            )
+            .semantics {
+                customActions = listOf(
+                    CustomAccessibilityAction("Previous photo") { advance(-1); true },
+                    CustomAccessibilityAction("Next photo") { advance(1); true },
+                    CustomAccessibilityAction("Open current photo") { openCurrentPhoto(); true }
+                )
+            }
+            .pointerInput(imageUris) {
+                detectTapGestures(
+                    onTap = { position ->
+                        if (imageUris.isEmpty()) onChooseFolder()
+                        else advance(if (position.x < size.width / 2f) -1 else 1)
+                    },
+                    onDoubleTap = { openCurrentPhoto() }
+                )
+            }
+
     ) {
         if (config.folderUri == null || imageUris.isEmpty()) {
             Column(
@@ -299,8 +330,8 @@ fun PhotoSliderWidgetCard(
                         PhotoSlideTransition.FADE ->
                             fadeIn(tween(650)) togetherWith fadeOut(tween(650))
                         PhotoSlideTransition.SLIDE ->
-                            (slideInHorizontally(tween(480)) { it / 2 } + fadeIn(tween(420))) togetherWith
-                                (slideOutHorizontally(tween(480)) { -it / 2 } + fadeOut(tween(380)))
+                            (slideInHorizontally(tween(480)) { it * slideDirection / 2 } + fadeIn(tween(420))) togetherWith
+                                (slideOutHorizontally(tween(480)) { -it * slideDirection / 2 } + fadeOut(tween(380)))
                         PhotoSlideTransition.ZOOM ->
                             (scaleIn(tween(700), initialScale = 1.12f) + fadeIn(tween(600))) togetherWith
                                 (scaleOut(tween(600), targetScale = 0.94f) + fadeOut(tween(500)))

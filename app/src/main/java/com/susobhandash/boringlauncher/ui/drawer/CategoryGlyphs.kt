@@ -17,6 +17,38 @@ import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.ShoppingBag
 import androidx.compose.material.icons.outlined.SportsEsports
 import androidx.compose.material.icons.outlined.WorkOutline
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Cloud
+import androidx.compose.material.icons.outlined.SmartToy
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.Terminal
+import androidx.compose.material.icons.outlined.Security
+import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.Wifi
+import androidx.compose.material.icons.outlined.Bluetooth
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.FamilyRestroom
+import androidx.compose.material.icons.outlined.Pets
+import androidx.compose.material.icons.outlined.Restaurant
+import androidx.compose.material.icons.outlined.LocalCafe
+import androidx.compose.material.icons.outlined.FitnessCenter
+import androidx.compose.material.icons.outlined.DirectionsBike
+import androidx.compose.material.icons.outlined.Train
+import androidx.compose.material.icons.outlined.Map
+import androidx.compose.material.icons.outlined.LocalHospital
+import androidx.compose.material.icons.outlined.AccountBalance
+import androidx.compose.material.icons.outlined.CreditCard
+import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.SportsBasketball
+import androidx.compose.material.icons.outlined.Science
+import androidx.compose.material.icons.outlined.Bookmark
+import androidx.compose.material.icons.outlined.Star
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.ShoppingCart
 import androidx.compose.ui.graphics.vector.ImageVector
 
 data class CategoryGlyphOption(
@@ -45,7 +77,39 @@ object CategoryGlyphs {
         CategoryGlyphOption("travel", "Travel", Icons.Outlined.Flight),
         CategoryGlyphOption("maps", "Maps", Icons.Outlined.DirectionsCar),
         CategoryGlyphOption("health", "Health", Icons.Outlined.FavoriteBorder),
-        CategoryGlyphOption("bolt", "Quick", Icons.Outlined.Bolt)
+        CategoryGlyphOption("bolt", "Quick", Icons.Outlined.Bolt),
+        CategoryGlyphOption("calendar", "Calendar", Icons.Outlined.CalendarMonth),
+        CategoryGlyphOption("clock", "Time", Icons.Outlined.Schedule),
+        CategoryGlyphOption("cloud", "Cloud", Icons.Outlined.Cloud),
+        CategoryGlyphOption("ai", "AI & Assistants", Icons.Outlined.SmartToy),
+        CategoryGlyphOption("sparkles", "Creative AI", Icons.Outlined.AutoAwesome),
+        CategoryGlyphOption("code", "Development", Icons.Outlined.Code),
+        CategoryGlyphOption("terminal", "Terminal", Icons.Outlined.Terminal),
+        CategoryGlyphOption("security", "Security", Icons.Outlined.Security),
+        CategoryGlyphOption("key", "Passwords", Icons.Outlined.Key),
+        CategoryGlyphOption("wifi", "Network", Icons.Outlined.Wifi),
+        CategoryGlyphOption("bluetooth", "Bluetooth", Icons.Outlined.Bluetooth),
+        CategoryGlyphOption("home", "Home", Icons.Outlined.Home),
+        CategoryGlyphOption("family", "Family", Icons.Outlined.FamilyRestroom),
+        CategoryGlyphOption("pets", "Pets", Icons.Outlined.Pets),
+        CategoryGlyphOption("food", "Food", Icons.Outlined.Restaurant),
+        CategoryGlyphOption("coffee", "Coffee", Icons.Outlined.LocalCafe),
+        CategoryGlyphOption("fitness", "Fitness", Icons.Outlined.FitnessCenter),
+        CategoryGlyphOption("cycling", "Cycling", Icons.Outlined.DirectionsBike),
+        CategoryGlyphOption("train", "Transport", Icons.Outlined.Train),
+        CategoryGlyphOption("location", "Navigation", Icons.Outlined.Map),
+        CategoryGlyphOption("medical", "Medical", Icons.Outlined.LocalHospital),
+        CategoryGlyphOption("bank", "Banking", Icons.Outlined.AccountBalance),
+        CategoryGlyphOption("card", "Cards", Icons.Outlined.CreditCard),
+        CategoryGlyphOption("movies", "Movies", Icons.Outlined.Movie),
+        CategoryGlyphOption("art", "Art & Design", Icons.Outlined.Palette),
+        CategoryGlyphOption("sport", "Sports", Icons.Outlined.SportsBasketball),
+        CategoryGlyphOption("science", "Science", Icons.Outlined.Science),
+        CategoryGlyphOption("saved", "Bookmarks", Icons.Outlined.Bookmark),
+        CategoryGlyphOption("star", "Favourites", Icons.Outlined.Star),
+        CategoryGlyphOption("folder", "Files", Icons.Outlined.Folder),
+        CategoryGlyphOption("settings", "Settings", Icons.Outlined.Tune),
+        CategoryGlyphOption("cart", "Shopping", Icons.Outlined.ShoppingCart)
     )
 
     private val byKey: Map<String, ImageVector> = options.associate { it.key to it.icon }

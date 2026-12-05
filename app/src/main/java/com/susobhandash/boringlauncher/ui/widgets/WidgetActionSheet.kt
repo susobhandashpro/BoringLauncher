@@ -406,13 +406,13 @@ fun WidgetActionSheet(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    listOf(3, 5, 8, 15, 30).forEach { sec ->
+                    listOf(0, 3, 5, 8, 15, 30).forEach { sec ->
                         FilterChip(
                             selected = photoConfig.intervalSeconds == sec,
                             onClick = {
                                 onUpdatePhotoSliderConfig(photoConfig.copy(intervalSeconds = sec))
                             },
-                            label = { Text("${sec}s") }
+                            label = { Text(if (sec == 0) "0s · Manual" else "${sec}s") }
                         )
                     }
                 }

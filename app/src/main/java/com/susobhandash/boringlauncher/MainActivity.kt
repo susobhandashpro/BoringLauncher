@@ -182,6 +182,8 @@ class MainActivity : ComponentActivity() {
 
             BoringTheme(
                 surfaceStyle = preferences.surfaceStyle,
+                reducedEffects = preferences.reducedEffects,
+                compactDrawerLabels = preferences.compactDrawerLabels,
                 neonPrimaryArgb = preferences.neonPrimaryArgb,
                 frostedBackdrop = frostedBackdrop,
                 wallpaperAmbientColors = wallpaperAmbientColors,
@@ -208,6 +210,8 @@ class MainActivity : ComponentActivity() {
                     onSelectSurfaceStyle = { style ->
                         scope.launch { preferencesRepository.setSurfaceStyle(style) }
                     },
+                    onSetReducedEffects = { enabled -> scope.launch { preferencesRepository.setReducedEffects(enabled) } },
+                    onSetCompactDrawerLabels = { enabled -> scope.launch { preferencesRepository.setCompactDrawerLabels(enabled) } },
                     onSelectNeonPrimary = { argb ->
                         scope.launch { preferencesRepository.setNeonPrimaryArgb(argb) }
                     },

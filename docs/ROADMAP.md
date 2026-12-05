@@ -89,3 +89,20 @@
 - **Export / Import Backup:** Portable JSON export/import of Phone & Tablet layouts, categories, folders, and preferences + quick snapshots.
 
 **Exit Criteria:** Full-featured v1 across phone and tablet, ready to lock for GitHub.
+
+
+## Premium refinement / drag reliability — Build 2 (2026-12-05)
+
+Approved PD-01–PD-06 in REQUIREMENTS.md are implemented. Debug packaging and in-place install are authorized; automated and runtime acceptance are explicitly deferred. Keep notification/backup work in its existing future phase. This release preserves the owner's custom categories and Other bucket.
+
+Next acceptance: select owner-manual or automated/device testing when the owner decides; validate cross-page apps/folders/widgets, search/IME, category navigation, themes and reduced effects before marking this refinement device-verified.
+
+
+## Build 3 visual follow-up (2026-12-05)
+
+B3-01–B3-07 address owner feedback: light Frosted material, settings/search/organizer corrections and five digital/four modern analog clock additions. Cross-page drag retained; owner reported widget/folder moves worked. Acceptance remains owner-pending; tests explicitly deferred.
+
+
+## Build 4 (2026-12-05)
+
+B4-01–B4-08 consolidate reusable glass/inactive/selected roles and crisp typography; expand category icons; refine home/settings chrome; add photo tap directions, double-tap viewing and manual slideshow mode. Owner authorized Debug install plus commit/push. Automated/runtime acceptance remains deferred.

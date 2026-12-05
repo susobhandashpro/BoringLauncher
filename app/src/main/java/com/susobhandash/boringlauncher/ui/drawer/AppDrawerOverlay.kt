@@ -53,6 +53,9 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
@@ -65,6 +68,8 @@ import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.foundation.border
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -83,6 +88,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.TextButton
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -106,6 +119,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import com.susobhandash.boringlauncher.core.model.AppCategoryMapper
 import com.susobhandash.boringlauncher.core.model.DeviceFormFactor
 import com.susobhandash.boringlauncher.core.model.DrawerViewMode
@@ -117,6 +134,8 @@ import com.susobhandash.boringlauncher.data.db.AppCategoryEntity
 import com.susobhandash.boringlauncher.data.db.AppOverrideEntity
 import com.susobhandash.boringlauncher.ui.components.AppIconTile
 import com.susobhandash.boringlauncher.ui.home.DraggablePlacementBox
+import com.susobhandash.boringlauncher.ui.theme.launcherControlColors
+import com.susobhandash.boringlauncher.ui.theme.launcherTextFieldColors
 import com.susobhandash.boringlauncher.ui.theme.BoringThemeTokens
 import com.susobhandash.boringlauncher.ui.theme.FrostedGlassBackdropLayer
 import com.susobhandash.boringlauncher.ui.theme.ThemedActionPill
@@ -167,13 +186,19 @@ fun AppDrawerOverlay(
     onStartDragApp: (InstalledApp, Offset) -> Unit,
     onMoveDragApp: (Offset) -> Unit,
     onEndDragApp: (Offset) -> Unit,
+    onCancelDragApp: () -> Unit,
     onCreateCategory: (String, String?) -> Unit,
     onUpdateCategory: (Long, String, String?) -> Unit,
     onDeleteCategory: (Long) -> Unit,
     onAssignCategoriesBatch: (Map<String, Long?>) -> Unit,
     onDismiss: () -> Unit
 ) {
-    BackHandler(enabled = true) { onDismiss() }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    val keyboard = LocalSoftwareKeyboardController.current
+    BackHandler(enabled = true) {
+        if (searchQuery.isNotEmpty()) { searchQuery = ""; keyboard?.hide() }
+        else { keyboard?.hide(); onDismiss() }
+    }
 
     val tokens = BoringThemeTokens.surfaces
     val brushes = rememberSurfaceBrushes(tokens)
@@ -217,12 +242,21 @@ fun AppDrawerOverlay(
         apps.filter { overrides[it.appKey]?.isHidden == true }
     }
 
+    val searchResults = remember(regularVisibleApps, overrides, searchQuery) {
+        val query = searchQuery.trim()
+        if (query.isEmpty()) emptyList() else regularVisibleApps.filter {
+            it.label.contains(query, ignoreCase = true) ||
+                overrides[it.appKey]?.customLabel?.contains(query, ignoreCase = true) == true
+        }.sortedBy { (overrides[it.appKey]?.customLabel ?: it.label).lowercase() }
+    }
+    val categoryScrollStates = rememberSaveableStateHolder()
+    var showCategoryMenu by remember { mutableStateOf(false) }
     val letterSections = remember(regularVisibleApps) {
         AppCategoryMapper.groupAlphabetically(regularVisibleApps)
     }
 
     var selectedCategoryId by remember { mutableStateOf(lastSelectedCategoryId) }
-    var showUncategorized by remember { mutableStateOf(false) }
+    var showUncategorized by remember { mutableStateOf(lastSelectedCategoryId == null) }
 
     LaunchedEffect(categories, lastSelectedCategoryId) {
         if (selectedCategoryId != null && categories.none { it.id == selectedCategoryId }) {
@@ -327,19 +361,20 @@ fun AppDrawerOverlay(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)),
+            .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
+            .imePadding(),
         contentAlignment = Alignment.BottomCenter
     ) {
         val maxViewportHeight = maxHeight
-        val isCategoriesMode = mode == DrawerMode.CATEGORIES
+        val isCategoriesMode = mode == DrawerMode.CATEGORIES && searchQuery.isEmpty()
         val targetSheetHeight = if (isCategoriesMode) {
-            val chromeHeight = 198.dp // DrawerTopHeader + category title row + bottom category bar + padding
+            val chromeHeight = 254.dp // DrawerTopHeader + category title row + bottom category bar + padding
             val gridHeight = if (activeCategoryAppCount == 0) {
                 136.dp
             } else {
-                (activeCategoryRows * 96).dp + 20.dp
+                (activeCategoryRows * 112).dp + 20.dp
             }
-            (chromeHeight + gridHeight).coerceIn(280.dp, maxViewportHeight * 0.90f)
+            (chromeHeight + gridHeight).coerceIn(minOf(280.dp, maxViewportHeight * 0.94f), maxViewportHeight * 0.94f)
         } else {
             maxViewportHeight
         }
@@ -398,7 +433,8 @@ fun AppDrawerOverlay(
                 border = BorderStroke(if (isFrosted) 0.85.dp else 1.dp, brushes.cardBorder),
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(brushes.cardFill)
+                    .background(if (isFrosted || tokens.style == SurfaceStyle.NEON) brushes.cardFill
+                        else androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.surfaceContainerLow))
             ) {
             Column(
                 modifier = Modifier
@@ -431,7 +467,30 @@ fun AppDrawerOverlay(
                 )
 
                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    AnimatedContent(
+                    if (searchQuery.isNotEmpty()) {
+                        if (searchResults.isEmpty()) {
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Text("No apps found", color = tokens.mutedOnOverlay)
+                            }
+                        } else {
+                            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 12.dp)) {
+                                items(searchResults, key = { it.appKey }) { app ->
+                                    Row(Modifier.fillMaxWidth().combinedClickable(
+                                        onClick = { keyboard?.hide(); onLaunchApp(app) },
+                                        onLongClick = { keyboard?.hide(); onLongPressApp(app) }
+                                    ).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        AppIconTile(app = app, appsRepository = appsRepository,
+                                            override = overrides[app.appKey], showLabel = false,
+                                            useDrawerIconPack = true, onClick = { keyboard?.hide(); onLaunchApp(app) },
+                                            onLongPress = { keyboard?.hide(); onLongPressApp(app) }, modifier = Modifier.width(64.dp))
+                                        Text(overrides[app.appKey]?.customLabel ?: app.label,
+                                            color = tokens.contentOnOverlay, style = MaterialTheme.typography.bodyLarge,
+                                            modifier = Modifier.weight(1f).padding(horizontal = 8.dp))
+                                    }
+                                }
+                            }
+                        }
+                    } else AnimatedContent(
                         targetState = mode,
                         transitionSpec = {
                             fadeIn(tween(180)) togetherWith fadeOut(tween(130))
@@ -476,7 +535,8 @@ fun AppDrawerOverlay(
                                                 onLongPressApp = onLongPressApp,
                                                 onStartDragApp = onStartDragApp,
                                                 onMoveDragApp = onMoveDragApp,
-                                                onEndDragApp = onEndDragApp
+                                                onEndDragApp = onEndDragApp,
+                                                onCancelDragApp = onCancelDragApp
                                             )
                                         }
                                     }
@@ -549,6 +609,7 @@ fun AppDrawerOverlay(
                                         haptics.tick()
                                         showUncategorized = true
                                         selectedCategoryId = null
+                                        onSelectCategory(null)
                                     }
                                 } else if (selectedCategoryId != settledKey || showUncategorized) {
                                     haptics.tick()
@@ -612,99 +673,25 @@ fun AppDrawerOverlay(
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                             Text(
-                                                text = "$currentPageCount app${if (currentPageCount == 1) "" else "s"} • Swipe to switch",
+                                                text = "$currentPageCount app${if (currentPageCount == 1) "" else "s"}",
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = tokens.mutedOnOverlay
                                             )
                                         }
                                     }
 
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Surface(
-                                            shape = RoundedCornerShape(14.dp),
-                                            color = tokens.badgeContainer,
-                                            border = BorderStroke(1.dp, tokens.cardBorder),
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(14.dp))
-                                                .clickable {
-                                                    haptics.tap()
-                                                    onToggleCategoryLabels(!showCategoryLabels)
-                                                }
-                                        ) {
-                                            Icon(
-                                                imageVector = if (showCategoryLabels) Icons.Outlined.Label else Icons.Outlined.LabelOff,
-                                                contentDescription = if (showCategoryLabels) "Hide category names" else "Show category names",
-                                                tint = tokens.badgeContent,
-                                                modifier = Modifier
-                                                    .padding(8.dp)
-                                                    .size(16.dp)
-                                            )
+                                    Box {
+                                        IconButton(onClick = { showCategoryMenu = true }) {
+                                            Icon(Icons.Outlined.MoreHoriz, "Category options", tint = tokens.contentOnOverlay)
                                         }
-                                        if (!showUncategorized && selectedCategory != null) {
-                                            Surface(
-                                                shape = RoundedCornerShape(14.dp),
-                                                color = tokens.badgeContainer,
-                                                border = BorderStroke(1.dp, tokens.cardBorder),
-                                                modifier = Modifier
-                                                    .clip(RoundedCornerShape(14.dp))
-                                                    .clickable { editingCategory = selectedCategory }
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Outlined.Edit,
-                                                    contentDescription = "Edit category",
-                                                    tint = tokens.badgeContent,
-                                                    modifier = Modifier
-                                                        .padding(8.dp)
-                                                        .size(16.dp)
-                                                )
-                                            }
-                                            Surface(
-                                                shape = RoundedCornerShape(14.dp),
-                                                color = MaterialTheme.colorScheme.error.copy(alpha = 0.14f),
-                                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
-                                                modifier = Modifier
-                                                    .clip(RoundedCornerShape(14.dp))
-                                                    .clickable { deletingCategoryConfirm = selectedCategory }
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Outlined.Delete,
-                                                    contentDescription = "Delete category",
-                                                    tint = MaterialTheme.colorScheme.error,
-                                                    modifier = Modifier
-                                                        .padding(8.dp)
-                                                        .size(16.dp)
-                                                )
-                                            }
-                                        }
-
-                                        Surface(
-                                            shape = RoundedCornerShape(14.dp),
-                                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
-                                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)),
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(14.dp))
-                                                .clickable { showOrganizerSheet = true }
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Outlined.Tune,
-                                                    contentDescription = null,
-                                                    tint = MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier.size(15.dp)
-                                                )
-                                                Text(
-                                                    text = "Organize",
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    color = MaterialTheme.colorScheme.primary,
-                                                    fontWeight = FontWeight.SemiBold
-                                                )
+                                        DropdownMenu(expanded = showCategoryMenu, onDismissRequest = { showCategoryMenu = false }) {
+                                            DropdownMenuItem(text = { Text("Organize apps") }, onClick = { showCategoryMenu = false; showOrganizerSheet = true })
+                                            DropdownMenuItem(text = { Text(if (showCategoryLabels) "Hide category names" else "Show category names") }, onClick = {
+                                                showCategoryMenu = false; onToggleCategoryLabels(!showCategoryLabels)
+                                            })
+                                            if (!showUncategorized && selectedCategory != null) {
+                                                DropdownMenuItem(text = { Text("Edit category") }, onClick = { showCategoryMenu = false; editingCategory = selectedCategory })
+                                                DropdownMenuItem(text = { Text("Delete category", color = MaterialTheme.colorScheme.error) }, onClick = { showCategoryMenu = false; deletingCategoryConfirm = selectedCategory })
                                             }
                                         }
                                     }
@@ -717,6 +704,7 @@ fun AppDrawerOverlay(
                                         .fillMaxWidth()
                                 ) { pageIdx ->
                                     val pageKey = tabKeys.getOrNull(pageIdx) ?: -1L
+                                    categoryScrollStates.SaveableStateProvider(key = pageKey) {
                                     val pageApps = remember(regularVisibleApps, overrides, pageKey) {
                                         if (pageKey == -1L) {
                                             regularVisibleApps.filter { overrides[it.appKey]?.categoryId == null }
@@ -761,10 +749,12 @@ fun AppDrawerOverlay(
                                                     onLongPressApp = onLongPressApp,
                                                     onStartDragApp = onStartDragApp,
                                                     onMoveDragApp = onMoveDragApp,
-                                                    onEndDragApp = onEndDragApp
+                                                    onEndDragApp = onEndDragApp,
+                                                    onCancelDragApp = onCancelDragApp
                                                 )
                                             }
                                         }
+                                    }
                                     }
                                 }
                             }
@@ -803,7 +793,8 @@ fun AppDrawerOverlay(
                                             onLongPressApp = onLongPressApp,
                                             onStartDragApp = onStartDragApp,
                                             onMoveDragApp = onMoveDragApp,
-                                            onEndDragApp = onEndDragApp
+                                            onEndDragApp = onEndDragApp,
+                                            onCancelDragApp = onCancelDragApp
                                         )
                                     }
                                 }
@@ -813,8 +804,20 @@ fun AppDrawerOverlay(
                     }
                 }
 
+                OutlinedTextField(
+                    value = searchQuery, onValueChange = { searchQuery = it },
+                    placeholder = { Text("Search apps", color = launcherControlColors().secondary) }, singleLine = true,
+                    leadingIcon = { Icon(Icons.Outlined.Search, null) },
+                    trailingIcon = { if (searchQuery.isNotEmpty()) IconButton(onClick = { searchQuery = ""; keyboard?.hide() }) {
+                        Icon(Icons.Outlined.Close, "Clear app search")
+                    } },
+                    shape = RoundedCornerShape(24.dp),
+                    colors = launcherTextFieldColors(),
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp)
+                )
+
                 // Floating bottom category capsule bar (synchronized auto-scroll + optional icon-only mode)
-                if (mode == DrawerMode.CATEGORIES) {
+                if (mode == DrawerMode.CATEGORIES && searchQuery.isEmpty()) {
                     val hasUncategorized = remember(regularVisibleApps, overrides) {
                         regularVisibleApps.any { overrides[it.appKey]?.categoryId == null }
                     }
@@ -834,7 +837,7 @@ fun AppDrawerOverlay(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 10.dp)
-                            .neonGlowBorder(RoundedCornerShape(24.dp), glowRadius = 11.dp, strokeWidth = 1.3.dp)
+                            .neonGlowBorder(RoundedCornerShape(24.dp), glowRadius = 11.dp, strokeWidth = 0.8.dp)
                             .clip(RoundedCornerShape(24.dp))
                             .background(brushes.dockFill)
                             .clickable(enabled = false, onClick = {})
@@ -911,7 +914,7 @@ fun AppDrawerOverlay(
                                                 tint = if (selected) MaterialTheme.colorScheme.onPrimary else tokens.contentOnOverlay,
                                                 modifier = Modifier.size(if (showCategoryLabels) 15.dp else 18.dp)
                                             )
-                                            if (showCategoryLabels) {
+                                            if (showCategoryLabels || selected) {
                                                 Text(
                                                     text = category.name,
                                                     style = MaterialTheme.typography.labelLarge,
@@ -953,6 +956,7 @@ fun AppDrawerOverlay(
                                                     haptics.tap()
                                                     showUncategorized = true
                                                     selectedCategoryId = null
+                                                    onSelectCategory(null)
                                                 }
                                         ) {
                                             Row(
@@ -969,7 +973,7 @@ fun AppDrawerOverlay(
                                                     tint = if (showUncategorized) MaterialTheme.colorScheme.onPrimary else tokens.contentOnOverlay,
                                                     modifier = Modifier.size(if (showCategoryLabels) 15.dp else 18.dp)
                                                 )
-                                                if (showCategoryLabels) {
+                                                if (showCategoryLabels || showUncategorized) {
                                                     Text(
                                                         text = "Other",
                                                         style = MaterialTheme.typography.labelLarge,
@@ -1187,6 +1191,12 @@ private fun DrawerIndexScrollerRail(
             Box(
                 modifier = Modifier
                     .width(48.dp)
+                    .semantics {
+                        contentDescription = "Alphabet navigation"
+                        customActions = sections.mapIndexed { index, section ->
+                            CustomAccessibilityAction("Go to ${section.letter}") { onTapIndex(index); true }
+                        }
+                    }
                     .fillMaxHeight()
                     .padding(vertical = 8.dp)
                     .onSizeChanged { railHeightPx = it.height }
@@ -1239,7 +1249,7 @@ private fun DrawerIndexScrollerRail(
                 val railFillColor = if (tokens.style == SurfaceStyle.FROSTED) {
                     Color(0x6E2E3949)
                 } else {
-                    tokens.badgeContainer.copy(alpha = 0.84f)
+                    tokens.badgeContainer.copy(alpha = 0.30f)
                 }
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val stripW = 24.dp.toPx()
@@ -1542,7 +1552,7 @@ private fun ModePill(
         flatCorner = 10.dp
     )
     val bgColor by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+        targetValue = if (selected) MaterialTheme.colorScheme.primary else launcherControlColors().inactive,
         animationSpec = if (isFlat) tween(90) else spring(
             dampingRatio = if (isExpressive) 0.56f else 0.78f,
             stiffness = Spring.StiffnessMediumLow
@@ -1550,7 +1560,7 @@ private fun ModePill(
         label = "modePillBg"
     )
     val fgColor by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.onPrimary else tokens.contentOnOverlay,
+        targetValue = if (selected) MaterialTheme.colorScheme.onPrimary else launcherControlColors().onInactive,
         animationSpec = if (isFlat) tween(90) else tween(200),
         label = "modePillFg"
     )
@@ -1588,7 +1598,8 @@ private fun AppRowsGrid(
     onLongPressApp: (InstalledApp) -> Unit,
     onStartDragApp: (InstalledApp, Offset) -> Unit,
     onMoveDragApp: (Offset) -> Unit,
-    onEndDragApp: (Offset) -> Unit
+    onEndDragApp: (Offset) -> Unit,
+    onCancelDragApp: () -> Unit = {}
 ) {
     val rows = remember(apps, columns) { apps.chunked(columns) }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1606,6 +1617,7 @@ private fun AppRowsGrid(
                             onDragStart = { pos -> onStartDragApp(app, pos) },
                             onDragMove = onMoveDragApp,
                             onDragEnd = onEndDragApp,
+                            onDragCancel = onCancelDragApp,
                             modifier = Modifier.weight(1f)
                         ) {
                             AppIconTile(
@@ -1746,6 +1758,8 @@ internal fun CategoryNameDialog(
     onDismiss: () -> Unit
 ) {
     val tokens = BoringThemeTokens.surfaces
+    val controls = launcherControlColors()
+    var iconQuery by remember { mutableStateOf("") }
     var name by remember(initialName) { mutableStateOf(initialName) }
     var selectedIconKey by remember(initialIconKey) { mutableStateOf(initialIconKey) }
 
@@ -1758,15 +1772,7 @@ internal fun CategoryNameDialog(
             onValueChange = { name = it },
             singleLine = true,
             label = { Text("Category name", color = tokens.mutedOnOverlay) },
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = tokens.contentOnOverlay,
-                unfocusedTextColor = tokens.contentOnOverlay,
-                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                unfocusedBorderColor = tokens.cardBorder,
-                focusedContainerColor = tokens.badgeContainer.copy(alpha = 0.45f),
-                unfocusedContainerColor = tokens.badgeContainer.copy(alpha = 0.30f),
-                cursorColor = MaterialTheme.colorScheme.primary
-            ),
+            colors = launcherTextFieldColors(),
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth()
         )
@@ -1777,25 +1783,32 @@ internal fun CategoryNameDialog(
             color = tokens.mutedOnOverlay
         )
 
+        OutlinedTextField(
+            value = iconQuery, onValueChange = { iconQuery = it }, singleLine = true,
+            placeholder = { Text("Search category icons", color = controls.secondary) },
+            colors = launcherTextFieldColors(), shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth()
+        )
         FlowRow(
+            modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp).verticalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            CategoryGlyphs.options.forEach { option ->
+            CategoryGlyphs.options.filter { iconQuery.isBlank() || it.label.contains(iconQuery.trim(), true) || it.key.contains(iconQuery.trim(), true) }.forEach { option ->
                 val isSelected = selectedIconKey == option.key
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = if (isSelected) {
                         MaterialTheme.colorScheme.primary
                     } else {
-                        tokens.badgeContainer.copy(alpha = 0.65f)
+                        controls.inactive
                     },
                     border = BorderStroke(
                         1.dp,
                         if (isSelected) MaterialTheme.colorScheme.primary else tokens.cardBorder
                     ),
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(44.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .clickable {
                             selectedIconKey = if (isSelected) null else option.key
@@ -1835,12 +1848,10 @@ internal fun CategoryNameDialog(
                     label = "Cancel",
                     onClick = onDismiss
                 )
-                ThemedActionPill(
-                    label = confirmLabel,
-                    primary = true,
-                    enabled = name.isNotBlank(),
-                    onClick = { if (name.isNotBlank()) onConfirm(name.trim(), selectedIconKey) }
-                )
+                TextButton(enabled = name.isNotBlank(), onClick = { onConfirm(name.trim(), selectedIconKey) }) {
+                    Text(confirmLabel, color = if (name.isNotBlank()) controls.onInactive else controls.secondary.copy(alpha = 0.5f),
+                        style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                }
             }
         }
     }

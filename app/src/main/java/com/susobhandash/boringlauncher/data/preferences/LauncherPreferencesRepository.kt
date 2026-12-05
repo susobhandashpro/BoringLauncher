@@ -35,6 +35,8 @@ private val Context.launcherDataStore: DataStore<Preferences> by preferencesData
  * Persisted launcher preferences covering per-device grids, gestures, and Phase 3 visual customization.
  */
 data class LauncherPreferences(
+    val reducedEffects: Boolean = false,
+    val compactDrawerLabels: Boolean = false,
     val surfaceStyle: SurfaceStyle = SurfaceStyle.MINIMALIST,
     val phoneGrid: GridSpec = DeviceProfileDefaults.defaultPhoneGrid,
     val tabletGrid: GridSpec = DeviceProfileDefaults.defaultTabletGrid,
@@ -145,6 +147,8 @@ class LauncherPreferencesRepository(private val context: Context) {
 
         LauncherPreferences(
             surfaceStyle = surfaceStyle,
+            reducedEffects = prefs[KEY_REDUCED_EFFECTS] ?: false,
+            compactDrawerLabels = prefs[KEY_COMPACT_DRAWER_LABELS] ?: false,
             phoneGrid = phoneGrid,
             tabletGrid = tabletGrid,
             doubleTapToLockEnabled = prefs[KEY_DOUBLE_TAP_LOCK] ?: true,
@@ -191,6 +195,13 @@ class LauncherPreferencesRepository(private val context: Context) {
                 ?.toSet()
                 ?: emptySet()
         )
+    }
+
+    suspend fun setReducedEffects(enabled: Boolean) {
+        context.launcherDataStore.edit { it[KEY_REDUCED_EFFECTS] = enabled }
+    }
+    suspend fun setCompactDrawerLabels(enabled: Boolean) {
+        context.launcherDataStore.edit { it[KEY_COMPACT_DRAWER_LABELS] = enabled }
     }
 
     suspend fun setSurfaceStyle(style: SurfaceStyle) {
@@ -460,6 +471,8 @@ class LauncherPreferencesRepository(private val context: Context) {
     }
 
     companion object {
+        private val KEY_REDUCED_EFFECTS = booleanPreferencesKey("reduced_effects")
+        private val KEY_COMPACT_DRAWER_LABELS = booleanPreferencesKey("compact_drawer_labels")
         private val KEY_SURFACE_STYLE = stringPreferencesKey("surface_style")
         private val KEY_PHONE_COLUMNS = intPreferencesKey("phone_columns")
         private val KEY_PHONE_ROWS = intPreferencesKey("phone_rows")

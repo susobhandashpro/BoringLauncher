@@ -108,3 +108,49 @@ Living backlog for upcoming builds. Add items here as you test on your device, a
 - [x] **Subtle Horizontal Wallpaper Parallax (`HomeShellScreen.kt`):** Synced `WallpaperManager.setWallpaperOffsets` cleanly with horizontal `HorizontalPager` scroll across `Shelf <-> Home Pages`.
 - [x] **Drawer & Folder Morph Transitions (`AppDrawerOverlay.kt`, `FolderPopupDialog.kt`):** Theme-aware spring morphs for Categories height, `ModePill`/category bar tabs, and Folder open/close.
 - [x] **Live Focus SurfaceFlinger Blur, Frosted Contrast & Floating Concentric Rail (`HomeShellScreen.kt`, `WallpaperEngine.kt`, `BoringSurfaceEffects.kt`, `BoringTheme.kt`, `AppDrawerOverlay.kt`, `FolderPopupDialog.kt`, `BuiltinWidgets.kt`):** Fixed Android 15/16 `Dim Layer` focus culling (`FLAG_BLUR_BEHIND` + `FLAG_DIM_BEHIND` `dimAmount = 0.01f` + `updateViewLayout`), balanced Frosted slate/silver opacity + text shadows for readable typography, added ambient `WallpaperColors` sync, moved `DrawerIndexScrollerRail` into a floating `Box` overlay with tangent `arcTo` concentric circular ear geometry across `A`–`#`, and unified built-in & 3rd-party widget dragging through `DraggablePlacementBox` (`beyondViewportPageCount` + `suppressChildClicks`).
+
+
+## v0.2.0 Build 2 — Premium + Drag Paging (2026-12-05)
+
+- [x] Implement PD-01–PD-06 premium/drag scope in REQUIREMENTS.md.
+- [x] Increment APK/settings identity to v0.2.0 Build 2.
+- [x] Preserve layout/category/schema/application ID and signer; no recategorization or reseeding.
+- [ ] Owner decision on testing method after checking limits — **explicitly deferred; run no tests yet**.
+- [ ] Cross-page drag: icon, folder, built-in widget and hosted widget; both directions and multiple pages. Expect each page to fully settle, a visible destination and an accurate footprint.
+- [ ] Release midway through a transition, then cancel another drag. Expect one settled destination, no duplicate/lost placement, and no partial page.
+- [ ] Verify first/last-page boundaries and shelf exclusion; destination collisions and multi-cell footprints.
+- [ ] Verify drawer search, clear/Back/IME, no results, hidden/private exclusion and long custom labels.
+- [ ] Verify custom categories/Other unchanged, selected names, Other persistence, per-category scroll and overflow management.
+- [ ] Verify all five themes, preview Apply/Cancel, Reduced effects, larger text, TalkBack and frame timing.
+
+Build/install alone does not establish any unchecked item above. Earlier checked cross-page-drag entries are historical implementation records; they do not constitute Build 2 acceptance.
+
+- [x] Build 2 Debug package inspected (identity, four ABIs, hash, matching signer) and installed in place on Pixel 6a. Runtime/automated acceptance remains unchecked.
+
+
+## v0.2.1 Build 3 — Owner visual corrections + new clocks
+- [x] B3-01: Light pearl Frosted cards/shelf/drawer/folders; preserve dock material.
+- [x] B3-02: Compact drawer labels inside Font & Labels.
+- [x] B3-03: 16dp drawer search bottom spacing.
+- [x] B3-04: Near-opaque Organize Categories with matching readable text.
+- [x] B3-05: Five new digital styles with live date/time and no fake weather.
+- [x] B3-06: Four modern/funky analog styles with graphic shapes and capsule hands.
+- [x] B3-07: New v0.2.1 Build 3 identity.
+- [ ] Owner acceptance of glass brightness, organizer, spacing and new clock faces/footprints.
+- [ ] Automated/runtime validation — explicitly deferred; do not run until owner authorizes it.
+- Owner reported Build 2 widget/folder cross-page dragging worked. Retain that implementation unchanged.
+
+- [x] Build 3 Debug assembled, package/signer/four ABIs/hash inspected, and installed in place.
+- [ ] Owner review: reference-like glass colour/clarity and white/dark text readability on bright, dark and busy wallpapers; no automated or visual acceptance claimed.
+
+
+## v0.2.2 Build 4 — Shared surface roles + manual photo navigation
+- [x] B4-01–B4-03: Three reusable surface roles, shadow-free typography, paired inactive/selected ink, popup-style panels and quiet second-layer content.
+- [x] B4-04: Unframed page dots, compact arrow/48dp touch region, build info at settings end.
+- [x] B4-05: 48 searchable Material category icons, saved keys retained.
+- [x] B4-06–B4-07: Left/right photo navigation, double-tap viewer, 0-second manual mode and timer reset after manual advancement.
+- [ ] Owner review of visual and photo behavior; automated/runtime validation remains deferred.
+- [ ] Revise/run PhotoSliderConfig tests for explicit zero support if/when testing is authorized.
+
+- [x] Build 4 Debug package/identity/signer/four ABIs/hash inspected and installed in place.
+- [ ] Owner runtime/visual acceptance remains pending; no tests run.

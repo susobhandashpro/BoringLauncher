@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -63,13 +64,17 @@ data class BoringSurfaceBrushes(
 
 @Composable
 fun rememberSurfaceBrushes(tokens: BoringSurfaceTokens): BoringSurfaceBrushes {
+    if (BoringThemeTokens.reducedEffects) return BoringSurfaceBrushes(
+        SolidColor(MaterialTheme.colorScheme.surfaceContainerHigh), SolidColor(tokens.dockBorder.copy(alpha = 0.20f)),
+        SolidColor(MaterialTheme.colorScheme.surfaceContainerHigh), SolidColor(tokens.cardBorder.copy(alpha = 0.16f))
+    )
     return when (tokens.style) {
         SurfaceStyle.FROSTED -> {
-            // Balanced Gemini neutral frost: light silver rim + subtle cool smoke so white text pops
-            // cleanly over bright wallpapers without murky black mud or washed-out white haze
-            val topMist = Color(0x2AF0F5FD)
-            val midMist = Color(0x44374354)
-            val bottomMist = Color(0x54293341)
+            // Clear pearl frost: transmit wallpaper colour under a light milky film.
+            // No charcoal/slate fill; preserve the established dock treatment below.
+            val topMist = Color(0x24FFFFFF)
+            val midMist = Color(0x14EAF0FF)
+            val bottomMist = Color(0x24EAF0FF)
 
             val dockTop = Color(0x30F0F5FD)
             val dockBottom = Color(0x4C2B3543)
@@ -90,25 +95,16 @@ fun rememberSurfaceBrushes(tokens: BoringSurfaceTokens): BoringSurfaceBrushes {
                 ),
                 cardBorder = Brush.linearGradient(
                     listOf(
-                        Color.White.copy(alpha = 0.52f),
+                        Color.White.copy(alpha = 0.38f),
                         Color.White.copy(alpha = 0.16f),
-                        Color.White.copy(alpha = 0.30f)
+                        Color.White.copy(alpha = 0.18f)
                     )
                 )
             )
         }
 
         SurfaceStyle.NEON -> {
-            val glowTransition = rememberInfiniteTransition(label = "neonRimPulse")
-            val phase by glowTransition.animateFloat(
-                initialValue = 0f,
-                targetValue = 1f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(durationMillis = 3600, easing = LinearEasing),
-                    repeatMode = RepeatMode.Reverse
-                ),
-                label = "neonRimPhase"
-            )
+            val phase = 0.18f
             val scheme = MaterialTheme.colorScheme
             val borderPrimary = lerp(scheme.primary, scheme.secondary, phase * 0.45f).copy(alpha = 0.90f)
             val borderSecondary = lerp(scheme.secondary, scheme.primary, 1f - phase * 0.45f).copy(alpha = 0.45f)
@@ -133,21 +129,12 @@ fun rememberSurfaceBrushes(tokens: BoringSurfaceTokens): BoringSurfaceBrushes {
         )
 
         SurfaceStyle.FLUID_EXPRESSIVE -> {
-            val shimmerTransition = rememberInfiniteTransition(label = "expressiveBorderWave")
-            val phase by shimmerTransition.animateFloat(
-                initialValue = 0f,
-                targetValue = 1f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(durationMillis = 4200, easing = LinearEasing),
-                    repeatMode = RepeatMode.Reverse
-                ),
-                label = "expressiveWavePhase"
-            )
+            val phase = 0.24f
             val scheme = MaterialTheme.colorScheme
             val borderStart = lerp(scheme.primary, scheme.tertiary, phase).copy(alpha = 0.82f)
             val borderEnd = lerp(scheme.secondary, scheme.primary, 1f - phase).copy(alpha = 0.48f)
-            val tintedTop = lerp(tokens.cardContainer, scheme.secondaryContainer, 0.34f)
-            val tintedBottom = lerp(tokens.cardContainer, scheme.tertiaryContainer, 0.30f)
+            val tintedTop = lerp(tokens.cardContainer, scheme.secondaryContainer, 0.08f)
+            val tintedBottom = lerp(tokens.cardContainer, scheme.tertiaryContainer, 0.06f)
             val dockTintedTop = lerp(tokens.dockContainer, scheme.primaryContainer, 0.48f)
             val dockTintedBottom = lerp(tokens.dockContainer, scheme.tertiaryContainer, 0.36f)
 
@@ -198,6 +185,7 @@ fun Modifier.tactilePressScale(
     interactionSource: MutableInteractionSource,
     pressedScale: Float = 0.94f
 ): Modifier {
+    if (BoringThemeTokens.reducedEffects) return this
     val style = BoringThemeTokens.surfaces.style
     val pressed by interactionSource.collectIsPressedAsState()
 
@@ -256,8 +244,8 @@ fun rememberExpressivePressShape(
     flatCorner: Dp = 14.dp
 ): Shape {
     val style = BoringThemeTokens.surfaces.style
-    if (style == SurfaceStyle.MATERIAL) {
-        return RoundedCornerShape(flatCorner.coerceAtMost(restingCorner))
+    if (BoringThemeTokens.reducedEffects || style == SurfaceStyle.MATERIAL) {
+        return RoundedCornerShape(if (style == SurfaceStyle.MATERIAL) flatCorner.coerceAtMost(restingCorner) else restingCorner)
     }
     val pressed by interactionSource.collectIsPressedAsState()
     val effectiveResting = if (style == SurfaceStyle.FLUID_EXPRESSIVE) maxOf(restingCorner, 22.dp) else restingCorner
@@ -300,6 +288,7 @@ fun rememberExpressiveShapeMorph(
         selected -> (selectedCorner * 0.85f).coerceAtLeast(unselectedCorner)
         else -> unselectedCorner
     }
+    if (BoringThemeTokens.reducedEffects) return RoundedCornerShape(target)
     val corner by animateDpAsState(
         targetValue = target,
         animationSpec = spring(
@@ -319,12 +308,22 @@ fun rememberExpressiveShapeMorph(
 fun FrostedGlassBackdropLayer(
     modifier: Modifier = Modifier,
     alpha: Float = 0.88f,
-    hasLiveWindowBlur: Boolean = false
+    hasLiveWindowBlur: Boolean = false,
+    panel: Boolean = false
 ) {
-    if (BoringThemeTokens.surfaces.style != SurfaceStyle.FROSTED) return
+    if (BoringThemeTokens.reducedEffects || BoringThemeTokens.surfaces.style != SurfaceStyle.FROSTED) return
     val backdrop = BoringThemeTokens.frostedBackdrop
     val ambientColors = BoringThemeTokens.wallpaperAmbientColors
     val rootView = LocalView.current.rootView
+    val inkIsLight = BoringThemeTokens.surfaces.contentOnOverlay.luminance() > 0.5f
+    fun diffuseTone(color: Color): Color {
+        val hsv = FloatArray(3)
+        android.graphics.Color.colorToHSV(color.toArgb(), hsv)
+        hsv[1] = hsv[1].coerceIn(0.18f, 0.42f)
+        hsv[2] = if (inkIsLight) 0.40f else 0.94f
+        if (!inkIsLight) hsv[1] *= 0.28f
+        return Color(android.graphics.Color.HSVToColor(hsv))
+    }
     var bounds by remember { mutableStateOf<Rect?>(null) }
 
     Canvas(
@@ -373,7 +372,7 @@ fun FrostedGlassBackdropLayer(
                     srcOffset = IntOffset(srcX, srcY),
                     srcSize = IntSize(srcW, srcH),
                     dstSize = IntSize(size.width.roundToInt().coerceAtLeast(1), size.height.roundToInt().coerceAtLeast(1)),
-                    alpha = alpha.coerceIn(0f, 1f)
+                    alpha = if (panel && !hasLiveWindowBlur) 0.98f else alpha.coerceIn(0f, 1f)
                 )
             }
         } else if (!hasLiveWindowBlur) {
@@ -383,9 +382,9 @@ fun FrostedGlassBackdropLayer(
             drawRect(
                 brush = Brush.linearGradient(
                     colors = listOf(
-                        primaryTone.copy(alpha = 0.14f),
-                        secondaryTone.copy(alpha = 0.10f),
-                        primaryTone.copy(alpha = 0.14f)
+                        if (panel) diffuseTone(primaryTone).copy(alpha = 0.94f) else primaryTone.copy(alpha = 0.14f),
+                        if (panel) diffuseTone(secondaryTone).copy(alpha = 0.94f) else secondaryTone.copy(alpha = 0.10f),
+                        if (panel) diffuseTone(primaryTone).copy(alpha = 0.94f) else primaryTone.copy(alpha = 0.14f)
                     )
                 )
             )
@@ -414,7 +413,7 @@ fun Modifier.neonGlowBorder(
     strokeWidth: Dp = 1.4.dp,
     enabled: Boolean = true
 ): Modifier {
-    if (!enabled || BoringThemeTokens.surfaces.style != SurfaceStyle.NEON) return this
+    if (!enabled || BoringThemeTokens.reducedEffects || BoringThemeTokens.surfaces.style != SurfaceStyle.NEON) return this
     val primary = MaterialTheme.colorScheme.primary
     val secondary = MaterialTheme.colorScheme.secondary
     val glowColor = lerp(primary, secondary, 0.22f)
@@ -427,7 +426,7 @@ fun Modifier.neonGlowBorder(
                 isAntiAlias = true
                 style = PaintingStyle.Stroke
                 this.strokeWidth = (strokeWidth.toPx() * 2.6f)
-                color = glowColor.copy(alpha = 0.72f)
+                color = glowColor.copy(alpha = 0.28f)
                 asFrameworkPaint().maskFilter = android.graphics.BlurMaskFilter(
                     glowRadius.toPx().coerceAtLeast(1f),
                     android.graphics.BlurMaskFilter.Blur.NORMAL
@@ -437,7 +436,7 @@ fun Modifier.neonGlowBorder(
                 isAntiAlias = true
                 style = PaintingStyle.Stroke
                 this.strokeWidth = (strokeWidth.toPx() * 1.4f)
-                color = primary.copy(alpha = 0.85f)
+                color = primary.copy(alpha = 0.40f)
                 asFrameworkPaint().maskFilter = android.graphics.BlurMaskFilter(
                     (glowRadius.toPx() * 0.35f).coerceAtLeast(1f),
                     android.graphics.BlurMaskFilter.Blur.NORMAL
@@ -447,7 +446,7 @@ fun Modifier.neonGlowBorder(
                 isAntiAlias = true
                 style = PaintingStyle.Stroke
                 this.strokeWidth = strokeWidth.toPx()
-                color = hotCore.copy(alpha = 0.94f)
+                color = hotCore.copy(alpha = 0.66f)
             }
             canvas.drawPath(path, outerPaint)
             canvas.drawPath(path, innerBloomPaint)

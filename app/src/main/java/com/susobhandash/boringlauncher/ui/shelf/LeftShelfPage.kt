@@ -336,7 +336,7 @@ fun LeftShelfPage(
                     if (!calendarGranted) {
                         Surface(
                             shape = RoundedCornerShape(16.dp),
-                            color = tokens.badgeContainer.copy(alpha = 0.55f),
+                            color = tokens.badgeContainer,
                             border = BorderStroke(1.dp, tokens.cardBorder.copy(alpha = 0.45f)),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -373,7 +373,7 @@ fun LeftShelfPage(
                     } else {
                         Surface(
                             shape = RoundedCornerShape(16.dp),
-                            color = tokens.badgeContainer.copy(alpha = 0.45f),
+                            color = tokens.badgeContainer,
                             border = BorderStroke(0.75.dp, tokens.cardBorder.copy(alpha = 0.35f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -490,7 +490,7 @@ fun LeftShelfPage(
                     } else {
                         Surface(
                             shape = RoundedCornerShape(18.dp),
-                            color = tokens.badgeContainer.copy(alpha = 0.42f),
+                            color = tokens.badgeContainer,
                             border = BorderStroke(0.75.dp, tokens.cardBorder.copy(alpha = 0.28f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -627,7 +627,7 @@ fun LeftShelfPage(
                         )
                         Surface(
                             shape = batteryShape,
-                            color = tokens.badgeContainer.copy(alpha = 0.56f),
+                            color = tokens.badgeContainer,
                             border = BorderStroke(0.75.dp, tokens.cardBorder.copy(alpha = 0.38f)),
                             modifier = Modifier
                                 .weight(1.35f)
@@ -862,7 +862,7 @@ private fun ShelfCardContainer(
             .neonGlowBorder(shape, glowRadius = 11.dp, strokeWidth = 1.3.dp)
             .clip(shape)
     ) {
-        FrostedGlassBackdropLayer(modifier = Modifier.matchParentSize())
+        FrostedGlassBackdropLayer(modifier = Modifier.matchParentSize(), panel = true)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -905,7 +905,7 @@ private fun ShelfControlChip(
     )
     Surface(
         shape = shape,
-        color = if (active) activeColor.copy(alpha = 0.24f) else tokens.badgeContainer.copy(alpha = 0.52f),
+        color = if (active) activeColor.copy(alpha = 0.24f) else tokens.badgeContainer,
         border = BorderStroke(
             0.9.dp,
             if (active) activeColor else tokens.cardBorder.copy(alpha = 0.38f)

@@ -43,6 +43,7 @@ fun HostedAppWidgetCard(
     onDragStart: (rawX: Float, rawY: Float) -> Unit,
     onDragMove: (rawX: Float, rawY: Float) -> Unit,
     onDragEnd: (rawX: Float, rawY: Float) -> Unit,
+    onDragCancel: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -114,6 +115,7 @@ fun HostedAppWidgetCard(
             onDragStart = { pos -> onDragStart(pos.x, pos.y) },
             onDragMove = { pos -> onDragMove(pos.x, pos.y) },
             onDragEnd = { pos -> onDragEnd(pos.x, pos.y) },
+            onDragCancel = onDragCancel,
             modifier = Modifier.fillMaxSize()
         ) {
             AndroidView(

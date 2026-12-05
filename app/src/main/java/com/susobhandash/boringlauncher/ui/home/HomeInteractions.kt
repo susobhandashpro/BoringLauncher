@@ -61,6 +61,7 @@ fun DraggablePlacementBox(
     onDragStart: (windowPos: Offset) -> Unit,
     onDragMove: (windowPos: Offset) -> Unit,
     onDragEnd: (windowPos: Offset) -> Unit,
+    onDragCancel: () -> Unit = {},
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
@@ -72,6 +73,7 @@ fun DraggablePlacementBox(
     val latestDragStart by rememberUpdatedState(onDragStart)
     val latestDragMove by rememberUpdatedState(onDragMove)
     val latestDragEnd by rememberUpdatedState(onDragEnd)
+    val latestDragCancel by rememberUpdatedState(onDragCancel)
 
     Box(
         modifier = modifier
@@ -109,6 +111,7 @@ fun DraggablePlacementBox(
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     latestHoldArmed(true)
                     var dragging = false
+                    var completed = false
                     var lastPos = downPos
                     var lastWinPos = coords?.takeIf { it.isAttached }?.localToWindow(downPos) ?: downPos
 
@@ -117,7 +120,8 @@ fun DraggablePlacementBox(
                             val event = awaitPointerEvent(PointerEventPass.Initial)
                             val change = event.changes.firstOrNull { it.id == pointerId }
                             if (change == null) {
-                                if (dragging) latestDragEnd(lastWinPos) else latestLongPress()
+                                if (dragging) latestDragCancel()
+                                completed = true
                                 break
                             }
 
@@ -132,6 +136,7 @@ fun DraggablePlacementBox(
                             change.consume()
 
                             if (!change.pressed) {
+                                completed = true
                                 if (dragging) {
                                     latestDragEnd(lastWinPos)
                                 } else {
@@ -148,6 +153,7 @@ fun DraggablePlacementBox(
                             }
                         }
                     } finally {
+                        if (dragging && !completed) latestDragCancel()
                         latestHoldArmed(false)
                     }
                 }

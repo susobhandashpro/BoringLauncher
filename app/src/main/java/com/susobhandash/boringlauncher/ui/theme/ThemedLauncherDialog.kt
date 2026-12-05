@@ -8,6 +8,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -131,7 +133,7 @@ fun ThemedLauncherDialog(
                     )
             ) {
                 Column(
-                    modifier = Modifier.padding(20.dp),
+                    modifier = Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -174,21 +176,22 @@ fun ThemedActionPill(
         pressedCorner = 10.dp
     )
 
+    val controls = launcherControlColors()
     val containerColor = when {
-        !enabled -> tokens.badgeContainer.copy(alpha = 0.45f)
+        !enabled -> controls.inactive
         destructive -> MaterialTheme.colorScheme.errorContainer
         primary -> MaterialTheme.colorScheme.primary
-        else -> tokens.badgeContainer
+        else -> controls.inactive
     }
     val contentColor = when {
-        !enabled -> tokens.mutedOnOverlay.copy(alpha = 0.45f)
+        !enabled -> controls.onInactive.copy(alpha = 0.38f)
         destructive -> MaterialTheme.colorScheme.onErrorContainer
         primary -> MaterialTheme.colorScheme.onPrimary
-        else -> tokens.contentOnOverlay
+        else -> controls.onInactive
     }
     val borderStroke = when {
         primary || destructive -> null
-        else -> BorderStroke(1.dp, tokens.cardBorder)
+        else -> BorderStroke(1.dp, controls.border)
     }
 
     Surface(

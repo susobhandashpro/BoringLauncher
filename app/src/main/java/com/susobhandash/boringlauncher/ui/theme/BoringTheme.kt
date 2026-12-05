@@ -14,10 +14,13 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
@@ -107,10 +110,18 @@ private val LocalBoringVisualTokens = staticCompositionLocalOf {
     )
 }
 
+private val LocalReducedEffects = staticCompositionLocalOf { false }
+private val LocalCompactDrawerLabels = staticCompositionLocalOf { false }
+
 private val LocalFrostedBackdrop = staticCompositionLocalOf<ImageBitmap?> { null }
 private val LocalWallpaperAmbientColors = staticCompositionLocalOf<List<Color>> { emptyList() }
 
 object BoringThemeTokens {
+    val reducedEffects: Boolean
+        @Composable get() = LocalReducedEffects.current
+    val compactDrawerLabels: Boolean
+        @Composable get() = LocalCompactDrawerLabels.current
+
     val surfaces: BoringSurfaceTokens
         @Composable get() = LocalBoringSurfaceTokens.current
 
@@ -154,6 +165,8 @@ private val MinimalistDarkColors = darkColorScheme(
 @Composable
 fun BoringTheme(
     surfaceStyle: SurfaceStyle = SurfaceStyle.MINIMALIST,
+    reducedEffects: Boolean = false,
+    compactDrawerLabels: Boolean = false,
     neonPrimaryArgb: Long = NeonAccentPreset.ELECTRIC_CYAN.primaryArgb,
     frostedBackdrop: ImageBitmap? = null,
     wallpaperAmbientColors: List<Color> = emptyList(),
@@ -171,11 +184,21 @@ fun BoringTheme(
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
+    val systemReducedMotion = rememberSystemReducedMotion()
+    val quietEffects = reducedEffects || systemReducedMotion
     val neonPalette = remember(neonPrimaryArgb) {
         deriveNeonPalette(Color(neonPrimaryArgb.toInt()))
     }
     val colorScheme = when (surfaceStyle) {
-        SurfaceStyle.MATERIAL, SurfaceStyle.FLUID_EXPRESSIVE -> {
+        SurfaceStyle.MATERIAL -> {
+            val dynamic = if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            val neutral = if (darkTheme) MinimalistDarkColors else MinimalistLightColors
+            dynamic.copy(surface = neutral.surface, onSurface = neutral.onSurface,
+                surfaceContainerLowest = neutral.surface, surfaceContainerLow = neutral.surface,
+                surfaceContainer = neutral.surfaceVariant, surfaceContainerHigh = neutral.surfaceVariant,
+                surfaceContainerHighest = neutral.surfaceVariant, onSurfaceVariant = neutral.onSurfaceVariant)
+        }
+        SurfaceStyle.FLUID_EXPRESSIVE -> {
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
         SurfaceStyle.MINIMALIST, SurfaceStyle.FROSTED -> {
@@ -232,20 +255,20 @@ fun BoringTheme(
             val expressiveDock = lerp(
                 colorScheme.primaryContainer,
                 colorScheme.secondaryContainer,
-                0.40f
+                0.20f
             ).copy(alpha = 0.94f)
             val expressiveCard = lerp(
                 colorScheme.surfaceContainerHigh,
                 colorScheme.primaryContainer,
-                0.56f
+                0.12f
             ).copy(alpha = 0.94f)
             val cardInk = contrastSafeInk(expressiveCard, colorScheme.onPrimaryContainer, colorScheme.onSurface)
             BoringSurfaceTokens(
                 style = surfaceStyle,
                 dockContainer = expressiveDock,
-                dockBorder = lerp(colorScheme.primary, colorScheme.tertiary, 0.35f).copy(alpha = 0.72f),
+                dockBorder = lerp(colorScheme.primary, colorScheme.tertiary, 0.35f).copy(alpha = 0.36f),
                 cardContainer = expressiveCard,
-                cardBorder = lerp(colorScheme.tertiary, colorScheme.primary, 0.45f).copy(alpha = 0.58f),
+                cardBorder = lerp(colorScheme.tertiary, colorScheme.primary, 0.45f).copy(alpha = 0.24f),
                 slotOutline = colorScheme.primary.copy(alpha = 0.42f),
                 badgeContainer = colorScheme.tertiaryContainer.copy(alpha = 0.96f),
                 badgeContent = colorScheme.onTertiaryContainer,
@@ -260,10 +283,10 @@ fun BoringTheme(
                 style = surfaceStyle,
                 dockContainer = Color(0x52344052),
                 dockBorder = Color(0x78FFFFFF),
-                cardContainer = Color(0x4E323D4E),
-                cardBorder = Color(0x6EFFFFFF),
+                cardContainer = Color(0x38EFF4FD),
+                cardBorder = Color(0x44FFFFFF),
                 slotOutline = Color(0x4DFFFFFF),
-                badgeContainer = Color(0x722A3442),
+                badgeContainer = colorScheme.surfaceContainerHigh.copy(alpha = 0.72f),
                 badgeContent = Color(0xFFFDFEFF),
                 contentOnOverlay = Color(0xFFFDFEFF),
                 mutedOnOverlay = Color(0xFFE4ECF7)
@@ -276,7 +299,7 @@ fun BoringTheme(
                 cardContainer = Color(0x7AF0F5FD),
                 cardBorder = Color(0xD6FFFFFF),
                 slotOutline = Color(0x66FFFFFF),
-                badgeContainer = Color(0x78E4ECF7),
+                badgeContainer = colorScheme.surfaceContainerHigh.copy(alpha = 0.72f),
                 badgeContent = Color(0xFF141822),
                 contentOnOverlay = Color(0xFF141822),
                 mutedOnOverlay = Color(0xFF3E4759)
@@ -311,6 +334,8 @@ fun BoringTheme(
 
     CompositionLocalProvider(
         LocalBoringSurfaceTokens provides surfaceTokens,
+        LocalReducedEffects provides quietEffects,
+        LocalCompactDrawerLabels provides compactDrawerLabels,
         LocalBoringVisualTokens provides visualTokens,
         LocalFrostedBackdrop provides frostedBackdrop,
         LocalWallpaperAmbientColors provides wallpaperAmbientColors
@@ -329,15 +354,15 @@ private data class DerivedNeonPalette(
 )
 
 private fun contrastSafeInk(background: Color, preferred: Color, fallback: Color): Color {
-    val bgLum = background.luminance()
-    val prefDiff = kotlin.math.abs(bgLum - preferred.luminance())
-    val fallDiff = kotlin.math.abs(bgLum - fallback.luminance())
-    return when {
-        prefDiff >= 0.30f -> preferred
-        fallDiff >= 0.30f -> fallback
-        bgLum > 0.46f -> Color(0xFF14121C)
-        else -> Color(0xFFF8F4FF)
+    val bg = background.compositeOver(Color(0xFF141416))
+    fun ratio(ink: Color): Float {
+        val a = ink.compositeOver(bg).luminance()
+        val b = bg.luminance()
+        return (maxOf(a, b) + 0.05f) / (minOf(a, b) + 0.05f)
     }
+    return listOf(preferred, fallback, Color(0xFF101116), Color(0xFFFAFAFD))
+        .firstOrNull { ratio(it) >= 4.5f }
+        ?: if (ratio(Color.White) > ratio(Color.Black)) Color.White else Color.Black
 }
 
 private fun contrastInkFor(background: Color): Color =
@@ -449,12 +474,13 @@ fun presetFontFamily(
     FontFamilyPreset.CUSTOM -> customFontFamily ?: FontFamily.Default
 }
 
-private fun buildScaledTypography(fontFamily: FontFamily, scale: Float): Typography {
+private fun buildScaledTypography(fontFamily: FontFamily, scale: Float, inkShadow: Shadow? = null): Typography {
     val base = Typography()
     fun TextStyle.applyScale(): TextStyle = copy(
         fontFamily = fontFamily,
         fontSize = fontSize * scale,
-        lineHeight = lineHeight * scale
+        lineHeight = lineHeight * scale,
+        shadow = inkShadow
     )
     return Typography(
         displayLarge = base.displayLarge.applyScale(),

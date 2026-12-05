@@ -50,6 +50,7 @@ import com.susobhandash.boringlauncher.data.db.AppOverrideEntity
 import com.susobhandash.boringlauncher.data.db.FolderCoverStyle
 import com.susobhandash.boringlauncher.data.db.FolderEntity
 import com.susobhandash.boringlauncher.ui.theme.BoringThemeTokens
+import com.susobhandash.boringlauncher.ui.theme.FrostedGlassBackdropLayer
 import com.susobhandash.boringlauncher.ui.theme.rememberExpressivePressShape
 import com.susobhandash.boringlauncher.ui.theme.rememberSurfaceBrushes
 import com.susobhandash.boringlauncher.ui.theme.tactilePressScale
@@ -200,6 +201,7 @@ fun FolderTile(
             color = Color.Transparent,
             modifier = containerModifier
         ) {
+        if (useThemeBrush) FrostedGlassBackdropLayer(Modifier.fillMaxSize(), panel = true)
         if (isExpandedFootprint) {
             Column(
                 modifier = Modifier

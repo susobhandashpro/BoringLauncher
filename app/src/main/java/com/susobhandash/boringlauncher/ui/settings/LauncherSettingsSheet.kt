@@ -81,6 +81,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.susobhandash.boringlauncher.BuildConfig
 import com.susobhandash.boringlauncher.R
 import com.susobhandash.boringlauncher.core.model.DeviceFormFactor
 import com.susobhandash.boringlauncher.core.model.DockBackgroundPreset
@@ -100,6 +101,7 @@ import com.susobhandash.boringlauncher.data.preferences.LauncherPreferences
 import com.susobhandash.boringlauncher.data.wallpaper.MuzeiProviderInfo
 import com.susobhandash.boringlauncher.data.wallpaper.WallpaperEngine
 import com.susobhandash.boringlauncher.ui.theme.BoringThemeTokens
+import com.susobhandash.boringlauncher.ui.theme.AestheticPreview
 import com.susobhandash.boringlauncher.ui.theme.adaptiveCardCorner
 import com.susobhandash.boringlauncher.ui.theme.neonGlowBorder
 import com.susobhandash.boringlauncher.ui.theme.presetFontFamily
@@ -136,6 +138,8 @@ fun LauncherSettingsSheet(
     isDefaultHome: Boolean,
     isAccessibilityEnabled: Boolean,
     onSelectSurfaceStyle: (SurfaceStyle) -> Unit,
+    onSetReducedEffects: (Boolean) -> Unit,
+    onSetCompactDrawerLabels: (Boolean) -> Unit,
     onSelectNeonPrimary: (Long) -> Unit,
     onSelectIconPack: (String?) -> Unit,
     onSetUseSeparateDrawerIconPack: (Boolean) -> Unit,
@@ -680,7 +684,18 @@ fun LauncherSettingsSheet(
                         onCheckedChange = onSetShowDrawerCategoryLabels
                     )
                 }
+
+                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Compact drawer labels", style = MaterialTheme.typography.bodyLarge)
+                        Text("Use one line instead of two", style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = preferences.compactDrawerLabels, onCheckedChange = onSetCompactDrawerLabels)
+                }
             }
+
+
 
             // 3. Surface & Theme
             SettingsAccordionCard(
@@ -691,49 +706,29 @@ fun LauncherSettingsSheet(
                 cardBorder = tokens.cardBorder,
                 onToggle = { toggleSection(SettingsSection.THEME) }
             ) {
-                SurfaceStyle.entries.forEach { style ->
-                    val selected = style == preferences.surfaceStyle
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = if (selected) {
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-                        } else {
-                            MaterialTheme.colorScheme.surface.copy(alpha = 0.55f)
-                        },
-                        border = BorderStroke(
-                            1.dp,
-                            if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
-                            else Color.Transparent
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .clickable { onSelectSurfaceStyle(style) }
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            SurfaceStyleMiniPreview(style = style)
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = style.displayName,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    fontWeight = FontWeight.Medium
-                                )
-                                Text(
-                                    text = style.description,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            RadioButton(
-                                selected = selected,
-                                onClick = { onSelectSurfaceStyle(style) }
-                            )
-                        }
+                var previewStyle by remember(preferences.surfaceStyle) { mutableStateOf(preferences.surfaceStyle) }
+                Text("Choose a finish", style = MaterialTheme.typography.titleMedium)
+                Text("Preview the same home and drawer composition before applying. Your layout, icons and fonts stay yours.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SurfaceStyle.entries.forEach { style ->
+                        FilterChip(selected = previewStyle == style, onClick = { previewStyle = style }, label = { Text(style.displayName) })
                     }
+                }
+                AestheticPreview(style = previewStyle, preferences = preferences)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(enabled = previewStyle != preferences.surfaceStyle, onClick = { onSelectSurfaceStyle(previewStyle) }) {
+                        Text("Apply ${previewStyle.displayName}")
+                    }
+                    OutlinedButton(enabled = previewStyle != preferences.surfaceStyle, onClick = { previewStyle = preferences.surfaceStyle }) { Text("Cancel") }
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Reduced effects", style = MaterialTheme.typography.bodyLarge)
+                        Text("Disable glass blur, animated rims and press bounce", style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = preferences.reducedEffects, onCheckedChange = onSetReducedEffects)
                 }
 
                 if (preferences.surfaceStyle == SurfaceStyle.NEON) {
@@ -1085,6 +1080,10 @@ fun LauncherSettingsSheet(
                     }
                 }
             }
+
+            Text("BoringLauncher ${BuildConfig.VERSION_NAME} · Build ${BuildConfig.VERSION_CODE}",
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 8.dp))
 
             Spacer(modifier = Modifier.height(10.dp))
         }
