@@ -108,6 +108,7 @@ private val LocalBoringVisualTokens = staticCompositionLocalOf {
 }
 
 private val LocalFrostedBackdrop = staticCompositionLocalOf<ImageBitmap?> { null }
+private val LocalWallpaperAmbientColors = staticCompositionLocalOf<List<Color>> { emptyList() }
 
 object BoringThemeTokens {
     val surfaces: BoringSurfaceTokens
@@ -118,6 +119,9 @@ object BoringThemeTokens {
 
     val frostedBackdrop: ImageBitmap?
         @Composable get() = LocalFrostedBackdrop.current
+
+    val wallpaperAmbientColors: List<Color>
+        @Composable get() = LocalWallpaperAmbientColors.current
 }
 
 private val MinimalistLightColors = lightColorScheme(
@@ -152,6 +156,7 @@ fun BoringTheme(
     surfaceStyle: SurfaceStyle = SurfaceStyle.MINIMALIST,
     neonPrimaryArgb: Long = NeonAccentPreset.ELECTRIC_CYAN.primaryArgb,
     frostedBackdrop: ImageBitmap? = null,
+    wallpaperAmbientColors: List<Color> = emptyList(),
     iconShapePreset: IconShapePreset = IconShapePreset.DEFAULT,
     iconScale: Float = 1.0f,
     iconPackPackage: String? = null,
@@ -249,29 +254,29 @@ fun BoringTheme(
             )
         }
 
-        // Velvety neutral-smoky glass matching Gemini reference (soft etched rim + crisp white ink)
+        // Balanced milky-cool frosted glass: clear wallpaper glow with strong white ink readability
         SurfaceStyle.FROSTED -> if (darkTheme) {
             BoringSurfaceTokens(
                 style = surfaceStyle,
-                dockContainer = Color(0x4620262E),
-                dockBorder = Color(0x52FFFFFF),
-                cardContainer = Color(0x4A1E242C),
-                cardBorder = Color(0x52FFFFFF),
-                slotOutline = Color(0x3DFFFFFF),
-                badgeContainer = Color(0x4D161B22),
-                badgeContent = Color(0xFFF9FBFF),
-                contentOnOverlay = Color(0xFFF9FBFF),
-                mutedOnOverlay = Color(0xFFD8E1EE)
+                dockContainer = Color(0x52344052),
+                dockBorder = Color(0x78FFFFFF),
+                cardContainer = Color(0x4E323D4E),
+                cardBorder = Color(0x6EFFFFFF),
+                slotOutline = Color(0x4DFFFFFF),
+                badgeContainer = Color(0x722A3442),
+                badgeContent = Color(0xFFFDFEFF),
+                contentOnOverlay = Color(0xFFFDFEFF),
+                mutedOnOverlay = Color(0xFFE4ECF7)
             )
         } else {
             BoringSurfaceTokens(
                 style = surfaceStyle,
-                dockContainer = Color(0x88F4F7FC),
-                dockBorder = Color(0xD8FFFFFF),
-                cardContainer = Color(0x94F1F5FB),
-                cardBorder = Color(0xCCFFFFFF),
+                dockContainer = Color(0x7CEEF3FC),
+                dockBorder = Color(0xDEFFFFFF),
+                cardContainer = Color(0x7AF0F5FD),
+                cardBorder = Color(0xD6FFFFFF),
                 slotOutline = Color(0x66FFFFFF),
-                badgeContainer = Color(0x82E3EAF5),
+                badgeContainer = Color(0x78E4ECF7),
                 badgeContent = Color(0xFF141822),
                 contentOnOverlay = Color(0xFF141822),
                 mutedOnOverlay = Color(0xFF3E4759)
@@ -307,7 +312,8 @@ fun BoringTheme(
     CompositionLocalProvider(
         LocalBoringSurfaceTokens provides surfaceTokens,
         LocalBoringVisualTokens provides visualTokens,
-        LocalFrostedBackdrop provides frostedBackdrop
+        LocalFrostedBackdrop provides frostedBackdrop,
+        LocalWallpaperAmbientColors provides wallpaperAmbientColors
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

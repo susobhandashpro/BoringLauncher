@@ -5,6 +5,7 @@ import android.app.WallpaperManager
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import android.graphics.drawable.ColorDrawable
 import android.provider.AlarmClock
 import android.provider.Settings
 import android.view.WindowManager
@@ -335,6 +336,7 @@ fun HomeShellScreen(
     var homeGridBounds by remember { mutableStateOf<Rect?>(null) }
     var dockBounds by remember { mutableStateOf<Rect?>(null) }
     var dragSession by remember { mutableStateOf<DragSession?>(null) }
+    var holdArmedForDrag by remember { mutableStateOf(false) }
 
     val hasShelf = preferences.shelfEnabled
     val shelfOffset = if (hasShelf) 1 else 0
@@ -777,26 +779,48 @@ fun HomeShellScreen(
     LaunchedEffect(hostActivity, windowBlurPx) {
         val window = hostActivity?.window ?: return@LaunchedEffect
         runCatching {
-            val attrs = window.attributes
-            val wantsBlur = windowBlurPx > 0
-            attrs.flags = if (wantsBlur) {
-                attrs.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
+            if (windowBlurPx > 0) {
+                window.addFlags(
+                    WindowManager.LayoutParams.FLAG_BLUR_BEHIND or
+                        WindowManager.LayoutParams.FLAG_DIM_BEHIND
+                )
             } else {
-                attrs.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND.inv()
+                window.clearFlags(
+                    WindowManager.LayoutParams.FLAG_BLUR_BEHIND or
+                        WindowManager.LayoutParams.FLAG_DIM_BEHIND
+                )
             }
+            val attrs = window.attributes
             attrs.blurBehindRadius = windowBlurPx
+            // SurfaceFlinger culls Dim Layer if alpha == 0 (dimAmount == 0f); keep minimal non-zero
+            // dim so Dim Layer composes KawaseDualFilterV2 blur while focused without darkening glass.
+            attrs.dimAmount = if (windowBlurPx > 0) 0.01f else 0f
             window.attributes = attrs
+            window.setBackgroundDrawable(
+                ColorDrawable(
+                    if (windowBlurPx > 0) 0x01000000 else android.graphics.Color.TRANSPARENT
+                )
+            )
             window.setBackgroundBlurRadius(windowBlurPx)
+            if (window.decorView.isAttachedToWindow) {
+                runCatching { window.windowManager.updateViewLayout(window.decorView, attrs) }
+            }
+            window.decorView.requestLayout()
         }
     }
     DisposableEffect(hostActivity) {
         onDispose {
             val window = hostActivity?.window ?: return@onDispose
             runCatching {
+                window.clearFlags(
+                    WindowManager.LayoutParams.FLAG_BLUR_BEHIND or
+                        WindowManager.LayoutParams.FLAG_DIM_BEHIND
+                )
                 val attrs = window.attributes
-                attrs.flags = attrs.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND.inv()
                 attrs.blurBehindRadius = 0
+                attrs.dimAmount = 0f
                 window.attributes = attrs
+                window.setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
                 window.setBackgroundBlurRadius(0)
             }
         }
@@ -895,7 +919,8 @@ fun HomeShellScreen(
             ) {
                 HorizontalPager(
                     state = pagerState,
-                    userScrollEnabled = dragSession == null && resizingPlacementId == null,
+                    beyondViewportPageCount = (totalPagerPages - 1).coerceIn(1, 4),
+                    userScrollEnabled = dragSession == null && resizingPlacementId == null && !holdArmedForDrag,
                     modifier = Modifier.fillMaxSize()
                 ) { pagerIdx ->
                     if (hasShelf && pagerIdx == 0) {
@@ -1016,6 +1041,7 @@ fun HomeShellScreen(
                             photoSliderFolderLauncher.launch(null)
                         },
                         onLongPressWidget = { placement -> widgetActionTarget = placement },
+                        onHoldArmed = { armed -> holdArmedForDrag = armed },
                         onStartDrag = { placement, winPos -> startPlacedDrag(placement, winPos) },
                         onMoveDrag = { winPos ->
                             dragSession = dragSession?.copy(pointerWindowPos = winPos)
@@ -2038,6 +2064,7 @@ private fun HomeGridPage(
     onEditScribble: (Long) -> Unit,
     onPickPhotoSliderFolder: (Long) -> Unit,
     onLongPressWidget: (HomePlacementEntity) -> Unit,
+    onHoldArmed: (Boolean) -> Unit,
     onStartDrag: (HomePlacementEntity, Offset) -> Unit,
     onMoveDrag: (Offset) -> Unit,
     onEndDrag: (Offset) -> Unit,
@@ -2185,6 +2212,7 @@ private fun HomeGridPage(
                         DraggablePlacementBox(
                             enabled = !inMoveMode && !isResizingThis,
                             placementKey = placement.id,
+                            onHoldArmed = onHoldArmed,
                             onLongPress = { onLongPressFolder(folder, placement) },
                             onDragStart = { pos -> onStartDrag(placement, pos) },
                             onDragMove = onMoveDrag,
@@ -2261,6 +2289,7 @@ private fun HomeGridPage(
                             isMoveSource = isMoveSource,
                             dragAndMenuEnabled = !inMoveMode && !isResizingThis,
                             transparentBackground = widgetAppearance.transparentBackground,
+                            onHoldArmed = onHoldArmed,
                             onMoveSelect = {
                                 onSelectMoveTarget(placement.column, placement.row, placement)
                             },
@@ -2302,6 +2331,7 @@ private fun HomeGridPage(
                         DraggablePlacementBox(
                             enabled = !inMoveMode && !isResizingThis,
                             placementKey = placement.id,
+                            onHoldArmed = onHoldArmed,
                             onLongPress = { onLongPressWidget(placement) },
                             onDragStart = { pos -> onStartDrag(placement, pos) },
                             onDragMove = onMoveDrag,
@@ -2406,6 +2436,7 @@ private fun HomeGridPage(
                     DraggablePlacementBox(
                         enabled = !inMoveMode && resizingPlacementId == null,
                         placementKey = placement.id,
+                        onHoldArmed = onHoldArmed,
                         onLongPress = { onLongPressApp(app, placement) },
                         onDragStart = { pos -> onStartDrag(placement, pos) },
                         onDragMove = onMoveDrag,
@@ -2611,11 +2642,11 @@ private fun AdaptiveDockBar(
         DockStylePreset.MINIMAL_TRANSPARENT -> Color.Transparent
         else -> when (dockBackground) {
             DockBackgroundPreset.THEME_DEFAULT -> when (tokens.style) {
-                SurfaceStyle.FROSTED -> Color(0xFFD4DCE4).copy(alpha = (clampedOpacity * 0.24f).coerceIn(0.14f, 0.28f))
+                SurfaceStyle.FROSTED -> Color(0xFFEDF3FC).copy(alpha = (clampedOpacity * 0.24f).coerceIn(0.16f, 0.30f))
                 else -> tokens.dockContainer.copy(alpha = clampedOpacity)
             }
             DockBackgroundPreset.CLEAR -> if (isFrosted) {
-                Color(0xFFD0D8E0).copy(alpha = (clampedOpacity * 0.20f).coerceIn(0.12f, 0.24f))
+                Color(0xFFEDF3FC).copy(alpha = (clampedOpacity * 0.18f).coerceIn(0.12f, 0.24f))
             } else {
                 Color.White.copy(alpha = clampedOpacity * 0.22f)
             }
@@ -2628,9 +2659,9 @@ private fun AdaptiveDockBar(
     val fillBottom = when {
         fillTop == Color.Transparent -> Color.Transparent
         dockBackground == DockBackgroundPreset.THEME_DEFAULT && isFrosted ->
-            Color(0xFF1C222A).copy(alpha = (clampedOpacity * 0.42f).coerceIn(0.22f, 0.46f))
+            Color(0xFF2B3543).copy(alpha = (clampedOpacity * 0.42f).coerceIn(0.30f, 0.50f))
         dockBackground == DockBackgroundPreset.CLEAR && isFrosted ->
-            Color(0xFF1B2128).copy(alpha = (clampedOpacity * 0.34f).coerceIn(0.18f, 0.38f))
+            Color(0xFF2C3645).copy(alpha = (clampedOpacity * 0.34f).coerceIn(0.24f, 0.40f))
         else -> fillTop.copy(alpha = (fillTop.alpha * 0.90f).coerceIn(0f, 1f))
     }
     val dockFillBrush = if (tokens.style == SurfaceStyle.MATERIAL && fillTop != Color.Transparent) {

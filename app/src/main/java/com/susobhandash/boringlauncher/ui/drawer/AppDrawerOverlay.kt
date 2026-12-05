@@ -88,6 +88,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -123,6 +124,8 @@ import com.susobhandash.boringlauncher.ui.theme.neonGlowBorder
 import com.susobhandash.boringlauncher.ui.theme.ThemedLauncherDialog
 import com.susobhandash.boringlauncher.ui.theme.adaptiveCardCorner
 import com.susobhandash.boringlauncher.ui.theme.rememberBoringHaptics
+import kotlin.math.atan2
+import kotlin.math.sqrt
 import com.susobhandash.boringlauncher.ui.theme.rememberExpressivePressShape
 import com.susobhandash.boringlauncher.ui.theme.rememberExpressiveShapeMorph
 import com.susobhandash.boringlauncher.ui.theme.rememberSurfaceBrushes
@@ -385,7 +388,10 @@ fun AppDrawerOverlay(
                     onClick = {}
                 )
         ) {
-            FrostedGlassBackdropLayer(modifier = Modifier.matchParentSize())
+            FrostedGlassBackdropLayer(
+                modifier = Modifier.matchParentSize(),
+                hasLiveWindowBlur = true
+            )
             Surface(
                 color = Color.Transparent,
                 shape = drawerShape,
@@ -434,14 +440,16 @@ fun AppDrawerOverlay(
                     ) { activeMode ->
                         when (activeMode) {
                         DrawerMode.ALPHABETICAL -> {
-                            Row(modifier = Modifier.fillMaxSize()) {
+                            Box(modifier = Modifier.fillMaxSize()) {
                                 LazyColumn(
                                     state = listState,
-                                    contentPadding = PaddingValues(top = 6.dp, bottom = 20.dp),
+                                    contentPadding = PaddingValues(
+                                        top = 6.dp,
+                                        bottom = 20.dp,
+                                        end = if (letterSections.isNotEmpty()) 36.dp else 0.dp
+                                    ),
                                     verticalArrangement = Arrangement.spacedBy(16.dp),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .fillMaxHeight()
+                                    modifier = Modifier.fillMaxSize()
                                 ) {
                                     items(letterSections.size, key = { letterSections[it].letter }) { sectionIndex ->
                                         val section = letterSections[sectionIndex]
@@ -495,7 +503,6 @@ fun AppDrawerOverlay(
                                 }
 
                                 if (letterSections.isNotEmpty()) {
-                                    Spacer(modifier = Modifier.width(4.dp))
                                     DrawerIndexScrollerRail(
                                         sections = letterSections,
                                         activeIndex = activeLetterIndex,
@@ -509,7 +516,8 @@ fun AppDrawerOverlay(
                                         onTapIndex = { idx ->
                                             scrubbingIndex = null
                                             scope.launch { listState.animateScrollToItem(idx) }
-                                        }
+                                        },
+                                        modifier = Modifier.align(Alignment.CenterEnd)
                                     )
                                 }
                             }
@@ -1103,7 +1111,8 @@ private fun DrawerIndexScrollerRail(
     activeIndex: Int,
     scrubbingIndex: Int?,
     onScrubIndex: (Int?) -> Unit,
-    onTapIndex: (Int) -> Unit
+    onTapIndex: (Int) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val tokens = BoringThemeTokens.surfaces
     val haptics = rememberBoringHaptics()
@@ -1113,7 +1122,7 @@ private fun DrawerIndexScrollerRail(
 
     Box(
         contentAlignment = Alignment.CenterEnd,
-        modifier = Modifier.fillMaxHeight()
+        modifier = modifier.fillMaxHeight()
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -1156,7 +1165,7 @@ private fun DrawerIndexScrollerRail(
             val railTargetCy = remember(activeIndex, sections.size, railHeightPx) {
                 if (railHeightPx <= 0 || sections.isEmpty()) 0f
                 else {
-                    val padPx = with(density) { 6.dp.toPx() }
+                    val padPx = with(density) { 24.dp.toPx() }
                     val avail = (railHeightPx - 2f * padPx).coerceAtLeast(1f)
                     padPx + ((activeIndex + 0.5f) / sections.size.toFloat()) * avail
                 }
@@ -1177,7 +1186,7 @@ private fun DrawerIndexScrollerRail(
 
             Box(
                 modifier = Modifier
-                    .width(42.dp)
+                    .width(48.dp)
                     .fillMaxHeight()
                     .padding(vertical = 8.dp)
                     .onSizeChanged { railHeightPx = it.height }
@@ -1186,9 +1195,11 @@ private fun DrawerIndexScrollerRail(
                             val down = awaitFirstDown(requireUnconsumed = false)
                             down.consume()
                             val count = sections.size.coerceAtLeast(1)
+                            val padPx = 24.dp.toPx()
                             fun indexForY(y: Float): Int {
-                                val h = railHeightPx.toFloat().coerceAtLeast(1f)
-                                return ((y / h) * count).toInt().coerceIn(0, count - 1)
+                                val avail = (railHeightPx.toFloat() - 2f * padPx).coerceAtLeast(1f)
+                                val rel = ((y - padPx) / avail).coerceIn(0f, 0.9999f)
+                                return (rel * count).toInt().coerceIn(0, count - 1)
                             }
 
                             var dragged = false
@@ -1224,26 +1235,33 @@ private fun DrawerIndexScrollerRail(
                     },
                 contentAlignment = Alignment.CenterEnd
             ) {
-                // Continuous frosted rail path with curved protruding ear around active letter
-                val railFillColor = tokens.badgeContainer.copy(
-                    alpha = if (tokens.style == SurfaceStyle.FROSTED) 0.64f else 0.82f
-                )
+                // Continuous pill rail with exact concentric tangent-fillet circular ear around active knob
+                val railFillColor = if (tokens.style == SurfaceStyle.FROSTED) {
+                    Color(0x6E2E3949)
+                } else {
+                    tokens.badgeContainer.copy(alpha = 0.84f)
+                }
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val stripW = 24.dp.toPx()
                     val rightX = size.width
                     val baseLeftX = rightX - stripW
                     val cornerR = (stripW * 0.5f).coerceAtMost(size.height * 0.25f)
-                    val bulgeSpread = 22.dp.toPx()
-                    val bulgeDepth = 14.dp.toPx()
+                    // Knob (24dp, shifted -10dp from rightX) has center at rightX - 22dp == baseLeftX + 2dp
+                    val earCx = baseLeftX + 2.dp.toPx()
+                    val earR = 16.dp.toPx()
+                    val filletR = 6.dp.toPx()
+                    val dx = earCx - (baseLeftX - filletR)
+                    val hyp = earR + filletR
+                    val dy = sqrt((hyp * hyp - dx * dx).coerceAtLeast(1f))
+                    val phiDeg = Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())).toFloat()
+
+                    val safeMinCy = cornerR + dy
+                    val safeMaxCy = (size.height - cornerR - dy).coerceAtLeast(safeMinCy + 1f)
                     val cy = if (animatedRailCy > 0f) {
-                        animatedRailCy.coerceIn(cornerR + 4.dp.toPx(), (size.height - cornerR - 4.dp.toPx()).coerceAtLeast(cornerR + 5.dp.toPx()))
+                        animatedRailCy.coerceIn(safeMinCy, safeMaxCy)
                     } else {
-                        cornerR + 12.dp.toPx()
+                        safeMinCy
                     }
-                    val topJoinY = (cy - bulgeSpread).coerceAtLeast(cornerR)
-                    val bottomJoinY = (cy + bulgeSpread).coerceAtMost(size.height - cornerR)
-                    val bulgeMidY = (topJoinY + bottomJoinY) * 0.5f
-                    val peakX = (baseLeftX - bulgeDepth).coerceAtLeast(1.dp.toPx())
 
                     val path = Path().apply {
                         moveTo(baseLeftX, cornerR)
@@ -1254,18 +1272,39 @@ private fun DrawerIndexScrollerRail(
                         quadraticTo(rightX, size.height, rightX - cornerR, size.height)
                         lineTo(baseLeftX + cornerR, size.height)
                         quadraticTo(baseLeftX, size.height, baseLeftX, size.height - cornerR)
-                        lineTo(baseLeftX, bottomJoinY)
-                        val lowerSpan = (bottomJoinY - bulgeMidY).coerceAtLeast(1f)
-                        val upperSpan = (bulgeMidY - topJoinY).coerceAtLeast(1f)
-                        cubicTo(
-                            baseLeftX, bottomJoinY - lowerSpan * 0.45f,
-                            peakX, bulgeMidY + lowerSpan * 0.45f,
-                            peakX, bulgeMidY
+                        lineTo(baseLeftX, cy + dy)
+                        arcTo(
+                            rect = Rect(
+                                left = baseLeftX - 2f * filletR,
+                                top = cy + dy - filletR,
+                                right = baseLeftX,
+                                bottom = cy + dy + filletR
+                            ),
+                            startAngleDegrees = 0f,
+                            sweepAngleDegrees = -phiDeg,
+                            forceMoveTo = false
                         )
-                        cubicTo(
-                            peakX, bulgeMidY - upperSpan * 0.45f,
-                            baseLeftX, topJoinY + upperSpan * 0.45f,
-                            baseLeftX, topJoinY
+                        arcTo(
+                            rect = Rect(
+                                left = earCx - earR,
+                                top = cy - earR,
+                                right = earCx + earR,
+                                bottom = cy + earR
+                            ),
+                            startAngleDegrees = 180f - phiDeg,
+                            sweepAngleDegrees = 2f * phiDeg,
+                            forceMoveTo = false
+                        )
+                        arcTo(
+                            rect = Rect(
+                                left = baseLeftX - 2f * filletR,
+                                top = cy - dy - filletR,
+                                right = baseLeftX,
+                                bottom = cy - dy + filletR
+                            ),
+                            startAngleDegrees = phiDeg,
+                            sweepAngleDegrees = -phiDeg,
+                            forceMoveTo = false
                         )
                         lineTo(baseLeftX, cornerR)
                         close()
@@ -1278,17 +1317,17 @@ private fun DrawerIndexScrollerRail(
                     )
                 }
 
-                // Letters column aligned to weighted slots with protruding white pill inside curved ear
+                // Letters column aligned identically to padPx = 24.dp so every letter sits concentric inside ear
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(vertical = 6.dp),
+                        .padding(vertical = 24.dp),
                     horizontalAlignment = Alignment.End
                 ) {
                     sections.forEachIndexed { index, section ->
                         val isActive = index == activeIndex
-                        val knobSize = if (isActive) 26.dp else 22.dp
-                        val knobShiftX = if (isActive) (-7).dp else (-1).dp
+                        val knobSize = if (isActive) 24.dp else 21.dp
+                        val knobShiftX = if (isActive) (-10).dp else (-1.5).dp
                         val activeBg = if (tokens.style == SurfaceStyle.FROSTED) {
                             Color.White
                         } else {

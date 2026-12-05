@@ -56,6 +56,7 @@ import kotlin.math.roundToInt
 fun DraggablePlacementBox(
     enabled: Boolean,
     placementKey: Any,
+    onHoldArmed: (Boolean) -> Unit = {},
     onLongPress: () -> Unit,
     onDragStart: (windowPos: Offset) -> Unit,
     onDragMove: (windowPos: Offset) -> Unit,
@@ -66,6 +67,7 @@ fun DraggablePlacementBox(
     val haptic = LocalHapticFeedback.current
     var coords by remember { mutableStateOf<LayoutCoordinates?>(null) }
 
+    val latestHoldArmed by rememberUpdatedState(onHoldArmed)
     val latestLongPress by rememberUpdatedState(onLongPress)
     val latestDragStart by rememberUpdatedState(onDragStart)
     val latestDragMove by rememberUpdatedState(onDragMove)
@@ -77,6 +79,7 @@ fun DraggablePlacementBox(
             .pointerInput(enabled, placementKey) {
                 if (!enabled) return@pointerInput
                 val touchSlop = viewConfiguration.touchSlop
+                val dragStartSlop = (touchSlop * 0.45f).coerceAtLeast(4f)
                 val longPressTimeout = viewConfiguration.longPressTimeoutMillis
 
                 awaitEachGesture {
@@ -104,39 +107,48 @@ fun DraggablePlacementBox(
                     if (abortedBeforeLongPress || !timedOut) return@awaitEachGesture
 
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    latestHoldArmed(true)
                     var dragging = false
                     var lastPos = downPos
+                    var lastWinPos = coords?.takeIf { it.isAttached }?.localToWindow(downPos) ?: downPos
 
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                        val change = event.changes.firstOrNull { it.id == pointerId }
-                        if (change == null) {
-                            val winPos = coords?.localToWindow(lastPos) ?: lastPos
-                            if (dragging) latestDragEnd(winPos) else latestLongPress()
-                            break
-                        }
-
-                        lastPos = change.position
-                        val winPos = coords?.localToWindow(lastPos) ?: lastPos
-
-                        if (!change.pressed) {
-                            change.consume()
-                            if (dragging) {
-                                latestDragEnd(winPos)
-                            } else {
-                                latestLongPress()
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val change = event.changes.firstOrNull { it.id == pointerId }
+                            if (change == null) {
+                                if (dragging) latestDragEnd(lastWinPos) else latestLongPress()
+                                break
                             }
-                            break
-                        }
 
-                        if (!dragging && (change.position - downPos).getDistance() > touchSlop) {
-                            dragging = true
+                            lastPos = change.position
+                            val resolvedWin = coords?.takeIf { it.isAttached }?.localToWindow(lastPos)
+                            if (resolvedWin != null) {
+                                lastWinPos = resolvedWin
+                            }
+
+                            // Consume ALL events after long-press fires so HorizontalPager and child
+                            // clickables/AndroidViews never steal the drag or fire an accidental click on lift.
                             change.consume()
-                            latestDragStart(winPos)
-                        } else if (dragging) {
-                            change.consume()
-                            latestDragMove(winPos)
+
+                            if (!change.pressed) {
+                                if (dragging) {
+                                    latestDragEnd(lastWinPos)
+                                } else {
+                                    latestLongPress()
+                                }
+                                break
+                            }
+
+                            if (!dragging && (change.position - downPos).getDistance() > dragStartSlop) {
+                                dragging = true
+                                latestDragStart(lastWinPos)
+                            } else if (dragging) {
+                                latestDragMove(lastWinPos)
+                            }
                         }
+                    } finally {
+                        latestHoldArmed(false)
                     }
                 }
             }
@@ -337,7 +349,11 @@ object DropTargetSolver {
             return DragDropTarget.DockSlot(slot)
         }
 
-        if (homeGridBounds != null && homeGridBounds.contains(windowPos)) {
+        val softMarginPx = 64f
+        if (homeGridBounds != null &&
+            windowPos.x in (homeGridBounds.left - softMarginPx)..(homeGridBounds.right + softMarginPx) &&
+            windowPos.y in (homeGridBounds.top - softMarginPx)..(homeGridBounds.bottom + softMarginPx)
+        ) {
             val relX = ((windowPos.x - homeGridBounds.left) / homeGridBounds.width.coerceAtLeast(1f))
                 .coerceIn(0f, 0.999f)
             val relY = ((windowPos.y - homeGridBounds.top) / homeGridBounds.height.coerceAtLeast(1f))

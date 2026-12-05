@@ -96,6 +96,7 @@ import com.susobhandash.boringlauncher.data.db.HomePlacementEntity
 import com.susobhandash.boringlauncher.data.db.PlacementContainer
 import com.susobhandash.boringlauncher.ui.components.AppIconTile
 import com.susobhandash.boringlauncher.ui.theme.BoringThemeTokens
+import com.susobhandash.boringlauncher.ui.theme.FrostedGlassBackdropLayer
 import com.susobhandash.boringlauncher.ui.theme.ThemedActionPill
 import com.susobhandash.boringlauncher.ui.theme.ThemedLauncherDialog
 import com.susobhandash.boringlauncher.ui.theme.rememberExpressivePressShape
@@ -240,7 +241,7 @@ fun FolderPopupDialog(
     val heroOffsetY = (sourceCenter.y - targetCenter.y) * (1f - progress)
     val cardAlpha = (clampedProgress / 0.22f).coerceIn(0f, 1f)
     val scrimColor = if (tokens.style == SurfaceStyle.FROSTED) {
-        Color(0x241B2434).copy(alpha = 0.22f * clampedProgress)
+        Color(0x18FFFFFF).copy(alpha = 0.14f * clampedProgress)
     } else {
         Color.Black.copy(alpha = 0.45f * clampedProgress)
     }
@@ -276,9 +277,11 @@ fun FolderPopupDialog(
                 .clip(popupShape)
                 .then(
                     if (useFrostedThemeBrush) {
-                        Modifier
-                            .background(brushes.cardFill)
-                            .border(1.dp, brushes.cardBorder, popupShape)
+                        Modifier.border(
+                            width = if (tokens.style == SurfaceStyle.FROSTED) 0.9.dp else 1.dp,
+                            brush = brushes.cardBorder,
+                            shape = popupShape
+                        )
                     } else {
                         Modifier
                             .background(folderBg)
@@ -291,12 +294,26 @@ fun FolderPopupDialog(
                     onClick = {}
                 )
         ) {
-            Column(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .then(
+                        if (useFrostedThemeBrush) Modifier.background(brushes.cardFill)
+                        else Modifier
+                    )
             ) {
+                if (useFrostedThemeBrush) {
+                    FrostedGlassBackdropLayer(
+                        modifier = Modifier.matchParentSize(),
+                        hasLiveWindowBlur = true
+                    )
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -683,6 +700,7 @@ fun FolderPopupDialog(
                         }
                     }
                 }
+            }
             }
         }
     }

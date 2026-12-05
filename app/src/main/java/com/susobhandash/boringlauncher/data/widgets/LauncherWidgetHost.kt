@@ -40,99 +40,26 @@ class BoringAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
     var onWidgetDragMove: ((rawX: Float, rawY: Float) -> Unit)? = null
     var onWidgetDragEnd: ((rawX: Float, rawY: Float) -> Unit)? = null
     var dragAndMenuEnabled: Boolean = true
+    @Volatile
+    var suppressChildClicks: Boolean = false
 
-    private val handler = Handler(Looper.getMainLooper())
-    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
-    private var downX = 0f
-    private var downY = 0f
-    private var lastRawX = 0f
-    private var lastRawY = 0f
-    private var longPressTriggered = false
-    private var dragging = false
-
-    private val longPressRunnable = Runnable {
-        if (dragAndMenuEnabled) {
-            longPressTriggered = true
-            performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
+            suppressChildClicks = false
         }
-    }
-
-    override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
-        if (!dragAndMenuEnabled) return false
-
-        when (ev.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                downX = ev.x
-                downY = ev.y
-                lastRawX = ev.rawX
-                lastRawY = ev.rawY
-                longPressTriggered = false
-                dragging = false
-                handler.removeCallbacks(longPressRunnable)
-                handler.postDelayed(longPressRunnable, ViewConfiguration.getLongPressTimeout().toLong())
+        if (suppressChildClicks) {
+            if (ev.actionMasked != MotionEvent.ACTION_CANCEL) {
+                val cancelEvent = MotionEvent.obtain(ev)
+                cancelEvent.action = MotionEvent.ACTION_CANCEL
+                super.dispatchTouchEvent(cancelEvent)
+                cancelEvent.recycle()
             }
-
-            MotionEvent.ACTION_MOVE -> {
-                lastRawX = ev.rawX
-                lastRawY = ev.rawY
-                if (longPressTriggered) {
-                    if (!dragging && (abs(ev.x - downX) > touchSlop || abs(ev.y - downY) > touchSlop)) {
-                        dragging = true
-                        onWidgetDragStart?.invoke(ev.rawX, ev.rawY)
-                    }
-                    return true
-                } else if (abs(ev.x - downX) > touchSlop || abs(ev.y - downY) > touchSlop) {
-                    handler.removeCallbacks(longPressRunnable)
-                }
-            }
-
-            MotionEvent.ACTION_UP,
-            MotionEvent.ACTION_CANCEL -> {
-                handler.removeCallbacks(longPressRunnable)
-                if (longPressTriggered) {
-                    if (dragging) {
-                        onWidgetDragEnd?.invoke(ev.rawX, ev.rawY)
-                    } else if (ev.actionMasked == MotionEvent.ACTION_UP) {
-                        onWidgetLongPress?.invoke()
-                    }
-                    longPressTriggered = false
-                    dragging = false
-                    return true
-                }
-            }
-        }
-        return false
-    }
-
-    override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (longPressTriggered) {
-            when (event.actionMasked) {
-                MotionEvent.ACTION_MOVE -> {
-                    lastRawX = event.rawX
-                    lastRawY = event.rawY
-                    if (!dragging && (abs(event.x - downX) > touchSlop || abs(event.y - downY) > touchSlop)) {
-                        dragging = true
-                        onWidgetDragStart?.invoke(event.rawX, event.rawY)
-                    }
-                    if (dragging) {
-                        onWidgetDragMove?.invoke(event.rawX, event.rawY)
-                    }
-                }
-                MotionEvent.ACTION_UP,
-                MotionEvent.ACTION_CANCEL -> {
-                    handler.removeCallbacks(longPressRunnable)
-                    if (dragging) {
-                        onWidgetDragEnd?.invoke(event.rawX, event.rawY)
-                    } else if (event.actionMasked == MotionEvent.ACTION_UP) {
-                        onWidgetLongPress?.invoke()
-                    }
-                    longPressTriggered = false
-                    dragging = false
-                }
+            if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) {
+                suppressChildClicks = false
             }
             return true
         }
-        return super.onTouchEvent(event)
+        return super.dispatchTouchEvent(ev)
     }
 }
 

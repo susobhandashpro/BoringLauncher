@@ -71,6 +71,7 @@ class MainActivity : ComponentActivity() {
                 initialValue = LauncherPreferences()
             )
             val frostedBackdrop by wallpaperEngine.frostedBackdrop.collectAsStateWithLifecycle()
+            val wallpaperAmbientColors by wallpaperEngine.wallpaperAmbientColors.collectAsStateWithLifecycle()
             val scope = rememberCoroutineScope()
 
             LaunchedEffect(
@@ -183,6 +184,7 @@ class MainActivity : ComponentActivity() {
                 surfaceStyle = preferences.surfaceStyle,
                 neonPrimaryArgb = preferences.neonPrimaryArgb,
                 frostedBackdrop = frostedBackdrop,
+                wallpaperAmbientColors = wallpaperAmbientColors,
                 iconShapePreset = preferences.iconShape,
                 iconScale = preferences.iconScale,
                 iconPackPackage = preferences.iconPackPackage,

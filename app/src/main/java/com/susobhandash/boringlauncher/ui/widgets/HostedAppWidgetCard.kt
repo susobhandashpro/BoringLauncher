@@ -22,11 +22,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.susobhandash.boringlauncher.data.widgets.LauncherWidgetHost
+import com.susobhandash.boringlauncher.ui.home.DraggablePlacementBox
 import com.susobhandash.boringlauncher.ui.theme.BoringThemeTokens
 
 /**
  * Hosts a bound 3rd-party or system Android widget inside Compose, syncing dp size
- * and forwarding long-press / drag gestures cleanly.
+ * and forwarding long-press / drag gestures cleanly via Compose PointerEventPass.Initial.
  */
 @Composable
 fun HostedAppWidgetCard(
@@ -36,6 +37,7 @@ fun HostedAppWidgetCard(
     isMoveSource: Boolean,
     dragAndMenuEnabled: Boolean,
     transparentBackground: Boolean = false,
+    onHoldArmed: (Boolean) -> Unit = {},
     onMoveSelect: () -> Unit,
     onLongPress: () -> Unit,
     onDragStart: (rawX: Float, rawY: Float) -> Unit,
@@ -101,21 +103,35 @@ fun HostedAppWidgetCard(
             }
         }
 
-        AndroidView(
-            factory = { hostView },
-            update = { view ->
-                view.dragAndMenuEnabled = dragAndMenuEnabled
-                view.onWidgetLongPress = onLongPress
-                view.onWidgetDragStart = onDragStart
-                view.onWidgetDragMove = onDragMove
-                view.onWidgetDragEnd = onDragEnd
-                widgetHost.updateWidgetSize(view, widthDp, heightDp)
-                if (transparentBackground) {
-                    view.post { clearWidgetContainerBackgrounds(view, depth = 0) }
-                }
+        DraggablePlacementBox(
+            enabled = dragAndMenuEnabled && !inMoveMode,
+            placementKey = appWidgetId,
+            onHoldArmed = { armed ->
+                hostView.suppressChildClicks = armed
+                onHoldArmed(armed)
             },
+            onLongPress = onLongPress,
+            onDragStart = { pos -> onDragStart(pos.x, pos.y) },
+            onDragMove = { pos -> onDragMove(pos.x, pos.y) },
+            onDragEnd = { pos -> onDragEnd(pos.x, pos.y) },
             modifier = Modifier.fillMaxSize()
-        )
+        ) {
+            AndroidView(
+                factory = { hostView },
+                update = { view ->
+                    view.dragAndMenuEnabled = dragAndMenuEnabled
+                    view.onWidgetLongPress = onLongPress
+                    view.onWidgetDragStart = onDragStart
+                    view.onWidgetDragMove = onDragMove
+                    view.onWidgetDragEnd = onDragEnd
+                    widgetHost.updateWidgetSize(view, widthDp, heightDp)
+                    if (transparentBackground) {
+                        view.post { clearWidgetContainerBackgrounds(view, depth = 0) }
+                    }
+                },
+                modifier = Modifier.fillMaxSize()
+            )
+        }
 
         if (inMoveMode) {
             Box(

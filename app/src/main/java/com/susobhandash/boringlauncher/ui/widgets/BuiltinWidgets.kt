@@ -67,6 +67,7 @@ import com.susobhandash.boringlauncher.ui.theme.rememberBoringHaptics
 import com.susobhandash.boringlauncher.ui.theme.rememberExpressivePressShape
 import com.susobhandash.boringlauncher.ui.theme.rememberSurfaceBrushes
 import com.susobhandash.boringlauncher.ui.theme.tactilePressScale
+import com.susobhandash.boringlauncher.ui.theme.withWallpaperShadow
 import kotlinx.coroutines.delay
 import java.time.LocalDateTime
 
@@ -374,7 +375,8 @@ private fun QuickActionTile(
                 Spacer(modifier = Modifier.height(3.dp))
                 Text(
                     text = label,
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = scaledLabelSp.sp),
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = scaledLabelSp.sp)
+                        .withWallpaperShadow(),
                     color = if (enabled) fg else fg.copy(alpha = 0.35f),
                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                     maxLines = 1,
@@ -463,7 +465,7 @@ fun ScribblePadWidgetCard(
                     )
                     Text(
                         text = "Scribble",
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelMedium.withWallpaperShadow(),
                         color = tokens.contentOnOverlay,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1
@@ -476,7 +478,7 @@ fun ScribblePadWidgetCard(
                     if (content.isNotBlank() && updatedAtEpochMs > 0L) {
                         Text(
                             text = formatRelativeNoteTime(updatedAtEpochMs),
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelSmall.withWallpaperShadow(),
                             color = tokens.mutedOnOverlay
                         )
                     }
@@ -501,8 +503,9 @@ fun ScribblePadWidgetCard(
                 if (content.isBlank()) {
                     Text(
                         text = "Tap to jot down a quick thought...",
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = (scaledBodySp - 1f).sp),
-                        color = tokens.mutedOnOverlay.copy(alpha = 0.8f),
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = (scaledBodySp - 1f).sp)
+                            .withWallpaperShadow(),
+                        color = tokens.mutedOnOverlay.copy(alpha = 0.85f),
                         maxLines = 6,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -512,7 +515,7 @@ fun ScribblePadWidgetCard(
                         style = MaterialTheme.typography.bodyMedium.copy(
                             fontSize = scaledBodySp.sp,
                             lineHeight = (scaledBodySp * 1.35f).sp
-                        ),
+                        ).withWallpaperShadow(),
                         color = tokens.contentOnOverlay,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.fillMaxSize()

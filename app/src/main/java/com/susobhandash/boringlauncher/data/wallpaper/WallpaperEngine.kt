@@ -10,7 +10,10 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.ImageDecoder
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.provider.DocumentsContract
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import java.io.File
@@ -58,13 +61,29 @@ class WallpaperEngine(
     private val backdropScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _frostedBackdrop = MutableStateFlow<ImageBitmap?>(null)
     val frostedBackdrop: StateFlow<ImageBitmap?> = _frostedBackdrop.asStateFlow()
+    private val _wallpaperAmbientColors = MutableStateFlow<List<Color>>(emptyList())
+    val wallpaperAmbientColors: StateFlow<List<Color>> = _wallpaperAmbientColors.asStateFlow()
 
     @Volatile
     private var lastScheduleSignature: String? = null
     @Volatile
     private var lastMuzeiFailureReason: String? = null
 
+    private val colorsChangedListener = WallpaperManager.OnColorsChangedListener { colors, which ->
+        if (which and WallpaperManager.FLAG_SYSTEM != 0) {
+            updateAmbientColorsFrom(colors)
+            backdropScope.launch {
+                tryCaptureSystemWallpaperBackdrop()
+            }
+        }
+    }
+
     init {
+        runCatching {
+            val wm = WallpaperManager.getInstance(context)
+            updateAmbientColorsFrom(wm.getWallpaperColors(WallpaperManager.FLAG_SYSTEM))
+            wm.addOnColorsChangedListener(colorsChangedListener, Handler(Looper.getMainLooper()))
+        }
         backdropScope.launch {
             loadOrBuildInitialBackdrop()
         }
@@ -490,6 +509,18 @@ class WallpaperEngine(
         }
     }
 
+    private fun updateAmbientColorsFrom(colors: android.app.WallpaperColors?) {
+        if (colors == null) return
+        val palette = listOfNotNull(
+            colors.primaryColor?.toArgb()?.let(::Color),
+            colors.secondaryColor?.toArgb()?.let(::Color),
+            colors.tertiaryColor?.toArgb()?.let(::Color)
+        ).distinct()
+        if (palette.isNotEmpty()) {
+            _wallpaperAmbientColors.value = palette
+        }
+    }
+
     private fun loadOrBuildInitialBackdrop() {
         val cacheFile = File(context.filesDir, FROSTED_BACKDROP_FILE)
         if (cacheFile.exists()) {
@@ -499,8 +530,21 @@ class WallpaperEngine(
                 return
             }
         }
+        tryCaptureSystemWallpaperBackdrop()
+    }
+
+    private fun tryCaptureSystemWallpaperBackdrop() {
         val wm = runCatching { WallpaperManager.getInstance(context) }.getOrNull() ?: return
-        val drawable = runCatching { wm.peekDrawable() ?: wm.drawable }.getOrNull() ?: return
+        runCatching {
+            wm.getWallpaperFile(WallpaperManager.FLAG_SYSTEM)?.use { pfd ->
+                BitmapFactory.decodeFileDescriptor(pfd.fileDescriptor)
+            }
+        }.getOrNull()?.let { bmp ->
+            cacheFrostedBackdrop(bmp)
+            bmp.recycle()
+            return
+        }
+        val drawable = runCatching { wm.peekDrawable() ?: wm.peekFastDrawable() ?: wm.drawable }.getOrNull() ?: return
         val w = drawable.intrinsicWidth.coerceIn(1, 540)
         val h = drawable.intrinsicHeight.coerceIn(1, 1200)
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
@@ -517,14 +561,14 @@ class WallpaperEngine(
         val w = (source.width * scale).toInt().coerceIn(64, 420)
         val h = (source.height * scale).toInt().coerceIn(64, 960)
         val scaled = Bitmap.createScaledBitmap(source, w, h, true)
-        val blurred = fastBoxBlur(scaled, radius = 12, passes = 2)
+        val blurred = fastBoxBlur(scaled, radius = 22, passes = 3)
         if (scaled !== source && scaled !== blurred) {
             scaled.recycle()
         }
         _frostedBackdrop.value = blurred.asImageBitmap()
         runCatching {
             FileOutputStream(File(context.filesDir, FROSTED_BACKDROP_FILE)).use { out ->
-                blurred.compress(Bitmap.CompressFormat.JPEG, 86, out)
+                blurred.compress(Bitmap.CompressFormat.JPEG, 88, out)
             }
         }
     }

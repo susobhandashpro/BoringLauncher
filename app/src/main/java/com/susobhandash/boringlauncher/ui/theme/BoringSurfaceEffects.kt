@@ -65,13 +65,14 @@ data class BoringSurfaceBrushes(
 fun rememberSurfaceBrushes(tokens: BoringSurfaceTokens): BoringSurfaceBrushes {
     return when (tokens.style) {
         SurfaceStyle.FROSTED -> {
-            // Smooth neutral-smoky frost with subtle soft glass edge matching Gemini reference
-            val topMist = Color(0x36D2DAE2)
-            val midMist = Color(0x461F252D)
-            val bottomMist = Color(0x4C1A2027)
+            // Balanced Gemini neutral frost: light silver rim + subtle cool smoke so white text pops
+            // cleanly over bright wallpapers without murky black mud or washed-out white haze
+            val topMist = Color(0x2AF0F5FD)
+            val midMist = Color(0x44374354)
+            val bottomMist = Color(0x54293341)
 
-            val dockTop = Color(0x34D4DCE4)
-            val dockBottom = Color(0x481C222A)
+            val dockTop = Color(0x30F0F5FD)
+            val dockBottom = Color(0x4C2B3543)
 
             BoringSurfaceBrushes(
                 dockFill = Brush.verticalGradient(
@@ -79,9 +80,9 @@ fun rememberSurfaceBrushes(tokens: BoringSurfaceTokens): BoringSurfaceBrushes {
                 ),
                 dockBorder = Brush.linearGradient(
                     listOf(
-                        Color.White.copy(alpha = 0.34f),
-                        Color.White.copy(alpha = 0.13f),
-                        Color.White.copy(alpha = 0.24f)
+                        Color.White.copy(alpha = 0.56f),
+                        Color.White.copy(alpha = 0.18f),
+                        Color.White.copy(alpha = 0.34f)
                     )
                 ),
                 cardFill = Brush.verticalGradient(
@@ -89,9 +90,9 @@ fun rememberSurfaceBrushes(tokens: BoringSurfaceTokens): BoringSurfaceBrushes {
                 ),
                 cardBorder = Brush.linearGradient(
                     listOf(
-                        Color.White.copy(alpha = 0.36f),
-                        Color.White.copy(alpha = 0.13f),
-                        Color.White.copy(alpha = 0.24f)
+                        Color.White.copy(alpha = 0.52f),
+                        Color.White.copy(alpha = 0.16f),
+                        Color.White.copy(alpha = 0.30f)
                     )
                 )
             )
@@ -317,10 +318,12 @@ fun rememberExpressiveShapeMorph(
 @Composable
 fun FrostedGlassBackdropLayer(
     modifier: Modifier = Modifier,
-    alpha: Float = 0.88f
+    alpha: Float = 0.88f,
+    hasLiveWindowBlur: Boolean = false
 ) {
     if (BoringThemeTokens.surfaces.style != SurfaceStyle.FROSTED) return
-    val backdrop = BoringThemeTokens.frostedBackdrop ?: return
+    val backdrop = BoringThemeTokens.frostedBackdrop
+    val ambientColors = BoringThemeTokens.wallpaperAmbientColors
     val rootView = LocalView.current.rootView
     var bounds by remember { mutableStateOf<Rect?>(null) }
 
@@ -329,46 +332,73 @@ fun FrostedGlassBackdropLayer(
             bounds = coords.boundsInWindow()
         }
     ) {
-        val rect = bounds ?: return@Canvas
-        val screenW = rootView.width.toFloat().coerceAtLeast(1f)
-        val screenH = rootView.height.toFloat().coerceAtLeast(1f)
-        val imgW = backdrop.width.toFloat()
-        val imgH = backdrop.height.toFloat()
+        if (backdrop != null) {
+            val rect = bounds
+            if (rect != null) {
+                val screenW = rootView.width.toFloat().coerceAtLeast(1f)
+                val screenH = rootView.height.toFloat().coerceAtLeast(1f)
+                val imgW = backdrop.width.toFloat()
+                val imgH = backdrop.height.toFloat()
 
-        // Map screen viewport into center-cropped backdrop coordinates
-        val screenAspect = screenW / screenH
-        val imgAspect = imgW / imgH
-        val cropLeft: Float
-        val cropTop: Float
-        val cropW: Float
-        val cropH: Float
-        if (imgAspect > screenAspect) {
-            cropH = imgH
-            cropW = imgH * screenAspect
-            cropLeft = (imgW - cropW) * 0.5f
-            cropTop = 0f
-        } else {
-            cropW = imgW
-            cropH = imgW / screenAspect
-            cropLeft = 0f
-            cropTop = (imgH - cropH) * 0.5f
+                // Map screen viewport into center-cropped backdrop coordinates
+                val screenAspect = screenW / screenH
+                val imgAspect = imgW / imgH
+                val cropLeft: Float
+                val cropTop: Float
+                val cropW: Float
+                val cropH: Float
+                if (imgAspect > screenAspect) {
+                    cropH = imgH
+                    cropW = imgH * screenAspect
+                    cropLeft = (imgW - cropW) * 0.5f
+                    cropTop = 0f
+                } else {
+                    cropW = imgW
+                    cropH = imgW / screenAspect
+                    cropLeft = 0f
+                    cropTop = (imgH - cropH) * 0.5f
+                }
+
+                val srcX = (cropLeft + (rect.left / screenW).coerceIn(0f, 1f) * cropW).roundToInt()
+                    .coerceIn(0, (backdrop.width - 1).coerceAtLeast(0))
+                val srcY = (cropTop + (rect.top / screenH).coerceIn(0f, 1f) * cropH).roundToInt()
+                    .coerceIn(0, (backdrop.height - 1).coerceAtLeast(0))
+                val srcW = ((rect.width / screenW).coerceIn(0.01f, 1f) * cropW).roundToInt()
+                    .coerceIn(1, (backdrop.width - srcX).coerceAtLeast(1))
+                val srcH = ((rect.height / screenH).coerceIn(0.01f, 1f) * cropH).roundToInt()
+                    .coerceIn(1, (backdrop.height - srcY).coerceAtLeast(1))
+
+                drawImage(
+                    image = backdrop,
+                    srcOffset = IntOffset(srcX, srcY),
+                    srcSize = IntSize(srcW, srcH),
+                    dstSize = IntSize(size.width.roundToInt().coerceAtLeast(1), size.height.roundToInt().coerceAtLeast(1)),
+                    alpha = alpha.coerceIn(0f, 1f)
+                )
+            }
+        } else if (!hasLiveWindowBlur) {
+            // Subtle ambient tint on Home cards when external wallpaper blocks pixel read
+            val primaryTone = ambientColors.getOrElse(0) { Color(0xFF4C5E73) }
+            val secondaryTone = ambientColors.getOrElse(1) { Color(0xFF66788D) }
+            drawRect(
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        primaryTone.copy(alpha = 0.14f),
+                        secondaryTone.copy(alpha = 0.10f),
+                        primaryTone.copy(alpha = 0.14f)
+                    )
+                )
+            )
         }
-
-        val srcX = (cropLeft + (rect.left / screenW).coerceIn(0f, 1f) * cropW).roundToInt()
-            .coerceIn(0, (backdrop.width - 1).coerceAtLeast(0))
-        val srcY = (cropTop + (rect.top / screenH).coerceIn(0f, 1f) * cropH).roundToInt()
-            .coerceIn(0, (backdrop.height - 1).coerceAtLeast(0))
-        val srcW = ((rect.width / screenW).coerceIn(0.01f, 1f) * cropW).roundToInt()
-            .coerceIn(1, (backdrop.width - srcX).coerceAtLeast(1))
-        val srcH = ((rect.height / screenH).coerceIn(0.01f, 1f) * cropH).roundToInt()
-            .coerceIn(1, (backdrop.height - srcY).coerceAtLeast(1))
-
-        drawImage(
-            image = backdrop,
-            srcOffset = IntOffset(srcX, srcY),
-            srcSize = IntSize(srcW, srcH),
-            dstSize = IntSize(size.width.roundToInt().coerceAtLeast(1), size.height.roundToInt().coerceAtLeast(1)),
-            alpha = alpha.coerceIn(0f, 1f)
+        // Delicate diagonal crystal sheen (kept light so white typography always reads cleanly)
+        drawRect(
+            brush = Brush.linearGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.11f),
+                    Color.White.copy(alpha = 0.02f),
+                    Color.White.copy(alpha = 0.05f)
+                )
+            )
         )
     }
 }
