@@ -4,7 +4,7 @@ Minimalist, intuitive, deeply customizable Android 14+ launcher for phones and t
 
 - **Package:** `com.susobhandash.boringlauncher`
 - **Target:** Android 14+ (API 34+), Phone & Tablet
-- **Status:** Phases 0–5 + Pre-Phase-6 UX, Theme, Animation & Customization Polish Complete — Ready for Phase 6 (Notification Stack, Dots & Export/Import Backup)
+- **Status:** Phases 0–6B Complete (Left Shelf, Photo Slider, Neon Glow, Frosted Glass, Live Focus Blur, Floating Concentric Rail & Unified Drag-Drop) — Ready for Notification Badges & Export/Import Backup
 
 ## Documentation
 
