@@ -192,8 +192,8 @@ interface LauncherDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertCategories(categories: List<AppCategoryEntity>): List<Long>
 
-    @Query("UPDATE app_categories SET name = :newName WHERE id = :categoryId")
-    suspend fun renameCategory(categoryId: Long, newName: String)
+    @Query("UPDATE app_categories SET name = :newName, iconKey = :iconKey WHERE id = :categoryId")
+    suspend fun updateCategory(categoryId: Long, newName: String, iconKey: String?)
 
     @Query("DELETE FROM app_categories WHERE id = :categoryId")
     suspend fun deleteCategory(categoryId: Long)

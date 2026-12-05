@@ -297,12 +297,19 @@ private fun EdgeDragHandle(
 }
 
 sealed interface DragDropTarget {
-    data class HomeCell(val pageIndex: Int, val column: Int, val row: Int) : DragDropTarget
+    data class HomeCell(
+        val pageIndex: Int,
+        val column: Int,
+        val row: Int,
+        val spanCols: Int = 1,
+        val spanRows: Int = 1
+    ) : DragDropTarget
     data class DockSlot(val slot: Int) : DragDropTarget
 }
 
 /**
- * Resolves window coordinates during a drag operation to either a Home grid cell or a Dock slot.
+ * Resolves window coordinates during a drag operation to either a Home grid cell (snapped with full multi-cell span)
+ * or a Dock slot.
  */
 object DropTargetSolver {
 
@@ -312,9 +319,18 @@ object DropTargetSolver {
         dockBounds: Rect?,
         grid: GridSpec,
         currentPage: Int,
-        allowDock: Boolean
+        allowDock: Boolean,
+        spanCols: Int = 1,
+        spanRows: Int = 1,
+        grabColOffset: Int = 0,
+        grabRowOffset: Int = 0
     ): DragDropTarget? {
-        if (allowDock && dockBounds != null && dockBounds.contains(windowPos)) {
+        val safeSpanCols = spanCols.coerceIn(1, grid.columns)
+        val safeSpanRows = spanRows.coerceIn(1, grid.rows)
+
+        if (allowDock && safeSpanCols == 1 && safeSpanRows == 1 &&
+            dockBounds != null && dockBounds.contains(windowPos)
+        ) {
             val relX = ((windowPos.x - dockBounds.left) / dockBounds.width.coerceAtLeast(1f))
                 .coerceIn(0f, 0.999f)
             val slot = (relX * grid.dockCapacity).toInt().coerceIn(0, grid.dockCapacity - 1)
@@ -326,9 +342,19 @@ object DropTargetSolver {
                 .coerceIn(0f, 0.999f)
             val relY = ((windowPos.y - homeGridBounds.top) / homeGridBounds.height.coerceAtLeast(1f))
                 .coerceIn(0f, 0.999f)
-            val col = (relX * grid.columns).toInt().coerceIn(0, grid.columns - 1)
-            val row = (relY * grid.rows).toInt().coerceIn(0, grid.rows - 1)
-            return DragDropTarget.HomeCell(currentPage, col, row)
+            val pointerCol = (relX * grid.columns).toInt().coerceIn(0, grid.columns - 1)
+            val pointerRow = (relY * grid.rows).toInt().coerceIn(0, grid.rows - 1)
+            val maxAnchorCol = (grid.columns - safeSpanCols).coerceAtLeast(0)
+            val maxAnchorRow = (grid.rows - safeSpanRows).coerceAtLeast(0)
+            val anchorCol = (pointerCol - grabColOffset.coerceIn(0, safeSpanCols - 1)).coerceIn(0, maxAnchorCol)
+            val anchorRow = (pointerRow - grabRowOffset.coerceIn(0, safeSpanRows - 1)).coerceIn(0, maxAnchorRow)
+            return DragDropTarget.HomeCell(
+                pageIndex = currentPage,
+                column = anchorCol,
+                row = anchorRow,
+                spanCols = safeSpanCols,
+                spanRows = safeSpanRows
+            )
         }
 
         return null

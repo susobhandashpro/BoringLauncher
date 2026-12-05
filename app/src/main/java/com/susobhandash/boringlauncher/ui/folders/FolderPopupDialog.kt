@@ -11,6 +11,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -41,24 +42,26 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Remove
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -68,7 +71,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
@@ -91,7 +96,11 @@ import com.susobhandash.boringlauncher.data.db.HomePlacementEntity
 import com.susobhandash.boringlauncher.data.db.PlacementContainer
 import com.susobhandash.boringlauncher.ui.components.AppIconTile
 import com.susobhandash.boringlauncher.ui.theme.BoringThemeTokens
+import com.susobhandash.boringlauncher.ui.theme.ThemedActionPill
+import com.susobhandash.boringlauncher.ui.theme.ThemedLauncherDialog
+import com.susobhandash.boringlauncher.ui.theme.rememberExpressivePressShape
 import com.susobhandash.boringlauncher.ui.theme.rememberSurfaceBrushes
+import com.susobhandash.boringlauncher.ui.theme.tactilePressScale
 import com.susobhandash.boringlauncher.ui.theme.toComposeShape
 import kotlinx.coroutines.launch
 import kotlin.math.ceil
@@ -149,10 +158,14 @@ fun FolderPopupDialog(
     LaunchedEffect(placement.id) {
         openProgress.animateTo(
             targetValue = 1f,
-            animationSpec = spring(
-                dampingRatio = if (tokens.style == SurfaceStyle.FLUID_EXPRESSIVE) 0.68f else 0.78f,
-                stiffness = Spring.StiffnessMediumLow
-            )
+            animationSpec = if (tokens.style == SurfaceStyle.MATERIAL) {
+                tween(durationMillis = 150)
+            } else {
+                spring(
+                    dampingRatio = if (tokens.style == SurfaceStyle.FLUID_EXPRESSIVE) 0.56f else 0.78f,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+            }
         )
     }
 
@@ -162,10 +175,14 @@ fun FolderPopupDialog(
         scope.launch {
             openProgress.animateTo(
                 targetValue = 0f,
-                animationSpec = spring(
-                    dampingRatio = 0.88f,
-                    stiffness = Spring.StiffnessMedium
-                )
+                animationSpec = if (tokens.style == SurfaceStyle.MATERIAL) {
+                    tween(durationMillis = 120)
+                } else {
+                    spring(
+                        dampingRatio = 0.88f,
+                        stiffness = Spring.StiffnessMedium
+                    )
+                }
             )
             afterClose()
         }
@@ -672,19 +689,41 @@ fun FolderPopupDialog(
 
     if (showRenameDialog) {
         var titleDraft by remember(folder.title) { mutableStateOf(folder.title) }
-        AlertDialog(
-            onDismissRequest = { showRenameDialog = false },
-            title = { Text("Rename Folder") },
-            text = {
-                OutlinedTextField(
-                    value = titleDraft,
-                    onValueChange = { titleDraft = it },
-                    singleLine = true,
-                    label = { Text("Folder name") }
+        ThemedLauncherDialog(
+            title = "Rename Folder",
+            onDismiss = { showRenameDialog = false }
+        ) {
+            OutlinedTextField(
+                value = titleDraft,
+                onValueChange = { titleDraft = it },
+                singleLine = true,
+                label = { Text("Folder name", color = tokens.mutedOnOverlay) },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = tokens.contentOnOverlay,
+                    unfocusedTextColor = tokens.contentOnOverlay,
+                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                    unfocusedBorderColor = tokens.cardBorder,
+                    focusedContainerColor = tokens.badgeContainer.copy(alpha = 0.45f),
+                    unfocusedContainerColor = tokens.badgeContainer.copy(alpha = 0.30f),
+                    cursorColor = MaterialTheme.colorScheme.primary
+                ),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ThemedActionPill(
+                    label = "Cancel",
+                    onClick = { showRenameDialog = false }
                 )
-            },
-            confirmButton = {
-                TextButton(
+                Spacer(modifier = Modifier.width(8.dp))
+                ThemedActionPill(
+                    label = "Save",
+                    primary = true,
+                    enabled = titleDraft.isNotBlank(),
                     onClick = {
                         if (titleDraft.isNotBlank()) {
                             onUpdateFolder(
@@ -694,70 +733,194 @@ fun FolderPopupDialog(
                             showRenameDialog = false
                         }
                     }
-                ) {
-                    Text("Save")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showRenameDialog = false }) { Text("Cancel") }
+                )
             }
-        )
+        }
     }
 
     if (showAddAppsDialog) {
+        val visuals = BoringThemeTokens.visuals
         val existingKeys = remember(resolvedItems) { resolvedItems.map { it.second.appKey }.toSet() }
-        val candidates = remember(allApps, existingKeys) {
-            allApps.filter { it.appKey !in existingKeys }
+        var appFilter by remember { mutableStateOf("") }
+        val candidates = remember(allApps, existingKeys, appFilter, overrides) {
+            val trimmed = appFilter.trim()
+            allApps.filter { app ->
+                val resolvedName = overrides[app.appKey]?.customLabel ?: app.label
+                app.appKey !in existingKeys &&
+                    (trimmed.isEmpty() || resolvedName.contains(trimmed, ignoreCase = true))
+            }
         }
-        AlertDialog(
-            onDismissRequest = { showAddAppsDialog = false },
-            title = { Text("Add App to ${folder.title}") },
-            text = {
-                LazyColumn(modifier = Modifier.height(340.dp)) {
-                    items(candidates, key = { it.appKey }) { app ->
+        ThemedLauncherDialog(
+            title = "Add App to ${folder.title}",
+            onDismiss = { showAddAppsDialog = false }
+        ) {
+            OutlinedTextField(
+                value = appFilter,
+                onValueChange = { appFilter = it },
+                singleLine = true,
+                placeholder = { Text("Filter apps", color = tokens.mutedOnOverlay) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Outlined.Search,
+                        contentDescription = null,
+                        tint = tokens.mutedOnOverlay
+                    )
+                },
+                trailingIcon = if (appFilter.isNotEmpty()) {
+                    {
+                        IconButton(onClick = { appFilter = "" }) {
+                            Icon(
+                                imageVector = Icons.Outlined.Close,
+                                contentDescription = "Clear",
+                                tint = tokens.mutedOnOverlay
+                            )
+                        }
+                    }
+                } else null,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = tokens.contentOnOverlay,
+                    unfocusedTextColor = tokens.contentOnOverlay,
+                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                    unfocusedBorderColor = tokens.cardBorder,
+                    focusedContainerColor = tokens.badgeContainer.copy(alpha = 0.45f),
+                    unfocusedContainerColor = tokens.badgeContainer.copy(alpha = 0.30f),
+                    cursorColor = MaterialTheme.colorScheme.primary
+                ),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(310.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                items(candidates, key = { it.appKey }) { app ->
+                    val override = overrides[app.appKey]
+                    val resolvedLabel = override?.customLabel ?: app.label
+                    val renderConfig = visuals.renderConfigFor(
+                        customIconPack = override?.customIconPack,
+                        customIconDrawable = override?.customIconDrawable
+                    )
+                    val appIcon by produceState<ImageBitmap?>(
+                        initialValue = null,
+                        key1 = app.appKey,
+                        key2 = renderConfig
+                    ) {
+                        value = appsRepository.getAppIcon(app.appKey, renderConfig)
+                    }
+                    val rowInteraction = remember { MutableInteractionSource() }
+                    val rowShape = rememberExpressivePressShape(
+                        interactionSource = rowInteraction,
+                        restingCorner = 16.dp,
+                        pressedCorner = 10.dp
+                    )
+
+                    Surface(
+                        shape = rowShape,
+                        color = tokens.badgeContainer.copy(alpha = 0.72f),
+                        border = BorderStroke(1.dp, tokens.cardBorder),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .tactilePressScale(rowInteraction, pressedScale = 0.96f)
+                            .clip(rowShape)
+                            .clickable(
+                                interactionSource = rowInteraction,
+                                indication = null
+                            ) {
+                                onAddAppToFolder(app)
+                                showAddAppsDialog = false
+                            }
+                    ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable {
-                                    onAddAppToFolder(app)
-                                    showAddAppsDialog = false
-                                }
-                                .padding(vertical = 10.dp, horizontal = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(visuals.iconShape)
+                                    .background(tokens.badgeContainer),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (appIcon != null) {
+                                    Image(
+                                        bitmap = appIcon!!,
+                                        contentDescription = resolvedLabel,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                } else {
+                                    Text(
+                                        text = resolvedLabel.take(1).uppercase(),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = tokens.contentOnOverlay,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
                             Text(
-                                text = app.label,
-                                style = MaterialTheme.typography.bodyLarge
+                                text = resolvedLabel,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = tokens.contentOnOverlay,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Icon(
+                                imageVector = Icons.Outlined.Add,
+                                contentDescription = "Add",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { showAddAppsDialog = false }) { Text("Close") }
             }
-        )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                ThemedActionPill(
+                    label = "Close",
+                    onClick = { showAddAppsDialog = false }
+                )
+            }
+        }
     }
 
     selectedItemForAction?.let { (item, app) ->
-        AlertDialog(
-            onDismissRequest = { selectedItemForAction = null },
-            title = { Text(app.label) },
-            text = { Text("Remove ${app.label} from ${folder.title}?") },
-            confirmButton = {
-                TextButton(
+        ThemedLauncherDialog(
+            title = app.label,
+            subtitle = "Remove ${app.label} from ${folder.title}?",
+            onDismiss = { selectedItemForAction = null }
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ThemedActionPill(
+                    label = "Cancel",
+                    onClick = { selectedItemForAction = null }
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                ThemedActionPill(
+                    label = "Remove",
+                    destructive = true,
                     onClick = {
                         onRemoveFolderItem(item)
                         selectedItemForAction = null
                     }
-                ) {
-                    Text("Remove")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { selectedItemForAction = null }) { Text("Cancel") }
+                )
             }
-        )
+        }
     }
 }
 

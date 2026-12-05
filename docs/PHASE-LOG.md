@@ -78,3 +78,44 @@ Detailed record of completed phases, UX/usability passes, and verified build mil
 - **Separate Home & Drawer Icon Packs (`LauncherPreferencesRepository`, `BoringTheme`, `LauncherSettingsSheet`):** Optional **Separate Drawer Icon Pack** toggle allowing independent icon packs or Default System icons for Home vs. App Drawer.
 - **10 Clock Styles (`ClockWidgetFaces`, `WidgetActionSheet`):** 5 Digital (`Split Bar`, `Big Stack`, `Retro 7-Seg`, `Pop Sticker`, `Cyber HUD`) + 5 Analog (`Swiss Dial`, `Pure Dot`, `Bauhaus Pop`, `Disco Gold`, `Aero Chrono`) with live miniature previews in Widget customization.
 - **App-Grouped Searchable Widget Picker & Transparent Widgets (`WidgetPickerSheet`, `HostedAppWidgetCard`, `BuiltinWidgets`, `WidgetActionSheet`):** Searchable collapsible app cards with app icons and widget counts + per-widget **Transparent Background** toggle for both built-in and 3rd-party widgets.
+
+---
+
+## Phase 6 Sprint — Left Shelf, Photo Slider, Multi-Cell Drag & Dialog Overhaul ✅ *(Verified)*
+*(Build & unit tests passing: `.\gradlew.bat testDebugUnitTest assembleDebug --no-daemon` — 21 unit tests across 9 suites passing, 0 skipped, 0 failed; debug APK: `app/build/outputs/apk/debug/app-debug.apk`)*
+
+### Home Grid, Drag-Drop & Layout Fixes
+- **Multi-Cell Footprint Drag & Live Highlight (`HomeInteractions`, `HomeShellScreen`, `DropTargetSolverTest`):** Updated `DropTargetSolver` with `spanCols`/`spanRows` + grab cell offset (`grabColOffset`, `grabRowOffset`) and full-footprint primary/error grid overlays so `3×2`+ items shift 1 row/col smoothly.
+- **Cross-Page Drag Reliability (`HomeShellScreen`):** Keyed edge-flip coroutine on stable `dragEdgeDirection` so 1px pointer jitter never cancels page turns across Home pages `1..N`.
+- **Discoverable Add Home Screen Page (`HomeShellScreen`, `LauncherSettingsSheet`):** Added `+` button beside `PageIndicatorRow` and raised `Home Pages` cap to `8`.
+- **Floating Move/Resize Top Banner (`HomeShellScreen`):** Moved `"Tap a slot..."` and `"Drag edges to resize"` into a top-aligned floating overlay (`Alignment.TopCenter`) to stop grid layout shifts/flicker.
+- **Settings Soft Accordion BG & Dialog Theme Consistency (`LauncherSettingsSheet`, `ThemedLauncherDialog`, `CategoryOrganizerSheet`, `FolderPopupDialog`):** Removed accordion card borders in favor of soft tonal surfaces and standardized dialogs/app pickers on `ThemedLauncherDialog` & `ThemedActionPill`.
+
+### Folders, Shapes, Fonts & Wallpaper Engine
+- **Distinct Folder Shapes (`IconShapes`, `FolderTile`):** True square `aspectRatio(1f)` + `CircleShape` clip for Circle, standard rounded rect for Rounded, and capsule stadium (`RoundedCornerShape(percent = 50)` + horizontal preview inset) for Pill.
+- **Material vs. Fluid Expressive Contrast (`BoringTheme`, `BoringSurfaceEffects`):** Separated strictly flat M3 tonal Material containers/linear press from gradient tonal Fluid Expressive containers, animated prism borders, and bouncy spring press.
+- **Pre-Shipped Fonts (`res/font/`, `VisualCustomization`, `BoringTheme`):** Bundled `Montserrat` (variable weights, SIL OFL) and `Poppins` (`Regular`, `Medium`, `SemiBold`, `Bold`).
+- **Home Wallpaper Blur & Muzei/Backdrops Source (`WallpaperEngine`, `WallpaperModels`, `LauncherPreferencesRepository`, `AndroidManifest`):** Added `wallpaperBlurDp` control (`Off`–`25dp`) composable with Frosted overlay blur and Muzei `MuzeiArtProvider` discovery/rotation alongside local SAF folders.
+
+### Drawer Categories, Private Space, Photo Slider & Left Shelf
+- **Category Icons, Horizontal Swipe, Delete Flow & Persistence (`CategoryGlyphs`, `AppDrawerOverlay`, `CategoryOrganizerSheet`, `BoringDatabase` v6):** Added `iconKey` (`MIGRATION_5_6`), minimalist category icon picker, `HorizontalPager` category swipe, 1-tap Delete confirmation, and persisted `lastDrawerCategoryId`.
+- **Android 15+ Private Space (`InstalledAppsRepository`, `InstalledApp`, `AppDrawerOverlay`):** Detected `USER_TYPE_PROFILE_PRIVATE`, added quiet-mode lock/unlock toggle, broadcast refresh, and dedicated **Private Space** drawer section.
+- **Size-Responsive Widgets & Photo Slider (`ClockWidgetFaces`, `BuiltinWidgets`, `PhotoSliderWidget`, `WidgetActionSheet`):** Added `BoxWithConstraints` scaling to Clock/QuickActions/Scribble widgets and built `BuiltinWidgetType.PHOTO_SLIDER` (`Fade`, `Slide`, `Zoom Drift` transitions, speed selector, SAF folder picker, transparent bg).
+- **Modular Left-of-Home Shelf (`LeftShelfPage`, `ShelfNotificationTracker`, `HomeShellScreen`, `MainActivity`):** Added swipe-right `-1` Shelf page with toggleable cards: Today Clock & Calendar Agenda (`READ_CALENDAR` opt-in), Notification Previews/Shade shortcut, Shelf Scribble Notes, Battery/Storage & Quick Controls, Recent Apps Strip, and scrollable 3rd-Party `AppWidgetHost` slots.
+
+---
+
+## Phase 6B — Visual Overhaul, Frosted Glass, Neon Glow & On-Device Polish ✅ *(Verified)*
+*(Build & unit tests passing: `.\gradlew.bat testDebugUnitTest assembleDebug --no-daemon --console=plain` — 21 unit tests across 9 suites passing, 0 skipped, 0 failed; installed & verified on Pixel 6a `user 0`)*
+
+### Aesthetics, Glass & Neon Engine
+- **Neon Surface Aesthetic & Palette Derivation (`DeviceProfile`, `VisualCustomization`, `BoringTheme`, `BoringSurfaceEffects`, `LauncherSettingsSheet`):** Added `SurfaceStyle.NEON` with 6 curated presets (`Cyber Cyan`, `Neon Pink`, `Volt Lime`, `Amber Pulse`, `Ultraviolet`, `Laser Red`), equal-width 6-column color swatches, mathematical HSV secondary/tertiary/obsidian derivation, and `Modifier.neonGlowBorder` (`BlurMaskFilter` outer/inner glow + core rim) across Dock, Quick Actions, Scribble, Shelf, Drawer, and Settings cards.
+- **Gemini Crystal-Smoky Frosted Glass (`BoringTheme`, `BoringSurfaceEffects`, `WallpaperEngine`, `BuiltinWidgets`, `HomeShellScreen`, `AppDrawerOverlay`):**
+  - Tuned dark `FROSTED` neutral smoky mist, soft `0.85.dp` etched glass rims, divider-free `QuickActionsWidgetCard` capsule, full `50%` semicircular `PILL` / `28.dp` `SOFT` Frosted Dock curvature, and removed muddy shadows on translucent `Theme`/`Ghost` Docks.
+  - Added localized `FrostedGlassBackdropLayer` backed by a cached 2-pass blurred wallpaper bitmap (`frosted_backdrop.jpg` in `WallpaperEngine`), plus `WindowManager.LayoutParams.FLAG_BLUR_BEHIND` + `blurBehindRadius` so Home Wallpaper Blur (`Soft`–`Max`) and Drawer/Settings backdrop blur work natively on transparent wallpaper windows.
+- **Material vs. Fluid Expressive Contrast & Motion (`BoringTheme`, `BoringSurfaceEffects`, `FolderPopupDialog`, `LauncherSettingsSheet`):** Separated classic flat M3 (`surfaceContainer`, `12–16.dp` corners, non-bouncy `tween`) from high-chroma Expressive color blocking (`primaryContainer`/`secondaryContainer`/`tertiaryContainer` with `contrastSafeInk`, `28–34.dp` corners), wiring `rememberExpressivePressShape`, `rememberExpressiveShapeMorph`, `rememberAdaptiveCardShape`, and `BoringHaptics` across Home, Dock, Shelf, Drawer, and Settings.
+
+### Drawer, Shelf, Wallpaper & UX Fixes
+- **Bottom-Anchored Adaptive Categories & Curved Letter Rail (`AppDrawerOverlay`, `LauncherPreferencesRepository`):** Kept `A–Z` & `Hidden` full-screen height while dynamically sizing `Categories` at the bottom (`Alignment.BottomCenter`), restricted `Private Space` to `A–Z` so Categories stay compact, added `showDrawerCategoryLabels` icon-only toggle + auto-scrolling bottom category bar, and upgraded `DrawerIndexScrollerRail` with a continuous `Canvas` cubic Bézier curved bulge around the active letter.
+- **Muzei / Backdrops Bridge & Diagnostics (`AndroidManifest`, `WallpaperEngine`, `LauncherSettingsSheet`):** Added `ACCESS_PROVIDER` permission and `net.nurik.roman.muzei` package query, plus automatic fallback to Muzei's public `content://com.google.android.apps.muzei/artwork` bridge when signature-locked plugins like Backdrops restrict direct queries, alongside actionable UI diagnostics.
+- **Shelf, Settings & Home Parallax (`LeftShelfPage`, `LauncherSettingsSheet`, `HomeShellScreen`):** Increased Shelf bottom padding (`36.dp`), formatted `100% ⚡` / `30 GB free` cleanly without wrapping, added active `Torch` glow, fixed Settings sheet switching with `skipPartiallyExpanded = true` + `BringIntoViewRequester`, and synced `WallpaperManager.setWallpaperOffsets` across `Shelf <-> Home Pages`.

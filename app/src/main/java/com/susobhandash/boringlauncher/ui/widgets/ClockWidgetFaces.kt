@@ -234,58 +234,74 @@ private fun DigitalEditorialBarFace(
     val dayText = now.format(DateTimeFormatter.ofPattern(if (previewMode) "EEE" else "EEEE"))
     val dateText = now.format(DateTimeFormatter.ofPattern("d MMM"))
 
-    Row(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = if (previewMode) 8.dp else 14.dp, vertical = if (previewMode) 6.dp else 10.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = if (previewMode) 8.dp else 14.dp, vertical = if (previewMode) 6.dp else 10.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .width(if (previewMode) 2.5.dp else 3.dp)
-                .height(if (previewMode) 22.dp else 34.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primary)
-        )
-        Spacer(modifier = Modifier.width(if (previewMode) 7.dp else 12.dp))
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.Center
+        val scaledTimeSp = if (previewMode) {
+            16f
+        } else {
+            min(maxWidth.value * 0.21f, maxHeight.value * 0.44f).coerceIn(22f, 64f)
+        }
+        val scaledDateSp = if (previewMode) 11f else (scaledTimeSp * 0.42f).coerceIn(11f, 18f)
+        val barHeight = if (previewMode) 22.dp else (maxHeight * 0.56f).coerceIn(30.dp, 88.dp)
+
+        Row(
+            modifier = Modifier.fillMaxSize(),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = timeText,
-                    style = (if (previewMode) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineMedium).copy(
-                        fontFeatureSettings = "tnum",
-                        letterSpacing = (-0.5).sp
-                    ),
-                    color = tokens.contentOnOverlay,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1
-                )
-                if (amPm.isNotEmpty() && !previewMode) {
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-                    ) {
-                        Text(
-                            text = amPm,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        )
+            Box(
+                modifier = Modifier
+                    .width(if (previewMode) 2.5.dp else 3.5.dp)
+                    .height(barHeight)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary)
+            )
+            Spacer(modifier = Modifier.width(if (previewMode) 7.dp else 12.dp))
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.Center
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = timeText,
+                        style = (if (previewMode) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineMedium).copy(
+                            fontSize = scaledTimeSp.sp,
+                            lineHeight = (scaledTimeSp * 1.08f).sp,
+                            fontFeatureSettings = "tnum",
+                            letterSpacing = (-0.5).sp
+                        ),
+                        color = tokens.contentOnOverlay,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
+                    if (amPm.isNotEmpty() && !previewMode) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                        ) {
+                            Text(
+                                text = amPm,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = (scaledDateSp * 0.85f).coerceIn(10f, 15f).sp
+                                ),
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
                     }
                 }
+                Text(
+                    text = "$dayText • $dateText",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = scaledDateSp.sp),
+                    color = tokens.mutedOnOverlay,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
-            Text(
-                text = "$dayText • $dateText",
-                style = MaterialTheme.typography.labelSmall,
-                color = tokens.mutedOnOverlay,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
         }
     }
 }
@@ -308,6 +324,7 @@ private fun DigitalSwissStackFace(
     ) {
         val compact = previewMode || maxHeight < 92.dp
         if (compact) {
+            val compactSp = if (previewMode) 20f else min(maxWidth.value * 0.22f, maxHeight.value * 0.48f).coerceIn(22f, 44f)
             Row(
                 modifier = Modifier.fillMaxSize(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -317,6 +334,7 @@ private fun DigitalSwissStackFace(
                     Text(
                         text = hourText,
                         style = (if (previewMode) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineLarge).copy(
+                            fontSize = compactSp.sp,
                             fontFeatureSettings = "tnum"
                         ),
                         color = MaterialTheme.colorScheme.primary,
@@ -325,6 +343,7 @@ private fun DigitalSwissStackFace(
                     Text(
                         text = minText,
                         style = (if (previewMode) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineLarge).copy(
+                            fontSize = compactSp.sp,
                             fontFeatureSettings = "tnum"
                         ),
                         color = tokens.contentOnOverlay,
@@ -343,6 +362,7 @@ private fun DigitalSwissStackFace(
                 }
             }
         } else {
+            val stackSp = min(maxWidth.value * 0.34f, maxHeight.value * 0.36f).coerceIn(28f, 76f)
             Column(
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.Center,
@@ -351,8 +371,9 @@ private fun DigitalSwissStackFace(
                 Text(
                     text = hourText,
                     style = MaterialTheme.typography.displaySmall.copy(
-                        fontFeatureSettings = "tnum",
-                        lineHeight = 34.sp
+                        fontSize = stackSp.sp,
+                        lineHeight = (stackSp * 0.96f).sp,
+                        fontFeatureSettings = "tnum"
                     ),
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.Black
@@ -364,15 +385,18 @@ private fun DigitalSwissStackFace(
                     Text(
                         text = minText,
                         style = MaterialTheme.typography.displaySmall.copy(
-                            fontFeatureSettings = "tnum",
-                            lineHeight = 34.sp
+                            fontSize = stackSp.sp,
+                            lineHeight = (stackSp * 0.96f).sp,
+                            fontFeatureSettings = "tnum"
                         ),
                         color = tokens.contentOnOverlay,
                         fontWeight = FontWeight.Light
                     )
                     Text(
                         text = dateTag.uppercase(),
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontSize = (stackSp * 0.28f).coerceIn(11f, 18f).sp
+                        ),
                         color = tokens.mutedOnOverlay,
                         letterSpacing = 1.sp,
                         modifier = Modifier.padding(bottom = 4.dp)
@@ -537,12 +561,20 @@ private fun DigitalFunkyStickerFace(
     val minText = now.format(DateTimeFormatter.ofPattern("mm"))
     val dayBadge = now.format(DateTimeFormatter.ofPattern("EEE d")).uppercase()
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = if (previewMode) 6.dp else 12.dp, vertical = if (previewMode) 4.dp else 8.dp),
         contentAlignment = Alignment.Center
     ) {
+        val stickerSp = if (previewMode) {
+            16f
+        } else {
+            min(maxWidth.value * 0.18f, maxHeight.value * 0.40f).coerceIn(22f, 54f)
+        }
+        val padH = if (previewMode) 7.dp else (stickerSp * 0.44f).dp
+        val padV = if (previewMode) 3.dp else (stickerSp * 0.22f).dp
+
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(if (previewMode) 4.dp else 8.dp)
@@ -556,14 +588,12 @@ private fun DigitalFunkyStickerFace(
                 Text(
                     text = hourText,
                     style = (if (previewMode) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineMedium).copy(
+                        fontSize = stickerSp.sp,
                         fontFeatureSettings = "tnum"
                     ),
                     color = MaterialTheme.colorScheme.onPrimary,
                     fontWeight = FontWeight.ExtraBold,
-                    modifier = Modifier.padding(
-                        horizontal = if (previewMode) 7.dp else 12.dp,
-                        vertical = if (previewMode) 3.dp else 6.dp
-                    )
+                    modifier = Modifier.padding(horizontal = padH, vertical = padV)
                 )
             }
 
@@ -576,14 +606,12 @@ private fun DigitalFunkyStickerFace(
                 Text(
                     text = minText,
                     style = (if (previewMode) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineMedium).copy(
+                        fontSize = stickerSp.sp,
                         fontFeatureSettings = "tnum"
                     ),
                     color = MaterialTheme.colorScheme.onTertiaryContainer,
                     fontWeight = FontWeight.ExtraBold,
-                    modifier = Modifier.padding(
-                        horizontal = if (previewMode) 7.dp else 12.dp,
-                        vertical = if (previewMode) 3.dp else 6.dp
-                    )
+                    modifier = Modifier.padding(horizontal = padH, vertical = padV)
                 )
             }
         }
@@ -622,11 +650,16 @@ private fun DigitalNeonCyberFace(
     val amPm = if (use24Hour) "24H" else now.format(DateTimeFormatter.ofPattern("a"))
     val dateHud = now.format(DateTimeFormatter.ofPattern("EEE // dd.MM")).uppercase()
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .padding(if (previewMode) 6.dp else 12.dp)
     ) {
+        val cyberSp = if (previewMode) {
+            16f
+        } else {
+            min(maxWidth.value * 0.21f, maxHeight.value * 0.44f).coerceIn(22f, 58f)
+        }
         Canvas(modifier = Modifier.fillMaxSize()) {
             val bracketLen = min(size.width, size.height) * 0.22f
             val sw = 1.6.dp.toPx()
@@ -649,6 +682,7 @@ private fun DigitalNeonCyberFace(
                 Text(
                     text = timeText,
                     style = (if (previewMode) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineMedium).copy(
+                        fontSize = cyberSp.sp,
                         fontFamily = FontFamily.Monospace,
                         fontFeatureSettings = "tnum"
                     ),
@@ -660,7 +694,10 @@ private fun DigitalNeonCyberFace(
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = amPm,
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = (cyberSp * 0.34f).coerceIn(10f, 16f).sp,
+                            fontFamily = FontFamily.Monospace
+                        ),
                         color = neonPink,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(bottom = 4.dp)
@@ -670,7 +707,10 @@ private fun DigitalNeonCyberFace(
             if (!previewMode) {
                 Text(
                     text = "SYS // $dateHud",
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = (cyberSp * 0.34f).coerceIn(10f, 15f).sp,
+                        fontFamily = FontFamily.Monospace
+                    ),
                     color = Color.White.copy(alpha = 0.72f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis

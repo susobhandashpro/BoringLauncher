@@ -29,6 +29,7 @@ import androidx.compose.material.icons.outlined.AspectRatio
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.OpenWith
+import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -74,6 +75,8 @@ fun WidgetActionSheet(
     onResize: (newSpanCols: Int, newSpanRows: Int) -> Unit,
     onToggleTransparentBackground: (Boolean) -> Unit,
     onUpdateClockConfig: (ClockWidgetConfig) -> Unit,
+    onUpdatePhotoSliderConfig: (PhotoSliderConfig) -> Unit,
+    onPickPhotoSliderFolder: () -> Unit,
     onEditScribble: () -> Unit,
     onStartMove: () -> Unit,
     onRemove: () -> Unit,
@@ -83,6 +86,8 @@ fun WidgetActionSheet(
         placement.builtinWidgetType == BuiltinWidgetType.CLOCK.name
     val isScribble = placement.itemType == PlacementItemType.BUILTIN_WIDGET.name &&
         placement.builtinWidgetType == BuiltinWidgetType.SCRIBBLE_PAD.name
+    val isPhotoSlider = placement.itemType == PlacementItemType.BUILTIN_WIDGET.name &&
+        placement.builtinWidgetType == BuiltinWidgetType.PHOTO_SLIDER.name
     val appearance = WidgetAppearanceConfig.parse(placement.widgetConfigJson)
 
     var showSizeSteppers by remember { mutableStateOf(false) }
@@ -317,7 +322,103 @@ fun WidgetActionSheet(
                 }
             }
 
-            if (isScribble) {
+            if (isPhotoSlider) {
+                val photoConfig = PhotoSliderConfig.parse(placement.widgetConfigJson)
+                HorizontalDivider()
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable {
+                            onPickPhotoSliderFolder()
+                            onDismiss()
+                        }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.PhotoLibrary,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(
+                                text = if (photoConfig.folderName != null) {
+                                    "Photo Folder: ${photoConfig.folderName}"
+                                } else {
+                                    "Choose Photo Folder"
+                                },
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                fontWeight = FontWeight.Medium,
+                                style = MaterialTheme.typography.bodyLarge
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = MaterialTheme.colorScheme.primary
+                        ) {
+                            Text(
+                                text = if (photoConfig.folderName != null) "Change" else "Browse",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+
+                Text(
+                    text = "Slide Animation",
+                    style = MaterialTheme.typography.labelLarge
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    PhotoSlideTransition.entries.forEach { transition ->
+                        FilterChip(
+                            selected = photoConfig.transition == transition,
+                            onClick = {
+                                onUpdatePhotoSliderConfig(photoConfig.copy(transition = transition))
+                            },
+                            label = { Text(transition.displayName) }
+                        )
+                    }
+                }
+
+                Text(
+                    text = "Slide Duration",
+                    style = MaterialTheme.typography.labelLarge
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    listOf(3, 5, 8, 15, 30).forEach { sec ->
+                        FilterChip(
+                            selected = photoConfig.intervalSeconds == sec,
+                            onClick = {
+                                onUpdatePhotoSliderConfig(photoConfig.copy(intervalSeconds = sec))
+                            },
+                            label = { Text("${sec}s") }
+                        )
+                    }
+                }
+            }
+
+            if (isScribble || isPhotoSlider) {
                 HorizontalDivider()
                 Surface(
                     shape = RoundedCornerShape(14.dp),

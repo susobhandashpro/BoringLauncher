@@ -9,7 +9,8 @@ import com.susobhandash.boringlauncher.core.model.DeviceFormFactor
  */
 enum class PlacementContainer {
     HOME,
-    DOCK
+    DOCK,
+    SHELF
 }
 
 /**
@@ -47,6 +48,12 @@ enum class BuiltinWidgetType(
         displayName = "Scribble Pad",
         description = "Typed quick thoughts persisted across lock/unlock and reboots",
         defaultSpanCols = 2,
+        defaultSpanRows = 2
+    ),
+    PHOTO_SLIDER(
+        displayName = "Photo Slider",
+        description = "Resizable photo frame cycling a local folder with custom transitions",
+        defaultSpanCols = 3,
         defaultSpanRows = 2
     )
 }
@@ -134,7 +141,8 @@ data class AppCategoryEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
     val systemKey: String? = null,
-    val sortOrder: Int = 0
+    val sortOrder: Int = 0,
+    val iconKey: String? = null
 )
 
 /**

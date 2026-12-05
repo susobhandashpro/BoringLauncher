@@ -38,6 +38,7 @@ import com.susobhandash.boringlauncher.core.model.InstalledApp
 import com.susobhandash.boringlauncher.data.apps.InstalledAppsRepository
 import com.susobhandash.boringlauncher.data.db.AppOverrideEntity
 import com.susobhandash.boringlauncher.ui.theme.BoringThemeTokens
+import com.susobhandash.boringlauncher.ui.theme.rememberExpressivePressShape
 import com.susobhandash.boringlauncher.ui.theme.tactilePressScale
 import com.susobhandash.boringlauncher.ui.theme.withWallpaperShadow
 
@@ -81,7 +82,12 @@ fun AppIconTile(
 
     val resolvedLabel = labelOverride ?: override?.customLabel ?: app.label
     val scaledIconSize = iconSize * visuals.iconScale
-    val highlightShape = RoundedCornerShape(16.dp)
+    val highlightShape = rememberExpressivePressShape(
+        interactionSource = interactionSource,
+        restingCorner = 18.dp,
+        pressedCorner = 10.dp,
+        flatCorner = 14.dp
+    )
     val resolvedLabelColor = labelColor ?: tokens.contentOnOverlay
     val labelStyle = if (labelColor == Color.White) {
         MaterialTheme.typography.labelSmall.withWallpaperShadow()

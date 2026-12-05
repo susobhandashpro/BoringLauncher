@@ -63,8 +63,8 @@ fun IconShapePreset.toComposeShape(): Shape = when (this) {
 fun FolderShapePreset.toComposeShape(isExpandedFootprint: Boolean): Shape = when (this) {
     FolderShapePreset.ROUNDED -> RoundedCornerShape(if (isExpandedFootprint) 24.dp else 18.dp)
     FolderShapePreset.SQUIRCLE -> SquircleShape
-    FolderShapePreset.CIRCLE -> if (isExpandedFootprint) RoundedCornerShape(44.dp) else CircleShape
-    FolderShapePreset.PILL -> RoundedCornerShape(30.dp)
+    FolderShapePreset.CIRCLE -> CircleShape
+    FolderShapePreset.PILL -> RoundedCornerShape(percent = 50)
     FolderShapePreset.CUT_CORNER -> CutCornerShape(if (isExpandedFootprint) 18.dp else 12.dp)
     FolderShapePreset.SHARP -> RoundedCornerShape(6.dp)
 }

@@ -37,7 +37,8 @@ private data class PendingWidgetRequest(
     val entry: WidgetProviderEntry,
     val formFactor: DeviceFormFactor,
     val grid: GridSpec,
-    val preferredPage: Int
+    val preferredPage: Int,
+    val targetShelf: Boolean = false
 )
 
 /**
@@ -69,11 +70,14 @@ class MainActivity : ComponentActivity() {
             val preferences by preferencesRepository.preferences.collectAsStateWithLifecycle(
                 initialValue = LauncherPreferences()
             )
+            val frostedBackdrop by wallpaperEngine.frostedBackdrop.collectAsStateWithLifecycle()
             val scope = rememberCoroutineScope()
 
             LaunchedEffect(
                 preferences.wallpaperEngineEnabled,
+                preferences.wallpaperSourceMode,
                 preferences.wallpaperFolderUri,
+                preferences.wallpaperMuzeiAuthority,
                 preferences.wallpaperScheduleMode,
                 preferences.wallpaperIntervalHours
             ) {
@@ -95,6 +99,7 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(triggerValue) {
                 isDefaultHome = roleManager?.isRoleHeld(RoleManager.ROLE_HOME) == true
                 isAccessibilityEnabled = LauncherSystemActions.isAccessibilityEnabled(this@MainActivity)
+                appsRepository.refreshApps()
             }
 
             val roleRequestLauncher = rememberLauncherForActivityResult(
@@ -176,6 +181,8 @@ class MainActivity : ComponentActivity() {
 
             BoringTheme(
                 surfaceStyle = preferences.surfaceStyle,
+                neonPrimaryArgb = preferences.neonPrimaryArgb,
+                frostedBackdrop = frostedBackdrop,
                 iconShapePreset = preferences.iconShape,
                 iconScale = preferences.iconScale,
                 iconPackPackage = preferences.iconPackPackage,
@@ -198,6 +205,9 @@ class MainActivity : ComponentActivity() {
                     isAccessibilityEnabled = isAccessibilityEnabled,
                     onSelectSurfaceStyle = { style ->
                         scope.launch { preferencesRepository.setSurfaceStyle(style) }
+                    },
+                    onSelectNeonPrimary = { argb ->
+                        scope.launch { preferencesRepository.setNeonPrimaryArgb(argb) }
                     },
                     onSelectIconPack = { pkg ->
                         scope.launch { preferencesRepository.setIconPackPackage(pkg) }
@@ -258,11 +268,26 @@ class MainActivity : ComponentActivity() {
                     onSelectDrawerViewMode = { mode ->
                         scope.launch { preferencesRepository.setDrawerViewMode(mode) }
                     },
+                    onSelectLastDrawerCategory = { categoryId ->
+                        scope.launch { preferencesRepository.setLastDrawerCategoryId(categoryId) }
+                    },
+                    onSetShowDrawerCategoryLabels = { show ->
+                        scope.launch { preferencesRepository.setShowDrawerCategoryLabels(show) }
+                    },
                     onSetWallpaperEnabled = { enabled ->
                         scope.launch { preferencesRepository.setWallpaperEngineEnabled(enabled) }
                     },
+                    onSelectWallpaperSourceMode = { mode ->
+                        scope.launch { preferencesRepository.setWallpaperSourceMode(mode) }
+                    },
                     onPickWallpaperFolder = {
                         wallpaperFolderLauncher.launch(null)
+                    },
+                    onSelectMuzeiProvider = { authority, label ->
+                        scope.launch {
+                            preferencesRepository.setWallpaperMuzeiProvider(authority, label)
+                            preferencesRepository.setWallpaperEngineEnabled(true)
+                        }
                     },
                     onSelectWallpaperMode = { mode ->
                         scope.launch { preferencesRepository.setWallpaperScheduleMode(mode) }
@@ -275,6 +300,9 @@ class MainActivity : ComponentActivity() {
                     },
                     onSelectWallpaperScrim = { alpha ->
                         scope.launch { preferencesRepository.setWallpaperScrimAlpha(alpha) }
+                    },
+                    onSelectWallpaperBlur = { blurDp ->
+                        scope.launch { preferencesRepository.setWallpaperBlurDp(blurDp) }
                     },
                     onApplyWallpaperNow = {
                         scope.launch {
@@ -290,6 +318,12 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     },
+                    onSetShelfEnabled = { enabled ->
+                        scope.launch { preferencesRepository.setShelfEnabled(enabled) }
+                    },
+                    onToggleShelfCardHidden = { cardId, hidden ->
+                        scope.launch { preferencesRepository.setShelfCardHidden(cardId, hidden) }
+                    },
                     onUpdateGrid = { formFactor, grid ->
                         scope.launch { preferencesRepository.updateGridSpec(formFactor, grid) }
                     },
@@ -299,14 +333,15 @@ class MainActivity : ComponentActivity() {
                     onSetSwipeDownNotifications = { enabled ->
                         scope.launch { preferencesRepository.setSwipeDownNotifications(enabled) }
                     },
-                    onRequestAddAppWidget = { entry, formFactor, grid, preferredPage ->
+                    onRequestAddAppWidget = { entry, formFactor, grid, preferredPage, targetShelf ->
                         val widgetId = widgetHost.allocateAppWidgetId()
                         val request = PendingWidgetRequest(
                             appWidgetId = widgetId,
                             entry = entry,
                             formFactor = formFactor,
                             grid = grid,
-                            preferredPage = preferredPage
+                            preferredPage = preferredPage,
+                            targetShelf = targetShelf
                         )
                         if (widgetHost.tryBindWidget(widgetId, entry.info)) {
                             proceedAfterWidgetBind(request)
@@ -442,16 +477,27 @@ class MainActivity : ComponentActivity() {
     private fun commitAppWidgetPlacement(request: PendingWidgetRequest) {
         val app = application as BoringApplication
         lifecycleScope.launch {
-            val placed = app.workspaceRepository.addAppWidget(
-                appWidgetId = request.appWidgetId,
-                providerPackage = request.entry.info.provider.packageName,
-                providerClass = request.entry.info.provider.className,
-                preferredSpanCols = request.entry.suggestedCols,
-                preferredSpanRows = request.entry.suggestedRows,
-                formFactor = request.formFactor,
-                grid = request.grid,
-                preferredPage = request.preferredPage
-            )
+            val placed = if (request.targetShelf) {
+                app.workspaceRepository.addShelfAppWidget(
+                    appWidgetId = request.appWidgetId,
+                    providerPackage = request.entry.info.provider.packageName,
+                    providerClass = request.entry.info.provider.className,
+                    preferredSpanCols = request.entry.suggestedCols,
+                    preferredSpanRows = request.entry.suggestedRows,
+                    formFactor = request.formFactor
+                )
+            } else {
+                app.workspaceRepository.addAppWidget(
+                    appWidgetId = request.appWidgetId,
+                    providerPackage = request.entry.info.provider.packageName,
+                    providerClass = request.entry.info.provider.className,
+                    preferredSpanCols = request.entry.suggestedCols,
+                    preferredSpanRows = request.entry.suggestedRows,
+                    formFactor = request.formFactor,
+                    grid = request.grid,
+                    preferredPage = request.preferredPage
+                )
+            }
             if (!placed) {
                 app.widgetHost.deleteAppWidgetId(request.appWidgetId)
                 Toast.makeText(

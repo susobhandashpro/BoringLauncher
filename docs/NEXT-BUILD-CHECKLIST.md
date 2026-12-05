@@ -32,5 +32,78 @@ Living backlog for upcoming builds. Add items here as you test on your device, a
 ---
 
 ## User-Added Requests for Next Build
-*(Share items during review and they will be appended here.)*
-- [ ] *(Ready for your next list of tweaks / features)*
+*(Logged from device testing feedback on 2026-12-05 — completed in Phase 6 / Next-Build Sprint!)*
+
+### Home Grid, Drag-Drop & Pages
+- [x] **1. Multi-Cell (e.g. 3×2) Drag Footprint & Drop Highlight Fix:**
+  - Dragging a `3×2` folder/widget highlights only a single cell and treats the finger position as top-left, causing valid 1-row/1-col shifts (like moving down into 1 free bottom row) to clamp awkwardly or fail.
+  - Fix `DropTargetSolver` / `HomeShellScreen` to track the dragged item's full `(spanCols × spanRows)` footprint (accounting for grab offset / clamped anchor inside grid bounds) and highlight the full `spanCols × spanRows` destination footprint live on the grid.
+- [x] **3. Add / Manage Home Screen Pages Easily:**
+  - Provide an obvious, discoverable control to add (and remove/reorder) Home screen pages directly from the Home screen / page indicator or Settings (beyond buried Grid settings).
+- [x] **12. Smooth Cross-Page Dragging (Apps, Widgets, Folders):**
+  - Ensure dragging icons, widgets (including 3rd-party `AppWidgetHostView`), and folders smoothly across multiple Home screen pages works reliably near screen edges without losing touch tracking or requiring manual page switches.
+
+### Folders, Shapes & Theme Polish
+- [x] **9. Distinct Folder Shapes (`Circle`, `Rounded`, `Pill`):**
+  - Right now `Circle`, `Rounded`, and `Pill` look nearly identical when a folder has 5+ items on an expanded/rectangular grid.
+  - Make **Circle** render as a true circular container (with `aspectRatio(1f)` centered or true circular clipping around inner icons), keep **Rounded** as standard rounded rect, and give **Pill** a genuinely distinct capsule/stadium geometry (full 50% capsule corners + distinct inner padding/grid layout so it never looks like Rounded).
+- [x] **10. Stronger Visual & Motion Contrast Between `Fluid Expressive` vs. `Material` (Flat):**
+  - Both currently still feel too close visually/behaviorally.
+  - Make **Material** strictly flat/classic M3 (solid tonal surfaces, crisp square-ish/standard corners, minimal motion), and push **Fluid Expressive** much further with vibrant M3 Expressive pastel/bold container pairings, variable expressive shape language (asymmetric/pill/squircle containers, segmented buttons/tabs), and lively spring-driven UI reactions across Home, Settings, Drawer, and Sheets.
+- [x] **11. Home Screen Wallpaper Blur Control:**
+  - Add a **Wallpaper Blur** slider/level in Launcher Settings alongside **Wallpaper Dimming (Scrim)** (`window.setBackgroundBlurRadius` when on Home, composable with overlay blur).
+
+### Fonts, Icons & Built-In Widgets
+- [x] **2. Pre-Shipped Fonts: Montserrat & Poppins:**
+  - Bundle `Montserrat` and `Poppins` font weights (SIL OFL) in `res/font/` and expose them in **Font & Labels** alongside existing presets and custom font import.
+- [x] **7. Pre-Shipped Photo Slider Widget:**
+  - Add a new built-in, resizable **Photo Slider** widget (`BuiltinWidgetType.PHOTO_SLIDER`) with per-widget config: choose local SAF folder, slide transition animations (fade, slide, zoom/ken-burns), slideshow interval duration, and Transparent Background support.
+- [x] **8. Wallpaper Engine Source Hookup with Backdrops (via Muzei Provider / Art Source):**
+  - Investigate whether **Backdrops** exposes a `MuzeiArtProvider` / `ContentProvider` or wallpaper-sharing integration that BoringLauncher can query/subscribe to alongside local SAF folders (note: check `queries` / `MuzeiArtProvider` contract and whether Backdrops exports an accessible provider vs internal-only).
+
+### App Drawer, Categories & Profiles
+- [x] **4. Custom Minimalist Icons for Drawer Categories + Horizontal Swipe Between Categories:**
+  - Add a curated built-in minimalist monochrome/vector icon set (generic category glyphs like Work, Social, Media, Games, Finance, Travel, Tools, Shopping, etc.) selectable per drawer category.
+  - In Drawer **Categories** mode, support horizontal left/right swipe (`HorizontalPager`) to cycle between categories smoothly in addition to tapping category pills at the bottom.
+- [x] **5. Android 15+ Private Space Apps Support in Drawer:**
+  - Discover and display/toggle **Private Space** profile apps cleanly in the App Drawer (using Android 15 `UserManager` private profile flags/queries, unlock/lock state awareness, and badging/separate Private Space section without leaking apps when locked).
+- [x] **6. Clear / Intuitive Delete & Remove Category Flow:**
+  - Make deleting/removing any drawer category obvious and 1-tap discoverable (e.g., inside `CategoryOrganizerSheet` and Categories header/edit sheet, not only via long-pressing bottom category chips).
+- [x] **13. Persist Last Selected Category Inside Drawer:**
+  - In addition to remembering `A–Z` vs `Categories`, persist the **last selected category ID** (or `Other`) across drawer closes, screen unlocks, and restarts.
+- [x] **14. Floating Resize / Move Top Banner (Fix Screen Flicker):**
+  - Currently `"Tap a slot to place..."` and `"Drag edges to resize"` render inside the main Home `Column`, pushing the Home Grid down on entry and snapping it back up on dismiss.
+  - Overlay them cleanly inside the root `Box` (`Alignment.TopCenter` with `AnimatedVisibility` + `systemBars` padding) so the Home grid & widgets never shift or flicker when entering/exiting Resize or Move mode.
+- [x] **15. Size-Responsive Widget Scaling (Clock & Built-In Widgets):**
+  - Currently Digital Clock faces and other built-in widget text/spacing use fixed typography/dp values regardless of widget span (`2x1` vs `4x2` vs `4x4`).
+  - Use `BoxWithConstraints` dimensions cleanly so Clock digits, date tags, Quick Actions tiles, Scribble Pad typography, and future Photo Slider / Shelf cards scale proportionally with the resized widget footprint.
+- [x] **16. Optional Left-of-Home Shelf (`-1` Page Swipe Right from Home Page 1):**
+  - *(Candidate / design in review)* Optional swipe-right Shelf panel to keep the main Home grid minimal while housing quick-glance tools (e.g., expanded Scribble notes, Clock/Calendar agenda, Quick Actions/Device toggles, Recent/Pinned apps, Step/Battery or 3rd-party widget canvas, Notification Stack from Phase 6).
+
+---
+
+## Next Build Requirements — On-Device Audit & Material vs. Fluid Expressive Overhaul *(Completed 2026-12-05)*
+
+### 1. Material vs. Fluid Expressive Clear Separation (Visual + Interactive Motion)
+- [x] **Distinct Visual & Color Architecture (`BoringTheme.kt`, `BoringSurfaceEffects.kt`):**
+  - **Material** stays flat/classic M3: matte `surfaceContainer` fills, subdued `outlineVariant` borders, standard `12–16.dp` rectangular corners, and non-bouncy `tween` transitions.
+  - **Fluid Expressive** uses high-chroma M3 Expressive color-blocking (`primaryContainer` / `secondaryContainer` / `tertiaryContainer` paired accents + `contrastSafeInk`), sculptural `28–34.dp` corners, and vibrant diagonal gradients.
+- [x] **Real Component Shape-Morphing & Spring Choreography:**
+  - Wired `rememberExpressivePressShape`, `rememberExpressiveShapeMorph`, `rememberAdaptiveCardShape`, and bouncy spring physics (`tactilePressScale`, Drawer tabs/pills, Shelf cards & chips, Quick Actions tiles, Page indicator controls, App tiles, Settings accordions, and Folder open/close).
+
+### 2. Device Audit Fixes & User Refinements
+- [x] **Frosted Crystal Glass Pill Matching Gemini Reference (`BoringTheme.kt`, `BoringSurfaceEffects.kt`, `BuiltinWidgets.kt`):**
+  - Tuned dark `FROSTED` tokens & `cardFill`/`cardBorder` to sheer translucent crystal frost with bright directional upper-edge refraction (`0.74f -> 0.12f -> 0.42f` white rim) and sleek `1`-row Quick Actions pill proportions without harsh dividers, while keeping 3rd-party widget backgrounds (e.g. Firefox Focus) untouched by default.
+- [x] **Backdrops / Muzei Provider Permission & Diagnostic Fallback (`AndroidManifest.xml`, `WallpaperEngine.kt`, `LauncherSettingsSheet.kt`):**
+  - Declared `com.google.android.apps.muzei.api.ACCESS_PROVIDER` in `AndroidManifest.xml` and surfaced actionable `SecurityException` vs. empty-artwork diagnostics in `WallpaperEngine` and Settings.
+- [x] **Private Space Only in Drawer A–Z (`AppDrawerOverlay.kt`):**
+  - Removed `Private Space` from Categories view (`Category` pages and adaptive sheet height) so compact categories stay small and thumb-reachable; retained `Private Space` exclusively in `A–Z`.
+- [x] **Shelf Bottom Padding & `100%` Battery Tile Clipping (`LeftShelfPage.kt`):**
+  - Increased `LeftShelfPage` bottom `contentPadding` (`36.dp`) to clear the floating page indicator cleanly and reformatted the Battery card so `100% ⚡` never drops/wraps off.
+- [x] **Settings Sheet Accordion Switching & Full-Height Behavior (`LauncherSettingsSheet.kt`):**
+  - Enabled `rememberModalBottomSheetState(skipPartiallyExpanded = true)` and `BringIntoViewRequester` smooth reveal when switching accordions.
+
+### 3. Premium Tactile & Motion Polish
+- [x] **Unified Press-Spring + Haptic Feedback:** Wired `tactilePressScale`, `rememberExpressivePressShape`, and `rememberBoringHaptics()` across Dock slots, Page Indicator `+` / `^`, Drawer pills, Quick Actions, and Shelf controls (`Torch` warm amber active glow).
+- [x] **Subtle Horizontal Wallpaper Parallax (`HomeShellScreen.kt`):** Synced `WallpaperManager.setWallpaperOffsets` cleanly with horizontal `HorizontalPager` scroll across `Shelf <-> Home Pages`.
+- [x] **Drawer & Folder Morph Transitions (`AppDrawerOverlay.kt`, `FolderPopupDialog.kt`):** Theme-aware spring morphs for Categories height, `ModePill`/category bar tabs, and Folder open/close.

@@ -12,7 +12,8 @@ data class InstalledApp(
     val userSerial: Long,
     val label: String,
     val systemCategory: Int,
-    val isSystemApp: Boolean
+    val isSystemApp: Boolean,
+    val isPrivateProfile: Boolean = false
 )
 
 /**

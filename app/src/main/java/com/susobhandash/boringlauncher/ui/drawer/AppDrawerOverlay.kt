@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -11,6 +12,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -21,7 +23,10 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -43,23 +48,31 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Label
+import androidx.compose.material.icons.outlined.LabelOff
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.LockOpen
+import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.VisibilityOff
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import androidx.compose.foundation.border
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -76,6 +89,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -102,7 +117,14 @@ import com.susobhandash.boringlauncher.data.db.AppOverrideEntity
 import com.susobhandash.boringlauncher.ui.components.AppIconTile
 import com.susobhandash.boringlauncher.ui.home.DraggablePlacementBox
 import com.susobhandash.boringlauncher.ui.theme.BoringThemeTokens
+import com.susobhandash.boringlauncher.ui.theme.FrostedGlassBackdropLayer
+import com.susobhandash.boringlauncher.ui.theme.ThemedActionPill
+import com.susobhandash.boringlauncher.ui.theme.neonGlowBorder
+import com.susobhandash.boringlauncher.ui.theme.ThemedLauncherDialog
+import com.susobhandash.boringlauncher.ui.theme.adaptiveCardCorner
+import com.susobhandash.boringlauncher.ui.theme.rememberBoringHaptics
 import com.susobhandash.boringlauncher.ui.theme.rememberExpressivePressShape
+import com.susobhandash.boringlauncher.ui.theme.rememberExpressiveShapeMorph
 import com.susobhandash.boringlauncher.ui.theme.rememberSurfaceBrushes
 import com.susobhandash.boringlauncher.ui.theme.tactilePressScale
 import kotlinx.coroutines.launch
@@ -130,15 +152,20 @@ fun AppDrawerOverlay(
     overrides: Map<String, AppOverrideEntity>,
     appsRepository: InstalledAppsRepository,
     preferredViewMode: DrawerViewMode,
+    lastSelectedCategoryId: Long?,
+    showCategoryLabels: Boolean,
     isDraggingOut: Boolean,
     onSelectViewMode: (DrawerViewMode) -> Unit,
+    onSelectCategory: (Long?) -> Unit,
+    onToggleCategoryLabels: (Boolean) -> Unit,
+    onRequestDefaultHome: () -> Unit,
     onLaunchApp: (InstalledApp) -> Unit,
     onLongPressApp: (InstalledApp) -> Unit,
     onStartDragApp: (InstalledApp, Offset) -> Unit,
     onMoveDragApp: (Offset) -> Unit,
     onEndDragApp: (Offset) -> Unit,
-    onCreateCategory: (String) -> Unit,
-    onRenameCategory: (Long, String) -> Unit,
+    onCreateCategory: (String, String?) -> Unit,
+    onUpdateCategory: (Long, String, String?) -> Unit,
     onDeleteCategory: (Long) -> Unit,
     onAssignCategoriesBatch: (Map<String, Long?>) -> Unit,
     onDismiss: () -> Unit
@@ -147,6 +174,7 @@ fun AppDrawerOverlay(
 
     val tokens = BoringThemeTokens.surfaces
     val brushes = rememberSurfaceBrushes(tokens)
+    val haptics = rememberBoringHaptics()
     val columns = if (formFactor == DeviceFormFactor.TABLET) 6 else 4
     var mode by remember {
         mutableStateOf(
@@ -169,31 +197,44 @@ fun AppDrawerOverlay(
         }
     }
 
+    val hasPrivateSpace by appsRepository.hasPrivateSpace.collectAsStateWithLifecycle()
+    val isPrivateSpaceLocked by appsRepository.isPrivateSpaceLocked.collectAsStateWithLifecycle()
+    val requiresDefaultHomeForPrivateSpace by appsRepository.requiresDefaultHomeForPrivateSpace.collectAsStateWithLifecycle()
+
     val visibleApps = remember(apps, overrides) {
         apps.filter { overrides[it.appKey]?.isHidden != true }
+    }
+    val regularVisibleApps = remember(visibleApps) {
+        visibleApps.filter { !it.isPrivateProfile }
+    }
+    val privateVisibleApps = remember(visibleApps) {
+        visibleApps.filter { it.isPrivateProfile }
     }
     val hiddenApps = remember(apps, overrides) {
         apps.filter { overrides[it.appKey]?.isHidden == true }
     }
 
-    val letterSections = remember(visibleApps) {
-        AppCategoryMapper.groupAlphabetically(visibleApps)
+    val letterSections = remember(regularVisibleApps) {
+        AppCategoryMapper.groupAlphabetically(regularVisibleApps)
     }
 
-    var selectedCategoryId by remember { mutableStateOf<Long?>(null) }
+    var selectedCategoryId by remember { mutableStateOf(lastSelectedCategoryId) }
     var showUncategorized by remember { mutableStateOf(false) }
 
-    LaunchedEffect(categories) {
+    LaunchedEffect(categories, lastSelectedCategoryId) {
         if (selectedCategoryId != null && categories.none { it.id == selectedCategoryId }) {
-            selectedCategoryId = categories.firstOrNull()?.id
+            selectedCategoryId = lastSelectedCategoryId?.takeIf { id -> categories.any { it.id == id } }
+                ?: categories.firstOrNull()?.id
         } else if (selectedCategoryId == null && !showUncategorized && categories.isNotEmpty()) {
-            selectedCategoryId = categories.first().id
+            selectedCategoryId = lastSelectedCategoryId?.takeIf { id -> categories.any { it.id == id } }
+                ?: categories.first().id
         }
     }
 
     var showCreateCategoryDialog by remember { mutableStateOf(false) }
     var showOrganizerSheet by remember { mutableStateOf(false) }
     var editingCategory by remember { mutableStateOf<AppCategoryEntity?>(null) }
+    var deletingCategoryConfirm by remember { mutableStateOf<AppCategoryEntity?>(null) }
 
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -264,24 +305,95 @@ fun AppDrawerOverlay(
 
     val pullAlpha = (1f - (animatedPullPx / (dismissThresholdPx * 2.5f))).coerceIn(0.6f, 1f)
     val drawerVisualAlpha = if (isDraggingOut) 0f else pullAlpha
-    val drawerShape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)
+    val drawerTopCorner = when (tokens.style) {
+        SurfaceStyle.MATERIAL -> 18.dp
+        SurfaceStyle.FLUID_EXPRESSIVE -> 34.dp
+        else -> 30.dp
+    }
+    val drawerShape = RoundedCornerShape(topStart = drawerTopCorner, topEnd = drawerTopCorner)
 
-    Box(
+    val activeCategoryAppCount = remember(regularVisibleApps, overrides, selectedCategoryId, showUncategorized) {
+        if (showUncategorized) {
+            regularVisibleApps.count { overrides[it.appKey]?.categoryId == null }
+        } else {
+            regularVisibleApps.count { overrides[it.appKey]?.categoryId == selectedCategoryId }
+        }
+    }
+    val activeCategoryRows = if (activeCategoryAppCount == 0) 1 else (activeCategoryAppCount + columns - 1) / columns
+
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
-            .offset { IntOffset(0, animatedPullPx.roundToInt()) }
-            .alpha(drawerVisualAlpha)
-            .clip(drawerShape)
-            .background(brushes.cardFill)
-            .nestedScroll(pullToDismissConnection)
+            .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)),
+        contentAlignment = Alignment.BottomCenter
     ) {
-        Surface(
-            color = Color.Transparent,
-            shape = drawerShape,
-            border = BorderStroke(1.dp, brushes.cardBorder),
-            modifier = Modifier.fillMaxSize()
+        val maxViewportHeight = maxHeight
+        val isCategoriesMode = mode == DrawerMode.CATEGORIES
+        val targetSheetHeight = if (isCategoriesMode) {
+            val chromeHeight = 198.dp // DrawerTopHeader + category title row + bottom category bar + padding
+            val gridHeight = if (activeCategoryAppCount == 0) {
+                136.dp
+            } else {
+                (activeCategoryRows * 96).dp + 20.dp
+            }
+            (chromeHeight + gridHeight).coerceIn(280.dp, maxViewportHeight * 0.90f)
+        } else {
+            maxViewportHeight
+        }
+        val animatedSheetHeight by animateDpAsState(
+            targetValue = targetSheetHeight,
+            animationSpec = when (tokens.style) {
+                SurfaceStyle.MATERIAL -> tween(durationMillis = 160)
+                SurfaceStyle.FLUID_EXPRESSIVE -> spring(
+                    dampingRatio = 0.56f,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+                else -> spring(
+                    dampingRatio = Spring.DampingRatioLowBouncy,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+            },
+            label = "drawerSheetHeight"
+        )
+
+        // Tap open blurred area above adaptive Categories sheet to dismiss drawer
+        if (isCategoriesMode) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onDismiss
+                    )
+            )
+        }
+
+        val isFrosted = tokens.style == SurfaceStyle.FROSTED
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(if (isCategoriesMode) animatedSheetHeight else maxViewportHeight)
+                .offset { IntOffset(0, animatedPullPx.roundToInt()) }
+                .alpha(drawerVisualAlpha)
+                .neonGlowBorder(drawerShape, glowRadius = 14.dp, strokeWidth = 1.5.dp)
+                .clip(drawerShape)
+                .nestedScroll(pullToDismissConnection)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {}
+                )
         ) {
+            FrostedGlassBackdropLayer(modifier = Modifier.matchParentSize())
+            Surface(
+                color = Color.Transparent,
+                shape = drawerShape,
+                border = BorderStroke(if (isFrosted) 0.85.dp else 1.dp, brushes.cardBorder),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(brushes.cardFill)
+            ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -334,42 +446,18 @@ fun AppDrawerOverlay(
                                     items(letterSections.size, key = { letterSections[it].letter }) { sectionIndex ->
                                         val section = letterSections[sectionIndex]
                                         val isSectionActive = sectionIndex == activeLetterIndex
-                                        val badgeColor by animateColorAsState(
-                                            targetValue = if (isSectionActive) {
-                                                MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
-                                            } else {
-                                                tokens.badgeContainer
-                                            },
-                                            animationSpec = tween(220),
-                                            label = "drawerSectionBadgeColor"
-                                        )
                                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                                modifier = Modifier.padding(horizontal = 4.dp)
-                                            ) {
-                                                Surface(
-                                                    shape = RoundedCornerShape(9.dp),
-                                                    color = badgeColor,
-                                                    border = BorderStroke(
-                                                        1.dp,
-                                                        if (isSectionActive) MaterialTheme.colorScheme.primary else tokens.cardBorder
-                                                    )
-                                                ) {
-                                                    Text(
-                                                        text = section.letter.toString(),
-                                                        style = MaterialTheme.typography.labelMedium,
-                                                        color = if (isSectionActive) MaterialTheme.colorScheme.primary else tokens.contentOnOverlay,
-                                                        fontWeight = FontWeight.SemiBold,
-                                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
-                                                    )
-                                                }
-                                                HorizontalDivider(
-                                                    color = tokens.cardBorder.copy(alpha = 0.5f),
-                                                    modifier = Modifier.weight(1f)
-                                                )
-                                            }
+                                            Text(
+                                                text = section.letter.toString(),
+                                                style = MaterialTheme.typography.titleMedium,
+                                                color = if (isSectionActive) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    tokens.contentOnOverlay.copy(alpha = 0.88f)
+                                                },
+                                                fontWeight = FontWeight.SemiBold,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                            )
                                             AppRowsGrid(
                                                 apps = section.apps,
                                                 columns = columns,
@@ -381,6 +469,26 @@ fun AppDrawerOverlay(
                                                 onStartDragApp = onStartDragApp,
                                                 onMoveDragApp = onMoveDragApp,
                                                 onEndDragApp = onEndDragApp
+                                            )
+                                        }
+                                    }
+
+                                    if (hasPrivateSpace || privateVisibleApps.isNotEmpty() || requiresDefaultHomeForPrivateSpace) {
+                                        item(key = "private_space_footer") {
+                                            PrivateSpaceDrawerSection(
+                                                apps = privateVisibleApps,
+                                                columns = columns,
+                                                isLocked = isPrivateSpaceLocked,
+                                                requiresDefaultHome = requiresDefaultHomeForPrivateSpace,
+                                                overrides = overrides,
+                                                appsRepository = appsRepository,
+                                                onToggleLock = {
+                                                    haptics.confirm()
+                                                    appsRepository.togglePrivateSpaceLock()
+                                                },
+                                                onRequestDefaultHome = onRequestDefaultHome,
+                                                onLaunchApp = onLaunchApp,
+                                                onLongPressApp = onLongPressApp
                                             )
                                         }
                                     }
@@ -408,24 +516,51 @@ fun AppDrawerOverlay(
                         }
 
                         DrawerMode.CATEGORIES -> {
-                            val selectedCategory = categories.firstOrNull { it.id == selectedCategoryId }
-                            val categoryApps = remember(
-                                visibleApps,
-                                overrides,
-                                selectedCategoryId,
-                                showUncategorized
-                            ) {
-                                if (showUncategorized) {
-                                    visibleApps.filter { overrides[it.appKey]?.categoryId == null }
-                                } else {
-                                    visibleApps.filter {
-                                        overrides[it.appKey]?.categoryId == selectedCategoryId
+                            val hasUncategorized = remember(regularVisibleApps, overrides) {
+                                regularVisibleApps.any { overrides[it.appKey]?.categoryId == null }
+                            }
+                            val tabKeys = remember(categories, hasUncategorized) {
+                                categories.map { it.id } + if (hasUncategorized) listOf(-1L) else emptyList()
+                            }
+                            val activeTabKey = if (showUncategorized) -1L else (selectedCategoryId ?: categories.firstOrNull()?.id ?: -1L)
+                            val activeTabIndex = tabKeys.indexOf(activeTabKey).coerceAtLeast(0)
+                            val catPagerState = rememberPagerState(
+                                initialPage = activeTabIndex,
+                                pageCount = { tabKeys.size.coerceAtLeast(1) }
+                            )
+
+                            LaunchedEffect(activeTabIndex, tabKeys) {
+                                if (tabKeys.isNotEmpty() && catPagerState.currentPage != activeTabIndex) {
+                                    catPagerState.animateScrollToPage(activeTabIndex)
+                                }
+                            }
+                            LaunchedEffect(catPagerState.settledPage, tabKeys) {
+                                val settledKey = tabKeys.getOrNull(catPagerState.settledPage) ?: return@LaunchedEffect
+                                if (settledKey == -1L) {
+                                    if (!showUncategorized) {
+                                        haptics.tick()
+                                        showUncategorized = true
+                                        selectedCategoryId = null
                                     }
+                                } else if (selectedCategoryId != settledKey || showUncategorized) {
+                                    haptics.tick()
+                                    showUncategorized = false
+                                    selectedCategoryId = settledKey
+                                    onSelectCategory(settledKey)
+                                }
+                            }
+
+                            val selectedCategory = categories.firstOrNull { it.id == selectedCategoryId }
+                            val currentPageCount = remember(regularVisibleApps, overrides, selectedCategoryId, showUncategorized) {
+                                if (showUncategorized) {
+                                    regularVisibleApps.count { overrides[it.appKey]?.categoryId == null }
+                                } else {
+                                    regularVisibleApps.count { overrides[it.appKey]?.categoryId == selectedCategoryId }
                                 }
                             }
 
                             Column(modifier = Modifier.fillMaxSize()) {
-                                // Quick header with current category count & 1-tap batch Organize button
+                                // Quick header with category glyph, count & Edit/Delete/Organize actions
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -433,26 +568,73 @@ fun AppDrawerOverlay(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = if (showUncategorized) "Other" else selectedCategory?.name.orEmpty(),
-                                            style = MaterialTheme.typography.titleMedium,
-                                            color = tokens.contentOnOverlay,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            text = "${categoryApps.size} app${if (categoryApps.size == 1) "" else "s"}",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = tokens.mutedOnOverlay
-                                        )
+                                    Row(
+                                        modifier = Modifier.weight(1f),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Surface(
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                        ) {
+                                            Icon(
+                                                imageVector = if (showUncategorized) {
+                                                    CategoryGlyphs.resolve(null, null, "other")
+                                                } else {
+                                                    CategoryGlyphs.resolve(
+                                                        selectedCategory?.iconKey,
+                                                        selectedCategory?.systemKey,
+                                                        selectedCategory?.name.orEmpty()
+                                                    )
+                                                },
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier
+                                                    .padding(7.dp)
+                                                    .size(18.dp)
+                                            )
+                                        }
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = if (showUncategorized) "Other" else selectedCategory?.name.orEmpty(),
+                                                style = MaterialTheme.typography.titleMedium,
+                                                color = tokens.contentOnOverlay,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = "$currentPageCount app${if (currentPageCount == 1) "" else "s"} • Swipe to switch",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = tokens.mutedOnOverlay
+                                            )
+                                        }
                                     }
 
                                     Row(
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
+                                        Surface(
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = tokens.badgeContainer,
+                                            border = BorderStroke(1.dp, tokens.cardBorder),
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .clickable {
+                                                    haptics.tap()
+                                                    onToggleCategoryLabels(!showCategoryLabels)
+                                                }
+                                        ) {
+                                            Icon(
+                                                imageVector = if (showCategoryLabels) Icons.Outlined.Label else Icons.Outlined.LabelOff,
+                                                contentDescription = if (showCategoryLabels) "Hide category names" else "Show category names",
+                                                tint = tokens.badgeContent,
+                                                modifier = Modifier
+                                                    .padding(8.dp)
+                                                    .size(16.dp)
+                                            )
+                                        }
                                         if (!showUncategorized && selectedCategory != null) {
                                             Surface(
                                                 shape = RoundedCornerShape(14.dp),
@@ -464,8 +646,25 @@ fun AppDrawerOverlay(
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Outlined.Edit,
-                                                    contentDescription = "Rename or delete category",
-                                                    tint = tokens.contentOnOverlay,
+                                                    contentDescription = "Edit category",
+                                                    tint = tokens.badgeContent,
+                                                    modifier = Modifier
+                                                        .padding(8.dp)
+                                                        .size(16.dp)
+                                                )
+                                            }
+                                            Surface(
+                                                shape = RoundedCornerShape(14.dp),
+                                                color = MaterialTheme.colorScheme.error.copy(alpha = 0.14f),
+                                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(14.dp))
+                                                    .clickable { deletingCategoryConfirm = selectedCategory }
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.Delete,
+                                                    contentDescription = "Delete category",
+                                                    tint = MaterialTheme.colorScheme.error,
                                                     modifier = Modifier
                                                         .padding(8.dp)
                                                         .size(16.dp)
@@ -503,8 +702,21 @@ fun AppDrawerOverlay(
                                     }
                                 }
 
-                                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                                    if (categoryApps.isEmpty()) {
+                                HorizontalPager(
+                                    state = catPagerState,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxWidth()
+                                ) { pageIdx ->
+                                    val pageKey = tabKeys.getOrNull(pageIdx) ?: -1L
+                                    val pageApps = remember(regularVisibleApps, overrides, pageKey) {
+                                        if (pageKey == -1L) {
+                                            regularVisibleApps.filter { overrides[it.appKey]?.categoryId == null }
+                                        } else {
+                                            regularVisibleApps.filter { overrides[it.appKey]?.categoryId == pageKey }
+                                        }
+                                    }
+                                    if (pageApps.isEmpty()) {
                                         EmptyPullableMessage(
                                             text = "No apps in this category yet.",
                                             actionLabel = if (categories.isNotEmpty()) "Assign Apps" else null,
@@ -527,11 +739,12 @@ fun AppDrawerOverlay(
                                     } else {
                                         LazyColumn(
                                             contentPadding = PaddingValues(vertical = 8.dp),
+                                            verticalArrangement = Arrangement.Bottom,
                                             modifier = Modifier.fillMaxSize()
                                         ) {
                                             item {
                                                 AppRowsGrid(
-                                                    apps = categoryApps,
+                                                    apps = pageApps,
                                                     columns = columns,
                                                     overrides = overrides,
                                                     appsRepository = appsRepository,
@@ -592,16 +805,28 @@ fun AppDrawerOverlay(
                     }
                 }
 
-                // Floating bottom category capsule bar
+                // Floating bottom category capsule bar (synchronized auto-scroll + optional icon-only mode)
                 if (mode == DrawerMode.CATEGORIES) {
-                    val hasUncategorized = remember(visibleApps, overrides) {
-                        visibleApps.any { overrides[it.appKey]?.categoryId == null }
+                    val hasUncategorized = remember(regularVisibleApps, overrides) {
+                        regularVisibleApps.any { overrides[it.appKey]?.categoryId == null }
+                    }
+                    val activeBarIdx = if (showUncategorized) {
+                        categories.size
+                    } else {
+                        categories.indexOfFirst { it.id == selectedCategoryId }.coerceAtLeast(0)
+                    }
+                    val categoryBarListState = rememberLazyListState()
+                    LaunchedEffect(activeBarIdx, showUncategorized, categories.size) {
+                        if (categories.isNotEmpty()) {
+                            categoryBarListState.animateScrollToItem(activeBarIdx)
+                        }
                     }
 
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 10.dp)
+                            .neonGlowBorder(RoundedCornerShape(24.dp), glowRadius = 11.dp, strokeWidth = 1.3.dp)
                             .clip(RoundedCornerShape(24.dp))
                             .background(brushes.dockFill)
                             .clickable(enabled = false, onClick = {})
@@ -612,6 +837,7 @@ fun AppDrawerOverlay(
                             border = BorderStroke(1.dp, brushes.dockBorder)
                         ) {
                             LazyRow(
+                                state = categoryBarListState,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 8.dp, vertical = 7.dp),
@@ -631,8 +857,14 @@ fun AppDrawerOverlay(
                                         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
                                         label = "catPillScale"
                                     )
+                                    val pillShape = rememberExpressiveShapeMorph(
+                                        selected = selected,
+                                        unselectedCorner = 12.dp,
+                                        selectedCorner = 24.dp,
+                                        flatCorner = 10.dp
+                                    )
                                     Surface(
-                                        shape = RoundedCornerShape(18.dp),
+                                        shape = pillShape,
                                         color = pillBg,
                                         modifier = Modifier
                                             .tactilePressScale(pillInteraction, pressedScale = 0.92f)
@@ -640,57 +872,107 @@ fun AppDrawerOverlay(
                                                 scaleX = pillScale
                                                 scaleY = pillScale
                                             }
-                                            .clip(RoundedCornerShape(18.dp))
+                                            .clip(pillShape)
                                             .combinedClickable(
                                                 interactionSource = pillInteraction,
                                                 indication = null,
                                                 onClick = {
+                                                    haptics.tap()
                                                     showUncategorized = false
                                                     selectedCategoryId = category.id
+                                                    onSelectCategory(category.id)
                                                 },
                                                 onLongClick = { editingCategory = category }
                                             )
                                     ) {
-                                        Text(
-                                            text = category.name,
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = if (selected) {
-                                                MaterialTheme.colorScheme.onPrimary
-                                            } else {
-                                                tokens.contentOnOverlay
-                                            },
-                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp)
-                                        )
+                                        Row(
+                                            modifier = Modifier.padding(
+                                                horizontal = if (showCategoryLabels) 12.dp else 14.dp,
+                                                vertical = 8.dp
+                                            ),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = CategoryGlyphs.resolve(
+                                                    category.iconKey,
+                                                    category.systemKey,
+                                                    category.name
+                                                ),
+                                                contentDescription = category.name,
+                                                tint = if (selected) MaterialTheme.colorScheme.onPrimary else tokens.contentOnOverlay,
+                                                modifier = Modifier.size(if (showCategoryLabels) 15.dp else 18.dp)
+                                            )
+                                            if (showCategoryLabels) {
+                                                Text(
+                                                    text = category.name,
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    color = if (selected) {
+                                                        MaterialTheme.colorScheme.onPrimary
+                                                    } else {
+                                                        tokens.contentOnOverlay
+                                                    },
+                                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                                                )
+                                            }
+                                        }
                                     }
                                 }
 
                                 if (hasUncategorized) {
                                     item(key = "uncategorized") {
+                                        val otherInteraction = remember { MutableInteractionSource() }
+                                        val otherShape = rememberExpressiveShapeMorph(
+                                            selected = showUncategorized,
+                                            unselectedCorner = 12.dp,
+                                            selectedCorner = 24.dp,
+                                            flatCorner = 10.dp
+                                        )
                                         Surface(
-                                            shape = RoundedCornerShape(18.dp),
+                                            shape = otherShape,
                                             color = if (showUncategorized) {
                                                 MaterialTheme.colorScheme.primary
                                             } else {
                                                 Color.Transparent
                                             },
                                             modifier = Modifier
-                                                .clip(RoundedCornerShape(18.dp))
-                                                .clickable {
+                                                .tactilePressScale(otherInteraction, pressedScale = 0.92f)
+                                                .clip(otherShape)
+                                                .clickable(
+                                                    interactionSource = otherInteraction,
+                                                    indication = null
+                                                ) {
+                                                    haptics.tap()
                                                     showUncategorized = true
                                                     selectedCategoryId = null
                                                 }
                                         ) {
-                                            Text(
-                                                text = "Other",
-                                                style = MaterialTheme.typography.labelLarge,
-                                                color = if (showUncategorized) {
-                                                    MaterialTheme.colorScheme.onPrimary
-                                                } else {
-                                                    tokens.contentOnOverlay
-                                                },
-                                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp)
-                                            )
+                                            Row(
+                                                modifier = Modifier.padding(
+                                                    horizontal = if (showCategoryLabels) 12.dp else 14.dp,
+                                                    vertical = 8.dp
+                                                ),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = CategoryGlyphs.resolve(null, null, "other"),
+                                                    contentDescription = "Other",
+                                                    tint = if (showUncategorized) MaterialTheme.colorScheme.onPrimary else tokens.contentOnOverlay,
+                                                    modifier = Modifier.size(if (showCategoryLabels) 15.dp else 18.dp)
+                                                )
+                                                if (showCategoryLabels) {
+                                                    Text(
+                                                        text = "Other",
+                                                        style = MaterialTheme.typography.labelLarge,
+                                                        color = if (showUncategorized) {
+                                                            MaterialTheme.colorScheme.onPrimary
+                                                        } else {
+                                                            tokens.contentOnOverlay
+                                                        }
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -702,7 +984,10 @@ fun AppDrawerOverlay(
                                         border = BorderStroke(1.dp, tokens.cardBorder),
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(18.dp))
-                                            .clickable { showCreateCategoryDialog = true }
+                                            .clickable {
+                                                haptics.tap()
+                                                showCreateCategoryDialog = true
+                                            }
                                     ) {
                                         Row(
                                             modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
@@ -711,15 +996,17 @@ fun AppDrawerOverlay(
                                             Icon(
                                                 imageVector = Icons.Outlined.Add,
                                                 contentDescription = "New category",
-                                                tint = tokens.contentOnOverlay,
+                                                tint = tokens.badgeContent,
                                                 modifier = Modifier.size(16.dp)
                                             )
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Text(
-                                                text = "New",
-                                                style = MaterialTheme.typography.labelLarge,
-                                                color = tokens.contentOnOverlay
-                                            )
+                                            if (showCategoryLabels) {
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Text(
+                                                    text = "New",
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    color = tokens.badgeContent
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -729,16 +1016,19 @@ fun AppDrawerOverlay(
                 }
             }
         }
+        }
     }
 
     if (showOrganizerSheet) {
         CategoryOrganizerSheet(
-            apps = visibleApps,
+            apps = regularVisibleApps,
             categories = categories,
             overrides = overrides,
             appsRepository = appsRepository,
             initialCategoryId = selectedCategoryId,
             onCreateCategory = onCreateCategory,
+            onUpdateCategory = onUpdateCategory,
+            onDeleteCategory = onDeleteCategory,
             onApplyBatch = onAssignCategoriesBatch,
             onDismiss = { showOrganizerSheet = false }
         )
@@ -748,9 +1038,10 @@ fun AppDrawerOverlay(
         CategoryNameDialog(
             title = "New Category",
             initialName = "",
+            initialIconKey = null,
             confirmLabel = "Create",
-            onConfirm = { name ->
-                onCreateCategory(name)
+            onConfirm = { name, iconKey ->
+                onCreateCategory(name, iconKey)
                 showCreateCategoryDialog = false
             },
             onDismiss = { showCreateCategoryDialog = false }
@@ -761,9 +1052,10 @@ fun AppDrawerOverlay(
         CategoryNameDialog(
             title = "Edit Category",
             initialName = category.name,
+            initialIconKey = category.iconKey,
             confirmLabel = "Save",
-            onConfirm = { newName ->
-                onRenameCategory(category.id, newName)
+            onConfirm = { newName, iconKey ->
+                onUpdateCategory(category.id, newName, iconKey)
                 editingCategory = null
             },
             onDelete = {
@@ -772,6 +1064,36 @@ fun AppDrawerOverlay(
             },
             onDismiss = { editingCategory = null }
         )
+    }
+
+    deletingCategoryConfirm?.let { category ->
+        ThemedLauncherDialog(
+            title = "Delete Category",
+            onDismiss = { deletingCategoryConfirm = null }
+        ) {
+            Text(
+                text = "Delete \"${category.name}\"? Apps inside will move to Other.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = tokens.contentOnOverlay
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
+            ) {
+                ThemedActionPill(
+                    label = "Cancel",
+                    onClick = { deletingCategoryConfirm = null }
+                )
+                ThemedActionPill(
+                    label = "Delete",
+                    destructive = true,
+                    onClick = {
+                        onDeleteCategory(category.id)
+                        deletingCategoryConfirm = null
+                    }
+                )
+            }
+        }
     }
 }
 
@@ -784,7 +1106,8 @@ private fun DrawerIndexScrollerRail(
     onTapIndex: (Int) -> Unit
 ) {
     val tokens = BoringThemeTokens.surfaces
-    val haptic = LocalHapticFeedback.current
+    val haptics = rememberBoringHaptics()
+    val density = LocalDensity.current
     var railHeightPx by remember { mutableIntStateOf(0) }
     var lastHapticIndex by remember { mutableIntStateOf(-1) }
 
@@ -821,7 +1144,7 @@ private fun DrawerIndexScrollerRail(
                 ) {
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                         Text(
-                            text = sections[scrubbingIndex!!].letter.toString(),
+                            text = sections.getOrNull(scrubbingIndex ?: -1)?.letter?.toString().orEmpty(),
                             style = MaterialTheme.typography.headlineSmall,
                             color = MaterialTheme.colorScheme.onPrimary,
                             fontWeight = FontWeight.Bold
@@ -830,12 +1153,31 @@ private fun DrawerIndexScrollerRail(
                 }
             }
 
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = tokens.badgeContainer.copy(alpha = 0.72f),
-                border = BorderStroke(0.8.dp, tokens.cardBorder),
+            val railTargetCy = remember(activeIndex, sections.size, railHeightPx) {
+                if (railHeightPx <= 0 || sections.isEmpty()) 0f
+                else {
+                    val padPx = with(density) { 6.dp.toPx() }
+                    val avail = (railHeightPx - 2f * padPx).coerceAtLeast(1f)
+                    padPx + ((activeIndex + 0.5f) / sections.size.toFloat()) * avail
+                }
+            }
+            val animatedRailCy by animateFloatAsState(
+                targetValue = railTargetCy,
+                animationSpec = if (tokens.style == SurfaceStyle.MATERIAL) {
+                    tween(durationMillis = 120)
+                } else {
+                    spring(
+                        dampingRatio = if (tokens.style == SurfaceStyle.FLUID_EXPRESSIVE) 0.58f else 0.78f,
+                        stiffness = Spring.StiffnessMedium
+                    )
+                },
+                label = "railBulgeCy"
+            )
+            val railBrushes = rememberSurfaceBrushes(tokens)
+
+            Box(
                 modifier = Modifier
-                    .width(28.dp)
+                    .width(42.dp)
                     .fillMaxHeight()
                     .padding(vertical = 8.dp)
                     .onSizeChanged { railHeightPx = it.height }
@@ -852,6 +1194,7 @@ private fun DrawerIndexScrollerRail(
                             var dragged = false
                             val startIdx = indexForY(down.position.y)
                             lastHapticIndex = startIdx
+                            haptics.tick()
                             onScrubIndex(startIdx)
 
                             while (true) {
@@ -861,6 +1204,7 @@ private fun DrawerIndexScrollerRail(
                                     change.consume()
                                     val finalIdx = indexForY(change.position.y)
                                     if (!dragged) {
+                                        haptics.tap()
                                         onTapIndex(finalIdx)
                                     } else {
                                         onScrubIndex(null)
@@ -872,42 +1216,117 @@ private fun DrawerIndexScrollerRail(
                                 val nextIdx = indexForY(change.position.y)
                                 if (nextIdx != lastHapticIndex) {
                                     lastHapticIndex = nextIdx
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    haptics.tick()
                                 }
                                 onScrubIndex(nextIdx)
                             }
                         }
-                    }
+                    },
+                contentAlignment = Alignment.CenterEnd
             ) {
+                // Continuous frosted rail path with curved protruding ear around active letter
+                val railFillColor = tokens.badgeContainer.copy(
+                    alpha = if (tokens.style == SurfaceStyle.FROSTED) 0.64f else 0.82f
+                )
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val stripW = 24.dp.toPx()
+                    val rightX = size.width
+                    val baseLeftX = rightX - stripW
+                    val cornerR = (stripW * 0.5f).coerceAtMost(size.height * 0.25f)
+                    val bulgeSpread = 22.dp.toPx()
+                    val bulgeDepth = 14.dp.toPx()
+                    val cy = if (animatedRailCy > 0f) {
+                        animatedRailCy.coerceIn(cornerR + 4.dp.toPx(), (size.height - cornerR - 4.dp.toPx()).coerceAtLeast(cornerR + 5.dp.toPx()))
+                    } else {
+                        cornerR + 12.dp.toPx()
+                    }
+                    val topJoinY = (cy - bulgeSpread).coerceAtLeast(cornerR)
+                    val bottomJoinY = (cy + bulgeSpread).coerceAtMost(size.height - cornerR)
+                    val bulgeMidY = (topJoinY + bottomJoinY) * 0.5f
+                    val peakX = (baseLeftX - bulgeDepth).coerceAtLeast(1.dp.toPx())
+
+                    val path = Path().apply {
+                        moveTo(baseLeftX, cornerR)
+                        quadraticTo(baseLeftX, 0f, baseLeftX + cornerR, 0f)
+                        lineTo(rightX - cornerR, 0f)
+                        quadraticTo(rightX, 0f, rightX, cornerR)
+                        lineTo(rightX, size.height - cornerR)
+                        quadraticTo(rightX, size.height, rightX - cornerR, size.height)
+                        lineTo(baseLeftX + cornerR, size.height)
+                        quadraticTo(baseLeftX, size.height, baseLeftX, size.height - cornerR)
+                        lineTo(baseLeftX, bottomJoinY)
+                        val lowerSpan = (bottomJoinY - bulgeMidY).coerceAtLeast(1f)
+                        val upperSpan = (bulgeMidY - topJoinY).coerceAtLeast(1f)
+                        cubicTo(
+                            baseLeftX, bottomJoinY - lowerSpan * 0.45f,
+                            peakX, bulgeMidY + lowerSpan * 0.45f,
+                            peakX, bulgeMidY
+                        )
+                        cubicTo(
+                            peakX, bulgeMidY - upperSpan * 0.45f,
+                            baseLeftX, topJoinY + upperSpan * 0.45f,
+                            baseLeftX, topJoinY
+                        )
+                        lineTo(baseLeftX, cornerR)
+                        close()
+                    }
+                    drawPath(path = path, color = railFillColor)
+                    drawPath(
+                        path = path,
+                        brush = railBrushes.cardBorder,
+                        style = Stroke(width = 0.85.dp.toPx())
+                    )
+                }
+
+                // Letters column aligned to weighted slots with protruding white pill inside curved ear
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(vertical = 6.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.SpaceEvenly
+                    horizontalAlignment = Alignment.End
                 ) {
                     sections.forEachIndexed { index, section ->
                         val isActive = index == activeIndex
+                        val knobSize = if (isActive) 26.dp else 22.dp
+                        val knobShiftX = if (isActive) (-7).dp else (-1).dp
+                        val activeBg = if (tokens.style == SurfaceStyle.FROSTED) {
+                            Color.White
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        }
+                        val activeFg = if (tokens.style == SurfaceStyle.FROSTED) {
+                            Color(0xFF141822)
+                        } else {
+                            MaterialTheme.colorScheme.onPrimary
+                        }
                         Box(
                             modifier = Modifier
-                                .size(20.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (isActive) MaterialTheme.colorScheme.primary else Color.Transparent
-                                ),
-                            contentAlignment = Alignment.Center
+                                .weight(1f)
+                                .fillMaxWidth(),
+                            contentAlignment = Alignment.CenterEnd
                         ) {
-                            Text(
-                                text = section.letter.toString(),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (isActive) {
-                                    MaterialTheme.colorScheme.onPrimary
-                                } else {
-                                    tokens.mutedOnOverlay
-                                },
-                                fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
-                                maxLines = 1
-                            )
+                            Surface(
+                                shape = CircleShape,
+                                color = if (isActive) activeBg else Color.Transparent,
+                                shadowElevation = if (isActive) 4.dp else 0.dp,
+                                modifier = Modifier
+                                    .offset(x = knobShiftX)
+                                    .size(knobSize)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = section.letter.toString(),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (isActive) {
+                                            activeFg
+                                        } else {
+                                            tokens.badgeContent.copy(alpha = 0.80f)
+                                        },
+                                        fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -949,9 +1368,11 @@ private fun EmptyPullableMessage(
                 color = tokens.mutedOnOverlay
             )
             if (actionLabel != null && onAction != null) {
-                Button(onClick = onAction) {
-                    Text(actionLabel)
-                }
+                ThemedActionPill(
+                    label = actionLabel,
+                    primary = true,
+                    onClick = onAction
+                )
             }
         }
     }
@@ -1046,7 +1467,7 @@ private fun DrawerTopHeader(
                         tint = if (mode == DrawerMode.HIDDEN) {
                             MaterialTheme.colorScheme.onPrimary
                         } else {
-                            tokens.contentOnOverlay
+                            tokens.badgeContent
                         },
                         modifier = Modifier.size(16.dp)
                     )
@@ -1056,7 +1477,7 @@ private fun DrawerTopHeader(
                         color = if (mode == DrawerMode.HIDDEN) {
                             MaterialTheme.colorScheme.onPrimary
                         } else {
-                            tokens.contentOnOverlay
+                            tokens.badgeContent
                         }
                     )
                 }
@@ -1075,14 +1496,18 @@ private fun ModePill(
     val isExpressive = tokens.style == SurfaceStyle.FLUID_EXPRESSIVE
     val isFlat = tokens.style == SurfaceStyle.MATERIAL
     val interactionSource = remember { MutableInteractionSource() }
-    val pillShape = rememberExpressivePressShape(
-        interactionSource = interactionSource,
-        restingCorner = 15.dp,
-        pressedCorner = 9.dp
+    val pillShape = rememberExpressiveShapeMorph(
+        selected = selected,
+        unselectedCorner = 12.dp,
+        selectedCorner = 22.dp,
+        flatCorner = 10.dp
     )
     val bgColor by animateColorAsState(
         targetValue = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-        animationSpec = if (isFlat) tween(90) else spring(stiffness = Spring.StiffnessMediumLow),
+        animationSpec = if (isFlat) tween(90) else spring(
+            dampingRatio = if (isExpressive) 0.56f else 0.78f,
+            stiffness = Spring.StiffnessMediumLow
+        ),
         label = "modePillBg"
     )
     val fgColor by animateColorAsState(
@@ -1095,10 +1520,7 @@ private fun ModePill(
         shape = pillShape,
         color = bgColor,
         modifier = Modifier
-            .then(
-                if (isExpressive) Modifier.tactilePressScale(interactionSource, pressedScale = 0.93f)
-                else Modifier
-            )
+            .tactilePressScale(interactionSource, pressedScale = 0.93f)
             .clip(pillShape)
             .clickable(
                 interactionSource = interactionSource,
@@ -1179,46 +1601,208 @@ private fun AppRowsGrid(
 }
 
 @Composable
+private fun PrivateSpaceDrawerSection(
+    apps: List<InstalledApp>,
+    columns: Int,
+    isLocked: Boolean,
+    requiresDefaultHome: Boolean,
+    overrides: Map<String, AppOverrideEntity>,
+    appsRepository: InstalledAppsRepository,
+    onToggleLock: () -> Unit,
+    onRequestDefaultHome: () -> Unit,
+    onLaunchApp: (InstalledApp) -> Unit,
+    onLongPressApp: (InstalledApp) -> Unit
+) {
+    val tokens = BoringThemeTokens.surfaces
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = tokens.badgeContainer.copy(alpha = 0.72f),
+        border = BorderStroke(1.dp, tokens.cardBorder),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Shield,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Column {
+                        Text(
+                            text = "Private Space",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = tokens.badgeContent,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = when {
+                                requiresDefaultHome -> "Set BoringLauncher as Default Home to access Android Private Space"
+                                isLocked -> "Locked • Tap Unlock"
+                                else -> "${apps.size} app${if (apps.size == 1) "" else "s"}"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = tokens.mutedOnOverlay
+                        )
+                    }
+                }
+                if (requiresDefaultHome) {
+                    ThemedActionPill(
+                        label = "Set Default",
+                        primary = true,
+                        onClick = onRequestDefaultHome
+                    )
+                } else {
+                    ThemedActionPill(
+                        label = if (isLocked) "Unlock" else "Lock",
+                        primary = isLocked,
+                        onClick = onToggleLock
+                    )
+                }
+            }
+
+            if (!requiresDefaultHome && !isLocked && apps.isNotEmpty()) {
+                AppRowsGrid(
+                    apps = apps,
+                    columns = columns,
+                    overrides = overrides,
+                    appsRepository = appsRepository,
+                    canDragToHome = false,
+                    onLaunchApp = onLaunchApp,
+                    onLongPressApp = onLongPressApp,
+                    onStartDragApp = { _, _ -> },
+                    onMoveDragApp = {},
+                    onEndDragApp = {}
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
 internal fun CategoryNameDialog(
     title: String,
     initialName: String,
+    initialIconKey: String? = null,
     confirmLabel: String,
-    onConfirm: (String) -> Unit,
+    onConfirm: (String, String?) -> Unit,
     onDelete: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
+    val tokens = BoringThemeTokens.surfaces
     var name by remember(initialName) { mutableStateOf(initialName) }
+    var selectedIconKey by remember(initialIconKey) { mutableStateOf(initialIconKey) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                singleLine = true,
-                label = { Text("Category name") }
-            )
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { if (name.isNotBlank()) onConfirm(name.trim()) },
-                enabled = name.isNotBlank()
-            ) {
-                Text(confirmLabel)
-            }
-        },
-        dismissButton = {
-            Row {
-                if (onDelete != null) {
-                    TextButton(onClick = onDelete) {
-                        Text("Delete", color = MaterialTheme.colorScheme.error)
+    ThemedLauncherDialog(
+        title = title,
+        onDismiss = onDismiss
+    ) {
+        OutlinedTextField(
+            value = name,
+            onValueChange = { name = it },
+            singleLine = true,
+            label = { Text("Category name", color = tokens.mutedOnOverlay) },
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = tokens.contentOnOverlay,
+                unfocusedTextColor = tokens.contentOnOverlay,
+                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                unfocusedBorderColor = tokens.cardBorder,
+                focusedContainerColor = tokens.badgeContainer.copy(alpha = 0.45f),
+                unfocusedContainerColor = tokens.badgeContainer.copy(alpha = 0.30f),
+                cursorColor = MaterialTheme.colorScheme.primary
+            ),
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Text(
+            text = "Minimalist Icon",
+            style = MaterialTheme.typography.labelLarge,
+            color = tokens.mutedOnOverlay
+        )
+
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            CategoryGlyphs.options.forEach { option ->
+                val isSelected = selectedIconKey == option.key
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (isSelected) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        tokens.badgeContainer.copy(alpha = 0.65f)
+                    },
+                    border = BorderStroke(
+                        1.dp,
+                        if (isSelected) MaterialTheme.colorScheme.primary else tokens.cardBorder
+                    ),
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable {
+                            selectedIconKey = if (isSelected) null else option.key
+                        }
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = option.icon,
+                            contentDescription = option.label,
+                            tint = if (isSelected) {
+                                MaterialTheme.colorScheme.onPrimary
+                            } else {
+                                tokens.contentOnOverlay
+                            },
+                            modifier = Modifier.size(19.dp)
+                        )
                     }
-                }
-                TextButton(onClick = onDismiss) {
-                    Text("Cancel")
                 }
             }
         }
-    )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = if (onDelete != null) Arrangement.SpaceBetween else Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (onDelete != null) {
+                ThemedActionPill(
+                    label = "Delete",
+                    destructive = true,
+                    onClick = onDelete
+                )
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ThemedActionPill(
+                    label = "Cancel",
+                    onClick = onDismiss
+                )
+                ThemedActionPill(
+                    label = confirmLabel,
+                    primary = true,
+                    enabled = name.isNotBlank(),
+                    onClick = { if (name.isNotBlank()) onConfirm(name.trim(), selectedIconKey) }
+                )
+            }
+        }
+    }
 }

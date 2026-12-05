@@ -1,12 +1,17 @@
 package com.susobhandash.boringlauncher.data.apps
 
+import android.app.role.RoleManager
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
 import android.content.pm.LauncherActivityInfo
 import android.content.pm.LauncherApps
 import android.net.Uri
+import android.os.Build
+import android.os.Process
 import android.os.UserHandle
 import android.os.UserManager
 import androidx.compose.ui.graphics.ImageBitmap
@@ -53,13 +58,36 @@ class InstalledAppsRepository(
 ) {
     private val launcherApps = context.getSystemService(LauncherApps::class.java)
     private val userManager = context.getSystemService(UserManager::class.java)
+    private val roleManager = context.getSystemService(RoleManager::class.java)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val _apps = MutableStateFlow<List<InstalledApp>>(emptyList())
     val apps: StateFlow<List<InstalledApp>> = _apps.asStateFlow()
 
+    private val _hasPrivateSpace = MutableStateFlow(false)
+    val hasPrivateSpace: StateFlow<Boolean> = _hasPrivateSpace.asStateFlow()
+
+    private val _isPrivateSpaceLocked = MutableStateFlow(false)
+    val isPrivateSpaceLocked: StateFlow<Boolean> = _isPrivateSpaceLocked.asStateFlow()
+
+    private val _requiresDefaultHomeForPrivateSpace = MutableStateFlow(false)
+    val requiresDefaultHomeForPrivateSpace: StateFlow<Boolean> = _requiresDefaultHomeForPrivateSpace.asStateFlow()
+
+    @Volatile
+    private var privateSpaceUser: UserHandle? = null
+
+    private val recentPrefs = context.getSharedPreferences("boring_recent_apps", Context.MODE_PRIVATE)
+    private val _recentAppKeys = MutableStateFlow(loadRecentKeys())
+    val recentAppKeys: StateFlow<List<String>> = _recentAppKeys.asStateFlow()
+
     private val iconCache = ConcurrentHashMap<String, ImageBitmap>()
     private val activityInfoCache = ConcurrentHashMap<String, LauncherActivityInfo>()
+
+    private val profileReceiver = object : BroadcastReceiver() {
+        override fun onReceive(ctx: Context?, intent: Intent?) {
+            scope.launch { refreshApps() }
+        }
+    }
 
     private val callback = object : LauncherApps.Callback() {
         override fun onPackageRemoved(packageName: String, user: UserHandle) {
@@ -100,17 +128,58 @@ class InstalledAppsRepository(
 
     init {
         launcherApps?.registerCallback(callback)
+        val filter = IntentFilter().apply {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                addAction(Intent.ACTION_PROFILE_AVAILABLE)
+                addAction(Intent.ACTION_PROFILE_UNAVAILABLE)
+            }
+            addAction(Intent.ACTION_MANAGED_PROFILE_AVAILABLE)
+            addAction(Intent.ACTION_MANAGED_PROFILE_UNAVAILABLE)
+            addAction(Intent.ACTION_USER_UNLOCKED)
+        }
+        runCatching {
+            context.registerReceiver(profileReceiver, filter, Context.RECEIVER_EXPORTED)
+        }
+        scope.launch { refreshApps() }
+    }
+
+    private fun isPrivateUserHandle(user: UserHandle): Boolean {
+        if (user == Process.myUserHandle()) return false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            val userInfo = runCatching { launcherApps?.getLauncherUserInfo(user) }.getOrNull()
+            if (userInfo?.userType == UserManager.USER_TYPE_PROFILE_PRIVATE) {
+                return true
+            }
+        }
+        return false
+    }
+
+    fun togglePrivateSpaceLock() {
+        val handle = privateSpaceUser ?: return
+        val currentlyLocked = userManager?.isQuietModeEnabled(handle) == true
+        runCatching {
+            userManager?.requestQuietModeEnabled(!currentlyLocked, handle)
+        }
         scope.launch { refreshApps() }
     }
 
     suspend fun refreshApps() = withContext(Dispatchers.IO) {
         val service = launcherApps ?: return@withContext
-        val profiles = userManager?.userProfiles ?: listOf(android.os.Process.myUserHandle())
+        val profiles = (service.profiles.takeIf { it.isNotEmpty() }
+            ?: userManager?.userProfiles
+            ?: listOf(Process.myUserHandle()))
 
         val discovered = mutableListOf<InstalledApp>()
         val freshInfoMap = mutableMapOf<String, LauncherActivityInfo>()
+        var detectedPrivateHandle: UserHandle? = null
+        var detectedPrivateLocked = false
 
         for (user in profiles) {
+            val isPrivate = isPrivateUserHandle(user)
+            if (isPrivate) {
+                detectedPrivateHandle = user
+                detectedPrivateLocked = userManager?.isQuietModeEnabled(user) == true
+            }
             val serial = userManager?.getSerialNumberForUser(user) ?: 0L
             val activities = runCatching { service.getActivityList(null, user) }.getOrDefault(emptyList())
             for (info in activities) {
@@ -128,11 +197,21 @@ class InstalledAppsRepository(
                     userSerial = serial,
                     label = info.label?.toString()?.trim().orEmpty().ifEmpty { component.packageName },
                     systemCategory = appInfo.category,
-                    isSystemApp = isSystem
+                    isSystemApp = isSystem,
+                    isPrivateProfile = isPrivate
                 )
                 freshInfoMap[key] = info
             }
         }
+
+        privateSpaceUser = detectedPrivateHandle
+        _hasPrivateSpace.value = detectedPrivateHandle != null
+        _isPrivateSpaceLocked.value = detectedPrivateLocked
+        val isDefaultHome = roleManager?.isRoleHeld(RoleManager.ROLE_HOME) == true
+        _requiresDefaultHomeForPrivateSpace.value =
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM &&
+            detectedPrivateHandle == null &&
+            !isDefaultHome
 
         activityInfoCache.clear()
         activityInfoCache.putAll(freshInfoMap)
@@ -235,8 +314,25 @@ class InstalledAppsRepository(
         val component = ComponentName(app.packageName, app.activityName)
         return runCatching {
             service.startMainActivity(component, user, null, null)
+            if (!app.isPrivateProfile) {
+                recordRecentApp(app.appKey)
+            }
             true
         }.getOrDefault(false)
+    }
+
+    private fun recordRecentApp(appKey: String) {
+        val updated = listOf(appKey) + _recentAppKeys.value.filter { it != appKey }.take(15)
+        _recentAppKeys.value = updated
+        recentPrefs.edit().putString("keys", updated.joinToString("\n")).apply()
+    }
+
+    private fun loadRecentKeys(): List<String> {
+        return recentPrefs.getString("keys", null)
+            ?.split('\n')
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            .orEmpty()
     }
 
     fun launchShortcut(shortcut: AppShortcutItem): Boolean {

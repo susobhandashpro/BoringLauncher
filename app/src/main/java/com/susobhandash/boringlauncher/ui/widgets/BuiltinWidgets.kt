@@ -12,6 +12,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -53,10 +54,16 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.susobhandash.boringlauncher.core.model.SurfaceStyle
 import com.susobhandash.boringlauncher.ui.theme.BoringThemeTokens
+import com.susobhandash.boringlauncher.ui.theme.FrostedGlassBackdropLayer
+import com.susobhandash.boringlauncher.ui.theme.neonGlowBorder
+import com.susobhandash.boringlauncher.ui.theme.rememberBoringHaptics
 import com.susobhandash.boringlauncher.ui.theme.rememberExpressivePressShape
 import com.susobhandash.boringlauncher.ui.theme.rememberSurfaceBrushes
 import com.susobhandash.boringlauncher.ui.theme.tactilePressScale
@@ -125,45 +132,70 @@ fun QuickActionsWidgetCard(
 ) {
     val tokens = BoringThemeTokens.surfaces
     val brushes = rememberSurfaceBrushes(tokens)
-    val shape = RoundedCornerShape(24.dp)
-    val showLabels = spanCols >= 2
+    val haptics = rememberBoringHaptics()
     val useVertical = spanRows > spanCols
+    val isFrosted = tokens.style == SurfaceStyle.FROSTED
+    val shape = when {
+        useVertical && tokens.style == SurfaceStyle.MATERIAL -> RoundedCornerShape(16.dp)
+        useVertical -> RoundedCornerShape(32.dp)
+        tokens.style == SurfaceStyle.MATERIAL -> RoundedCornerShape(18.dp)
+        else -> RoundedCornerShape(percent = 50)
+    }
+    val showLabels = spanCols >= 2
+    val showDividers = !isFrosted
+    val dividerColor = if (transparentBackground) {
+        Color.White.copy(alpha = 0.14f)
+    } else {
+        tokens.cardBorder.copy(alpha = 0.22f)
+    }
+    val outerVerticalPad = if (!useVertical && spanRows == 1) 7.dp else 3.dp
 
     Box(
         modifier = modifier
-            .padding(3.dp)
+            .padding(horizontal = 3.dp, vertical = outerVerticalPad)
+            .neonGlowBorder(shape, glowRadius = 12.dp, strokeWidth = 1.4.dp, enabled = !transparentBackground)
             .clip(shape)
-            .then(
-                if (transparentBackground) {
-                    Modifier.background(Color.Transparent)
-                } else {
-                    Modifier.background(brushes.cardFill)
-                }
-            )
-            .then(
-                when {
-                    isMoveSource -> Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape)
-                    transparentBackground -> Modifier
-                    else -> Modifier.border(1.dp, brushes.cardBorder, shape)
-                }
-            )
-            .padding(7.dp)
     ) {
+        if (!transparentBackground) {
+            FrostedGlassBackdropLayer(modifier = Modifier.matchParentSize())
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (transparentBackground) {
+                        Modifier.background(Color.Transparent)
+                    } else {
+                        Modifier.background(brushes.cardFill)
+                    }
+                )
+                .then(
+                    when {
+                        isMoveSource -> Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape)
+                        transparentBackground -> Modifier
+                        else -> Modifier.border(if (isFrosted) 0.85.dp else 1.dp, brushes.cardBorder, shape)
+                    }
+                )
+        ) {
         if (useVertical) {
-            Column(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(7.dp)
-            ) {
+            Column(modifier = Modifier.fillMaxSize()) {
                 QuickActionTile(
                     icon = if (isTorchOn) Icons.Outlined.FlashlightOn else Icons.Outlined.FlashlightOff,
-                    label = if (isTorchOn) "Torch On" else "Torch",
+                    label = if (isTorchOn) "On" else "Torch",
                     active = isTorchOn,
                     activeColor = Color(0xFFFFB74D),
                     enabled = torchAvailable,
                     showLabel = showLabels,
-                    onClick = onToggleTorch,
+                    transparentSurface = transparentBackground,
+                    onClick = {
+                        haptics.confirm()
+                        onToggleTorch()
+                    },
                     modifier = Modifier.weight(1f).fillMaxWidth()
                 )
+                if (showDividers) {
+                    Box(modifier = Modifier.fillMaxWidth().height(0.75.dp).background(dividerColor))
+                }
                 QuickActionTile(
                     icon = Icons.Outlined.Settings,
                     label = "Settings",
@@ -171,9 +203,16 @@ fun QuickActionsWidgetCard(
                     activeColor = MaterialTheme.colorScheme.primary,
                     enabled = true,
                     showLabel = showLabels,
-                    onClick = onOpenSystemSettings,
+                    transparentSurface = transparentBackground,
+                    onClick = {
+                        haptics.tap()
+                        onOpenSystemSettings()
+                    },
                     modifier = Modifier.weight(1f).fillMaxWidth()
                 )
+                if (showDividers) {
+                    Box(modifier = Modifier.fillMaxWidth().height(0.75.dp).background(dividerColor))
+                }
                 QuickActionTile(
                     icon = Icons.Outlined.Lock,
                     label = "Lock",
@@ -181,14 +220,17 @@ fun QuickActionsWidgetCard(
                     activeColor = MaterialTheme.colorScheme.primary,
                     enabled = true,
                     showLabel = showLabels,
-                    onClick = onLockScreen,
+                    transparentSurface = transparentBackground,
+                    onClick = {
+                        haptics.confirm()
+                        onLockScreen()
+                    },
                     modifier = Modifier.weight(1f).fillMaxWidth()
                 )
             }
         } else {
             Row(
                 modifier = Modifier.fillMaxSize(),
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 QuickActionTile(
@@ -198,9 +240,21 @@ fun QuickActionsWidgetCard(
                     activeColor = Color(0xFFFFB74D),
                     enabled = torchAvailable,
                     showLabel = showLabels,
-                    onClick = onToggleTorch,
+                    transparentSurface = transparentBackground,
+                    onClick = {
+                        haptics.confirm()
+                        onToggleTorch()
+                    },
                     modifier = Modifier.weight(1f).fillMaxHeight()
                 )
+                if (showDividers) {
+                    Box(
+                        modifier = Modifier
+                            .width(0.75.dp)
+                            .fillMaxHeight(0.55f)
+                            .background(dividerColor)
+                    )
+                }
                 QuickActionTile(
                     icon = Icons.Outlined.Settings,
                     label = "Settings",
@@ -208,9 +262,21 @@ fun QuickActionsWidgetCard(
                     activeColor = MaterialTheme.colorScheme.primary,
                     enabled = true,
                     showLabel = showLabels,
-                    onClick = onOpenSystemSettings,
+                    transparentSurface = transparentBackground,
+                    onClick = {
+                        haptics.tap()
+                        onOpenSystemSettings()
+                    },
                     modifier = Modifier.weight(1f).fillMaxHeight()
                 )
+                if (showDividers) {
+                    Box(
+                        modifier = Modifier
+                            .width(0.75.dp)
+                            .fillMaxHeight(0.55f)
+                            .background(dividerColor)
+                    )
+                }
                 QuickActionTile(
                     icon = Icons.Outlined.Lock,
                     label = "Lock",
@@ -218,10 +284,15 @@ fun QuickActionsWidgetCard(
                     activeColor = MaterialTheme.colorScheme.primary,
                     enabled = true,
                     showLabel = showLabels,
-                    onClick = onLockScreen,
+                    transparentSurface = transparentBackground,
+                    onClick = {
+                        haptics.confirm()
+                        onLockScreen()
+                    },
                     modifier = Modifier.weight(1f).fillMaxHeight()
                 )
             }
+        }
         }
     }
 }
@@ -234,39 +305,35 @@ private fun QuickActionTile(
     activeColor: Color,
     enabled: Boolean,
     showLabel: Boolean,
+    transparentSurface: Boolean = false,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val tokens = BoringThemeTokens.surfaces
     val interactionSource = remember { MutableInteractionSource() }
+    val tileShape = rememberExpressivePressShape(
+        interactionSource = interactionSource,
+        restingCorner = 18.dp,
+        pressedCorner = 11.dp,
+        flatCorner = 12.dp
+    )
     val bg by animateColorAsState(
-        targetValue = if (active) activeColor.copy(alpha = 0.24f) else tokens.badgeContainer,
+        targetValue = if (active) activeColor.copy(alpha = 0.24f) else Color.Transparent,
         animationSpec = tween(200),
         label = "quickActionBg"
     )
-    val borderColor by animateColorAsState(
-        targetValue = if (active) activeColor.copy(alpha = 0.72f) else tokens.cardBorder,
-        animationSpec = tween(200),
-        label = "quickActionBorder"
-    )
+    val baseInk = if (transparentSurface) Color.White else tokens.contentOnOverlay
     val fg by animateColorAsState(
-        targetValue = if (active) activeColor else tokens.contentOnOverlay,
+        targetValue = if (active) activeColor else baseInk,
         animationSpec = tween(200),
         label = "quickActionFg"
     )
 
-    val tileShape = rememberExpressivePressShape(
-        interactionSource = interactionSource,
-        restingCorner = 16.dp,
-        pressedCorner = 9.dp
-    )
-
-    Column(
+    BoxWithConstraints(
         modifier = modifier
-            .tactilePressScale(interactionSource, pressedScale = 0.93f)
+            .tactilePressScale(interactionSource, pressedScale = 0.92f)
             .clip(tileShape)
             .background(bg)
-            .border(1.dp, borderColor, tileShape)
             .clickable(
                 enabled = enabled,
                 interactionSource = interactionSource,
@@ -274,9 +341,11 @@ private fun QuickActionTile(
                 onClick = onClick
             )
             .padding(horizontal = 4.dp, vertical = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+        contentAlignment = Alignment.Center
     ) {
+        val minSide = minOf(maxWidth, maxHeight)
+        val scaledIconSize: Dp = (minSide * 0.34f).coerceIn(18.dp, 36.dp)
+        val scaledLabelSp = (minSide.value * 0.16f).coerceIn(10f, 15f)
         val iconBounce by animateFloatAsState(
             targetValue = if (active) 1.15f else 1f,
             animationSpec = spring(
@@ -285,27 +354,33 @@ private fun QuickActionTile(
             ),
             label = "quickActionIconBounce"
         )
-        Icon(
-            imageVector = icon,
-            contentDescription = label,
-            tint = if (enabled) fg else fg.copy(alpha = 0.35f),
-            modifier = Modifier
-                .size(20.dp)
-                .graphicsLayer {
-                    scaleX = iconBounce
-                    scaleY = iconBounce
-                }
-        )
-        if (showLabel) {
-            Spacer(modifier = Modifier.height(3.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = if (enabled) fg else fg.copy(alpha = 0.35f),
-                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = if (enabled) fg else fg.copy(alpha = 0.35f),
+                modifier = Modifier
+                    .size(scaledIconSize)
+                    .graphicsLayer {
+                        scaleX = iconBounce
+                        scaleY = iconBounce
+                    }
             )
+            if (showLabel) {
+                Spacer(modifier = Modifier.height(3.dp))
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = scaledLabelSp.sp),
+                    color = if (enabled) fg else fg.copy(alpha = 0.35f),
+                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }
@@ -326,37 +401,49 @@ fun ScribblePadWidgetCard(
     val tokens = BoringThemeTokens.surfaces
     val brushes = rememberSurfaceBrushes(tokens)
     val interactionSource = remember { MutableInteractionSource() }
+    val isFrosted = tokens.style == SurfaceStyle.FROSTED
     val shape = RoundedCornerShape(24.dp)
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .padding(3.dp)
             .tactilePressScale(interactionSource, pressedScale = 0.97f)
+            .neonGlowBorder(shape, glowRadius = 12.dp, strokeWidth = 1.4.dp, enabled = !transparentBackground)
             .clip(shape)
-            .then(
-                if (transparentBackground) {
-                    Modifier.background(Color.Transparent)
-                } else {
-                    Modifier.background(brushes.cardFill)
-                }
-            )
-            .then(
-                when {
-                    isMoveSource -> Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape)
-                    transparentBackground -> Modifier
-                    else -> Modifier.border(1.dp, brushes.cardBorder, shape)
-                }
-            )
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onOpenEditor
-            )
     ) {
+        val minDim = minOf(maxWidth.value, maxHeight.value)
+        val scaledBodySp = (minDim * 0.088f).coerceIn(13f, 19f)
+        val scaledPadding = (minDim * 0.075f).coerceIn(10f, 18f).dp
+        if (!transparentBackground) {
+            FrostedGlassBackdropLayer(modifier = Modifier.matchParentSize())
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (transparentBackground) {
+                        Modifier.background(Color.Transparent)
+                    } else {
+                        Modifier.background(brushes.cardFill)
+                    }
+                )
+                .then(
+                    when {
+                        isMoveSource -> Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape)
+                        transparentBackground -> Modifier
+                        else -> Modifier.border(if (isFrosted) 0.85.dp else 1.dp, brushes.cardBorder, shape)
+                    }
+                )
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    onClick = onOpenEditor
+                )
+        ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(12.dp),
+                .padding(scaledPadding),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
@@ -414,21 +501,25 @@ fun ScribblePadWidgetCard(
                 if (content.isBlank()) {
                     Text(
                         text = "Tap to jot down a quick thought...",
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = (scaledBodySp - 1f).sp),
                         color = tokens.mutedOnOverlay.copy(alpha = 0.8f),
-                        maxLines = 4,
+                        maxLines = 6,
                         overflow = TextOverflow.Ellipsis
                     )
                 } else {
                     Text(
                         text = content,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = scaledBodySp.sp,
+                            lineHeight = (scaledBodySp * 1.35f).sp
+                        ),
                         color = tokens.contentOnOverlay,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
             }
+        }
         }
     }
 }

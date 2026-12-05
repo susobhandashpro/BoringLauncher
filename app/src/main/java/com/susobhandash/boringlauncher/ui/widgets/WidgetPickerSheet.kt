@@ -32,6 +32,7 @@ import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -75,6 +76,7 @@ import kotlinx.coroutines.withContext
 fun WidgetPickerSheet(
     activeGrid: GridSpec,
     widgetHost: LauncherWidgetHost,
+    includeBuiltins: Boolean = true,
     onSelectBuiltinWidget: (BuiltinWidgetType) -> Unit,
     onSelectAppWidget: (WidgetProviderEntry) -> Unit,
     onDismiss: () -> Unit
@@ -94,8 +96,10 @@ fun WidgetPickerSheet(
     val trimmedQuery = searchQuery.trim()
     val isSearching = trimmedQuery.isNotEmpty()
 
-    val filteredBuiltins = remember(trimmedQuery) {
-        if (trimmedQuery.isEmpty()) {
+    val filteredBuiltins = remember(trimmedQuery, includeBuiltins) {
+        if (!includeBuiltins) {
+            emptyList()
+        } else if (trimmedQuery.isEmpty()) {
             BuiltinWidgetType.entries
         } else {
             BuiltinWidgetType.entries.filter { type ->
@@ -192,6 +196,7 @@ fun WidgetPickerSheet(
                                     BuiltinWidgetType.CLOCK -> Icons.Outlined.AccessTime
                                     BuiltinWidgetType.QUICK_ACTIONS -> Icons.Outlined.Bolt
                                     BuiltinWidgetType.SCRIBBLE_PAD -> Icons.Outlined.EditNote
+                                    BuiltinWidgetType.PHOTO_SLIDER -> Icons.Outlined.PhotoLibrary
                                 }
                                 Surface(
                                     shape = RoundedCornerShape(16.dp),

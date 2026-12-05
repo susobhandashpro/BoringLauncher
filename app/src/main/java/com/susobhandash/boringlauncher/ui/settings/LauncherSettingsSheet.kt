@@ -4,14 +4,17 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +30,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -56,7 +61,9 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -82,16 +89,26 @@ import com.susobhandash.boringlauncher.core.model.DockStylePreset
 import com.susobhandash.boringlauncher.core.model.FontFamilyPreset
 import com.susobhandash.boringlauncher.core.model.GridSpec
 import com.susobhandash.boringlauncher.core.model.IconShapePreset
+import com.susobhandash.boringlauncher.core.model.NeonAccentPreset
 import com.susobhandash.boringlauncher.core.model.SurfaceStyle
 import com.susobhandash.boringlauncher.core.model.WallpaperScheduleMode
+import com.susobhandash.boringlauncher.core.model.WallpaperSourceMode
 import com.susobhandash.boringlauncher.core.model.WallpaperTarget
 import com.susobhandash.boringlauncher.data.icons.IconPackInfo
 import com.susobhandash.boringlauncher.data.icons.IconPackManager
 import com.susobhandash.boringlauncher.data.preferences.LauncherPreferences
+import com.susobhandash.boringlauncher.data.wallpaper.MuzeiProviderInfo
 import com.susobhandash.boringlauncher.data.wallpaper.WallpaperEngine
 import com.susobhandash.boringlauncher.ui.theme.BoringThemeTokens
+import com.susobhandash.boringlauncher.ui.theme.adaptiveCardCorner
+import com.susobhandash.boringlauncher.ui.theme.neonGlowBorder
+import com.susobhandash.boringlauncher.ui.theme.presetFontFamily
+import com.susobhandash.boringlauncher.ui.theme.rememberAdaptiveCardShape
+import com.susobhandash.boringlauncher.ui.theme.rememberExpressivePressShape
+import com.susobhandash.boringlauncher.ui.theme.tactilePressScale
 import com.susobhandash.boringlauncher.ui.theme.toComposeShape
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -119,6 +136,7 @@ fun LauncherSettingsSheet(
     isDefaultHome: Boolean,
     isAccessibilityEnabled: Boolean,
     onSelectSurfaceStyle: (SurfaceStyle) -> Unit,
+    onSelectNeonPrimary: (Long) -> Unit,
     onSelectIconPack: (String?) -> Unit,
     onSetUseSeparateDrawerIconPack: (Boolean) -> Unit,
     onSelectDrawerIconPack: (String?) -> Unit,
@@ -129,6 +147,7 @@ fun LauncherSettingsSheet(
     onImportCustomFont: () -> Unit,
     onSetFontScale: (Float) -> Unit,
     onSetShowHomeLabels: (Boolean) -> Unit,
+    onSetShowDrawerCategoryLabels: (Boolean) -> Unit,
     onSetDockEnabled: (Boolean) -> Unit,
     onSelectDockStyle: (DockStylePreset) -> Unit,
     onSelectDockBackground: (DockBackgroundPreset) -> Unit,
@@ -136,12 +155,16 @@ fun LauncherSettingsSheet(
     onSelectDockCorners: (DockCornerPreset) -> Unit,
     onSetDockShowLabels: (Boolean) -> Unit,
     onSetWallpaperEnabled: (Boolean) -> Unit,
+    onSelectWallpaperSourceMode: (WallpaperSourceMode) -> Unit,
     onPickWallpaperFolder: () -> Unit,
+    onSelectMuzeiProvider: (String?, String?) -> Unit,
     onSelectWallpaperMode: (WallpaperScheduleMode) -> Unit,
     onSelectWallpaperInterval: (Int) -> Unit,
     onSelectWallpaperTarget: (WallpaperTarget) -> Unit,
     onSelectWallpaperScrim: (Float) -> Unit,
+    onSelectWallpaperBlur: (Float) -> Unit,
     onApplyWallpaperNow: () -> Unit,
+    onSetShelfEnabled: (Boolean) -> Unit,
     onUpdateGrid: (GridSpec) -> Unit,
     onSetDoubleTapToLock: (Boolean) -> Unit,
     onSetSwipeDownNotifications: (Boolean) -> Unit,
@@ -163,16 +186,36 @@ fun LauncherSettingsSheet(
         val uri = preferences.wallpaperFolderUri
         value = if (uri.isNullOrBlank()) 0 else wallpaperEngine.listImagesInFolder(uri).size
     }
+    val muzeiProviders by produceState<List<MuzeiProviderInfo>>(initialValue = emptyList()) {
+        value = withContext(Dispatchers.IO) { wallpaperEngine.discoverMuzeiProviders() }
+    }
+    val muzeiDiagnostic by produceState<String?>(
+        initialValue = null,
+        key1 = preferences.wallpaperSourceMode,
+        key2 = preferences.wallpaperMuzeiAuthority
+    ) {
+        val auth = preferences.wallpaperMuzeiAuthority
+        value = if (preferences.wallpaperSourceMode == WallpaperSourceMode.MUZEI_PROVIDER && !auth.isNullOrBlank()) {
+            wallpaperEngine.diagnoseMuzeiProvider(auth)
+        } else {
+            null
+        }
+    }
 
     var expandedSection by remember { mutableStateOf<SettingsSection?>(null) }
     fun toggleSection(section: SettingsSection) {
         expandedSection = if (expandedSection == section) null else section
     }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)
+        shape = RoundedCornerShape(
+            topStart = adaptiveCardCorner(28.dp),
+            topEnd = adaptiveCardCorner(28.dp)
+        )
     ) {
         Column(
             modifier = Modifier
@@ -575,13 +618,7 @@ fun LauncherSettingsSheet(
                         } else {
                             preset.displayName
                         }
-                        val previewFamily = when (preset) {
-                            FontFamilyPreset.SYSTEM -> FontFamily.Default
-                            FontFamilyPreset.SANS_CLEAN -> FontFamily.SansSerif
-                            FontFamilyPreset.SERIF_EDITORIAL -> FontFamily.Serif
-                            FontFamilyPreset.MONOSPACE_TECH -> FontFamily.Monospace
-                            FontFamilyPreset.CUSTOM -> FontFamily.Default
-                        }
+                        val previewFamily = presetFontFamily(preset)
                         FilterChip(
                             selected = preset == preferences.fontPreset,
                             onClick = {
@@ -625,6 +662,22 @@ fun LauncherSettingsSheet(
                     Switch(
                         checked = preferences.showHomeLabels,
                         onCheckedChange = onSetShowHomeLabels
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "Show Drawer Category Names",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Switch(
+                        checked = preferences.showDrawerCategoryLabels,
+                        onCheckedChange = onSetShowDrawerCategoryLabels
                     )
                 }
             }
@@ -682,15 +735,70 @@ fun LauncherSettingsSheet(
                         }
                     }
                 }
+
+                if (preferences.surfaceStyle == SurfaceStyle.NEON) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text("Neon Primary Color", style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        text = "Secondary, glow rim, and obsidian tones derive automatically",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        NeonAccentPreset.entries.forEach { preset ->
+                            val swatchColor = Color(preset.primaryArgb.toInt())
+                            val isChosen = preferences.neonPrimaryArgb == preset.primaryArgb
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { onSelectNeonPrimary(preset.primaryArgb) }
+                                    .padding(vertical = 4.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(androidx.compose.foundation.shape.CircleShape)
+                                        .background(swatchColor)
+                                        .border(
+                                            width = if (isChosen) 2.5.dp else 1.dp,
+                                            color = if (isChosen) Color.White else swatchColor.copy(alpha = 0.5f),
+                                            shape = androidx.compose.foundation.shape.CircleShape
+                                        )
+                                )
+                                Text(
+                                    text = preset.displayName.substringBefore(' '),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isChosen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontWeight = if (isChosen) FontWeight.SemiBold else FontWeight.Normal,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
             // 4. Wallpaper Engine
-            val wallpaperSummary = if (preferences.wallpaperEngineEnabled) {
-                "${preferences.wallpaperScheduleMode.displayName} • ${preferences.wallpaperTarget.displayName}"
-            } else if (preferences.wallpaperScrimAlpha > 0f) {
-                "Home dim ${(preferences.wallpaperScrimAlpha * 100).roundToInt()}%"
-            } else {
-                "Off"
+            val wallpaperSummary = when {
+                preferences.wallpaperEngineEnabled -> {
+                    val srcTag = if (preferences.wallpaperSourceMode == WallpaperSourceMode.MUZEI_PROVIDER) {
+                        preferences.wallpaperMuzeiLabel ?: "App Source"
+                    } else {
+                        preferences.wallpaperScheduleMode.displayName
+                    }
+                    "$srcTag • ${preferences.wallpaperTarget.displayName}"
+                }
+                preferences.wallpaperBlurDp > 0f -> "Home blur ${preferences.wallpaperBlurDp.roundToInt()}dp"
+                preferences.wallpaperScrimAlpha > 0f -> "Home dim ${(preferences.wallpaperScrimAlpha * 100).roundToInt()}%"
+                else -> "Off"
             }
             SettingsAccordionCard(
                 title = "Wallpaper Engine",
@@ -706,9 +814,9 @@ fun LauncherSettingsSheet(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Auto-rotate from local folder", style = MaterialTheme.typography.bodyMedium)
+                        Text("Auto-rotate Wallpaper", style = MaterialTheme.typography.bodyMedium)
                         Text(
-                            text = "Optional Day/Night or timed rotation",
+                            text = "Local folder or Muzei / Backdrops provider",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -719,20 +827,94 @@ fun LauncherSettingsSheet(
                     )
                 }
 
-                OutlinedButton(
-                    onClick = onPickWallpaperFolder,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = if (preferences.wallpaperFolderName != null) {
-                            "Folder: ${preferences.wallpaperFolderName} ($wallpaperImageCount images)"
-                        } else {
-                            "Choose Local Image Folder"
-                        }
-                    )
+                Text("Wallpaper Source", style = MaterialTheme.typography.labelLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    WallpaperSourceMode.entries.forEach { mode ->
+                        FilterChip(
+                            selected = mode == preferences.wallpaperSourceMode,
+                            onClick = { onSelectWallpaperSourceMode(mode) },
+                            label = { Text(mode.displayName) }
+                        )
+                    }
                 }
 
-                if (preferences.wallpaperEngineEnabled || preferences.wallpaperFolderUri != null) {
+                if (preferences.wallpaperSourceMode == WallpaperSourceMode.LOCAL_FOLDER) {
+                    OutlinedButton(
+                        onClick = onPickWallpaperFolder,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = if (preferences.wallpaperFolderName != null) {
+                                "Folder: ${preferences.wallpaperFolderName} ($wallpaperImageCount images)"
+                            } else {
+                                "Choose Local Image Folder"
+                            }
+                        )
+                    }
+                } else {
+                    if (muzeiProviders.isEmpty()) {
+                        Text(
+                            text = "No Muzei / Backdrops art provider detected on this device. Install a Muzei-compatible wallpaper source (like Backdrops) or use Local Folder.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        muzeiProviders.forEach { provider ->
+                            val selected = preferences.wallpaperMuzeiAuthority == provider.authority
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                } else {
+                                    MaterialTheme.colorScheme.surface.copy(alpha = 0.55f)
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable { onSelectMuzeiProvider(provider.authority, provider.label) }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    RadioButton(
+                                        selected = selected,
+                                        onClick = { onSelectMuzeiProvider(provider.authority, provider.label) }
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(provider.label, style = MaterialTheme.typography.bodyMedium)
+                                        Text(
+                                            text = provider.packageName,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        if (!muzeiDiagnostic.isNullOrBlank()) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.72f)
+                            ) {
+                                Text(
+                                    text = muzeiDiagnostic.orEmpty(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                val hasActiveWallpaperSource = if (preferences.wallpaperSourceMode == WallpaperSourceMode.LOCAL_FOLDER) {
+                    preferences.wallpaperFolderUri != null
+                } else {
+                    preferences.wallpaperMuzeiAuthority != null
+                }
+
+                if (preferences.wallpaperEngineEnabled || hasActiveWallpaperSource) {
                     Text("Schedule", style = MaterialTheme.typography.labelLarge)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         WallpaperScheduleMode.entries.forEach { mode ->
@@ -768,7 +950,7 @@ fun LauncherSettingsSheet(
                         }
                     }
 
-                    if (preferences.wallpaperFolderUri != null) {
+                    if (hasActiveWallpaperSource) {
                         Button(
                             onClick = onApplyWallpaperNow,
                             modifier = Modifier.fillMaxWidth()
@@ -784,6 +966,17 @@ fun LauncherSettingsSheet(
                         FilterChip(
                             selected = abs(preferences.wallpaperScrimAlpha - alpha) < 0.01f,
                             onClick = { onSelectWallpaperScrim(alpha) },
+                            label = { Text(label) }
+                        )
+                    }
+                }
+
+                Text("Home Wallpaper Blur", style = MaterialTheme.typography.labelLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(0f to "Off", 6f to "Soft", 12f to "Medium", 18f to "Deep", 25f to "Max").forEach { (blur, label) ->
+                        FilterChip(
+                            selected = abs(preferences.wallpaperBlurDp - blur) < 0.5f,
+                            onClick = { onSelectWallpaperBlur(blur) },
                             label = { Text(label) }
                         )
                     }
@@ -817,7 +1010,7 @@ fun LauncherSettingsSheet(
                     label = "Home Pages",
                     value = storedGrid.pageCount,
                     min = 1,
-                    max = 6,
+                    max = 8,
                     onChange = { onUpdateGrid(storedGrid.copy(pageCount = it)) }
                 )
 
@@ -858,6 +1051,25 @@ fun LauncherSettingsSheet(
                     )
                 }
 
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Left-of-Home Shelf", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            text = "Swipe right from Page 1 for notes, agenda & widgets",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = preferences.shelfEnabled,
+                        onCheckedChange = onSetShelfEnabled
+                    )
+                }
+
                 if (isAccessibilityEnabled) {
                     Text(
                         text = "Accessibility gesture service is active",
@@ -889,17 +1101,20 @@ private fun SurfaceStyleMiniPreview(style: SurfaceStyle) {
         SurfaceStyle.FLUID_EXPRESSIVE -> Brush.linearGradient(
             listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary)
         )
-        SurfaceStyle.FROSTED -> Brush.linearGradient(listOf(Color(0xFF5D6B82), Color(0xFF93A5C0)))
+        SurfaceStyle.FROSTED -> Brush.linearGradient(listOf(Color(0xFF3E4959), Color(0xFF7B8CA5)))
+        SurfaceStyle.NEON -> Brush.linearGradient(listOf(Color(0xFF05080D), Color(0xFF0E1D2D)))
     }
     val dockColor = when (style) {
         SurfaceStyle.MINIMALIST -> Color(0xE6141416)
         SurfaceStyle.MATERIAL -> MaterialTheme.colorScheme.primaryContainer
         SurfaceStyle.FLUID_EXPRESSIVE -> MaterialTheme.colorScheme.secondaryContainer
         SurfaceStyle.FROSTED -> Color(0xB8F2F6FC)
+        SurfaceStyle.NEON -> Color(0xE60B1522)
     }
     val borderColor = when (style) {
         SurfaceStyle.FLUID_EXPRESSIVE -> MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
         SurfaceStyle.FROSTED -> Color.White.copy(alpha = 0.80f)
+        SurfaceStyle.NEON -> Color(0xFF00E5FF)
         else -> Color.White.copy(alpha = 0.25f)
     }
 
@@ -923,6 +1138,7 @@ private fun SurfaceStyleMiniPreview(style: SurfaceStyle) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SettingsAccordionCard(
     title: String,
@@ -933,34 +1149,68 @@ private fun SettingsAccordionCard(
     onToggle: () -> Unit,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val style = BoringThemeTokens.surfaces.style
+    val isFlatMaterial = style == SurfaceStyle.MATERIAL
+    val isExpressive = style == SurfaceStyle.FLUID_EXPRESSIVE
+    val interactionSource = remember { MutableInteractionSource() }
+    val bringIntoViewRequester = remember { BringIntoViewRequester() }
+    LaunchedEffect(expanded) {
+        if (expanded) {
+            delay(180)
+            runCatching { bringIntoViewRequester.bringIntoView() }
+        }
+    }
     val chevronRotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMediumLow
-        ),
+        animationSpec = if (isFlatMaterial) {
+            tween(durationMillis = 120)
+        } else {
+            spring(
+                dampingRatio = if (isExpressive) 0.56f else Spring.DampingRatioMediumBouncy,
+                stiffness = Spring.StiffnessMediumLow
+            )
+        },
         label = "accordionChevron"
+    )
+    val cardShape = rememberAdaptiveCardShape(24.dp)
+    val headerPressShape = rememberExpressivePressShape(
+        interactionSource = interactionSource,
+        restingCorner = adaptiveCardCorner(24.dp),
+        pressedCorner = 14.dp,
+        flatCorner = 16.dp
     )
 
     Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (expanded) 0.55f else 0.36f),
-        border = BorderStroke(1.dp, cardBorder),
-        modifier = Modifier.fillMaxWidth()
+        shape = cardShape,
+        color = if (isExpressive) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (expanded) 0.54f else 0.34f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (expanded) 0.72f else 0.44f)
+        },
+        modifier = Modifier
+            .fillMaxWidth()
+            .neonGlowBorder(cardShape, glowRadius = 10.dp, strokeWidth = 1.25.dp)
+            .bringIntoViewRequester(bringIntoViewRequester)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(onClick = onToggle)
+                    .tactilePressScale(interactionSource, pressedScale = 0.97f)
+                    .clip(headerPressShape)
+                    .clickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                        onClick = onToggle
+                    )
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
                         .size(38.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                        .clip(RoundedCornerShape(if (isFlatMaterial) 10.dp else 13.dp))
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = if (isExpressive) 0.22f else 0.14f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -996,10 +1246,14 @@ private fun SettingsAccordionCard(
             AnimatedVisibility(
                 visible = expanded,
                 enter = expandVertically(
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioNoBouncy,
-                        stiffness = Spring.StiffnessMediumLow
-                    )
+                    animationSpec = if (isFlatMaterial) {
+                        tween(durationMillis = 150)
+                    } else {
+                        spring(
+                            dampingRatio = if (isExpressive) 0.68f else Spring.DampingRatioNoBouncy,
+                            stiffness = Spring.StiffnessMediumLow
+                        )
+                    }
                 ) + fadeIn(),
                 exit = shrinkVertically() + fadeOut()
             ) {

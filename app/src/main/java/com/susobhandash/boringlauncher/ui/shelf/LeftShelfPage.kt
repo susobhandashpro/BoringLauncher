@@ -1,0 +1,995 @@
+package com.susobhandash.boringlauncher.ui.shelf
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.BatteryManager
+import android.os.Environment
+import android.os.StatFs
+import android.provider.CalendarContract
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.EventAvailable
+import androidx.compose.material.icons.outlined.FlashlightOff
+import androidx.compose.material.icons.outlined.FlashlightOn
+import androidx.compose.material.icons.outlined.Height
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.Widgets
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.susobhandash.boringlauncher.core.model.InstalledApp
+import com.susobhandash.boringlauncher.core.model.SurfaceStyle
+import com.susobhandash.boringlauncher.data.apps.InstalledAppsRepository
+import com.susobhandash.boringlauncher.data.db.AppOverrideEntity
+import com.susobhandash.boringlauncher.data.db.HomePlacementEntity
+import com.susobhandash.boringlauncher.data.notifications.ShelfNotificationTracker
+import com.susobhandash.boringlauncher.data.widgets.LauncherWidgetHost
+import com.susobhandash.boringlauncher.ui.components.AppIconTile
+import com.susobhandash.boringlauncher.ui.theme.BoringThemeTokens
+import com.susobhandash.boringlauncher.ui.theme.FrostedGlassBackdropLayer
+import com.susobhandash.boringlauncher.ui.theme.adaptiveCardCorner
+import com.susobhandash.boringlauncher.ui.theme.neonGlowBorder
+import com.susobhandash.boringlauncher.ui.theme.rememberAdaptiveCardShape
+import com.susobhandash.boringlauncher.ui.theme.rememberBoringHaptics
+import com.susobhandash.boringlauncher.ui.theme.rememberExpressivePressShape
+import com.susobhandash.boringlauncher.ui.theme.rememberSurfaceBrushes
+import com.susobhandash.boringlauncher.ui.theme.tactilePressScale
+import com.susobhandash.boringlauncher.ui.widgets.HostedAppWidgetCard
+import com.susobhandash.boringlauncher.ui.widgets.WidgetAppearanceConfig
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+const val SHELF_NOTE_PLACEMENT_ID = -100L
+
+enum class ShelfCardType(val id: String, val label: String) {
+    TODAY("today", "Today & Calendar"),
+    NOTIFICATIONS("notifs", "Notifications"),
+    NOTES("notes", "Scribble Notes"),
+    CONTROLS("controls", "Controls & Battery"),
+    RECENT_APPS("recent", "Recent Apps"),
+    WIDGETS("widgets", "Shelf Widgets")
+}
+
+private data class UpcomingCalendarEvent(
+    val title: String,
+    val startEpochMs: Long,
+    val allDay: Boolean
+)
+
+/**
+ * Modular Left-of-Home Shelf (-1 page left of Page 1) housing 6 customizable glance/utility cards
+ * plus scrollable 3rd-party AppWidgets synced with the active launcher aesthetic.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun LeftShelfPage(
+    hiddenCardIds: Set<String>,
+    appsByKey: Map<String, InstalledApp>,
+    overrides: Map<String, AppOverrideEntity>,
+    appsRepository: InstalledAppsRepository,
+    widgetHost: LauncherWidgetHost,
+    shelfWidgets: List<HomePlacementEntity>,
+    scribbleNoteContent: String,
+    scribbleUpdatedAtMs: Long,
+    isTorchOn: Boolean,
+    torchAvailable: Boolean,
+    onToggleCardHidden: (String, Boolean) -> Unit,
+    onToggleTorch: () -> Unit,
+    onOpenSystemSettings: () -> Unit,
+    onLockScreen: () -> Unit,
+    onExpandNotifications: () -> Unit,
+    onOpenSystemClock: () -> Unit,
+    onEditShelfScribble: () -> Unit,
+    onLaunchApp: (InstalledApp) -> Unit,
+    onAddShelfWidget: () -> Unit,
+    onResizeShelfWidgetRows: (HomePlacementEntity, Int) -> Unit,
+    onRemoveShelfWidget: (HomePlacementEntity) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val tokens = BoringThemeTokens.surfaces
+    val brushes = rememberSurfaceBrushes(tokens)
+    val haptics = rememberBoringHaptics()
+    val recentAppKeys by appsRepository.recentAppKeys.collectAsStateWithLifecycle()
+    val activeNotifications by ShelfNotificationTracker.activePreviews.collectAsStateWithLifecycle()
+
+    var showCustomizeCards by remember { mutableStateOf(false) }
+    var now by remember { mutableStateOf(LocalDateTime.now()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            now = LocalDateTime.now()
+            delay(((60 - now.second).coerceAtLeast(1)) * 1000L)
+        }
+    }
+
+    var calendarGranted by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) ==
+                PackageManager.PERMISSION_GRANTED
+        )
+    }
+    val calendarPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        calendarGranted = granted
+    }
+
+    val nextEvents by produceState<List<UpcomingCalendarEvent>>(
+        initialValue = emptyList(),
+        key1 = calendarGranted,
+        key2 = now.minute
+    ) {
+        value = if (!calendarGranted) {
+            emptyList()
+        } else {
+            withContext(Dispatchers.IO) { queryUpcomingCalendarEvents(context) }
+        }
+    }
+
+    val batteryStatus = remember(now.minute) { readBatterySummary(context) }
+    val freeStorageGb = remember(now.minute) { readFreeStorageGb() }
+    val notifAccessGranted = remember(now.minute) {
+        ShelfNotificationTracker.isPermissionGranted(context)
+    }
+
+    val recentApps = remember(recentAppKeys, appsByKey) {
+        val tracked = recentAppKeys.mapNotNull { appsByKey[it] }.take(8)
+        if (tracked.isNotEmpty()) tracked
+        else appsByKey.values.filter { !it.isPrivateProfile }.take(4)
+    }
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(top = 6.dp, bottom = 36.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item(key = "shelf_header") {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(
+                            text = "Shelf",
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = tokens.contentOnOverlay,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = now.format(DateTimeFormatter.ofPattern("EEEE, d MMMM")),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = tokens.mutedOnOverlay
+                        )
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (showCustomizeCards) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            tokens.badgeContainer
+                        },
+                        border = BorderStroke(1.dp, tokens.cardBorder),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .clickable { showCustomizeCards = !showCustomizeCards }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Tune,
+                                contentDescription = "Customize Shelf cards",
+                                tint = if (showCustomizeCards) MaterialTheme.colorScheme.onPrimary else tokens.contentOnOverlay,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = "Cards",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (showCustomizeCards) MaterialTheme.colorScheme.onPrimary else tokens.contentOnOverlay,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+                }
+
+                AnimatedVisibility(visible = showCustomizeCards) {
+                    ShelfCardContainer {
+                        Text(
+                            text = "Show or hide Shelf cards",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = tokens.contentOnOverlay,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            ShelfCardType.entries.forEach { card ->
+                                val visible = card.id !in hiddenCardIds
+                                FilterChip(
+                                    selected = visible,
+                                    onClick = { onToggleCardHidden(card.id, visible) },
+                                    label = { Text(card.label) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (ShelfCardType.TODAY.id !in hiddenCardIds) {
+            item(key = ShelfCardType.TODAY.id) {
+                ShelfCardContainer {
+                    Text(
+                        text = "Today's Briefing",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = tokens.contentOnOverlay,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                haptics.tap()
+                                onOpenSystemClock()
+                            },
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.Bottom,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = now.format(DateTimeFormatter.ofPattern("h:mm")),
+                                style = MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = "tnum"),
+                                color = tokens.contentOnOverlay,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = now.format(DateTimeFormatter.ofPattern("a")).uppercase(),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = tokens.contentOnOverlay,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.padding(bottom = 5.dp)
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Outlined.CalendarToday,
+                            contentDescription = null,
+                            tint = tokens.contentOnOverlay.copy(alpha = 0.85f),
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
+
+                    if (!calendarGranted) {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = tokens.badgeContainer.copy(alpha = 0.55f),
+                            border = BorderStroke(1.dp, tokens.cardBorder.copy(alpha = 0.45f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .clickable {
+                                    haptics.tap()
+                                    calendarPermissionLauncher.launch(Manifest.permission.READ_CALENDAR)
+                                }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.EventAvailable,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "Tap to display upcoming calendar events",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = tokens.badgeContent
+                                )
+                            }
+                        }
+                    } else if (nextEvents.isEmpty()) {
+                        Text(
+                            text = "No upcoming events in the next 7 days",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = tokens.mutedOnOverlay
+                        )
+                    } else {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = tokens.badgeContainer.copy(alpha = 0.45f),
+                            border = BorderStroke(0.75.dp, tokens.cardBorder.copy(alpha = 0.35f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                nextEvents.take(2).forEach { event ->
+                                    val timeTag = if (event.allDay) {
+                                        "All day"
+                                    } else {
+                                        Instant.ofEpochMilli(event.startEpochMs)
+                                            .atZone(ZoneId.systemDefault())
+                                            .format(DateTimeFormatter.ofPattern("EEE h:mm a"))
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = "${event.title} • $timeTag",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = tokens.badgeContent,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = timeTag,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = tokens.mutedOnOverlay
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (ShelfCardType.NOTIFICATIONS.id !in hiddenCardIds) {
+            item(key = ShelfCardType.NOTIFICATIONS.id) {
+                ShelfCardContainer {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Notifications,
+                                contentDescription = null,
+                                tint = tokens.contentOnOverlay,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Notifications",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = tokens.contentOnOverlay,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        Text(
+                            text = "Open Shade",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = tokens.mutedOnOverlay,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable {
+                                    haptics.tap()
+                                    onExpandNotifications()
+                                }
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+
+                    if (!notifAccessGranted) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    haptics.tap()
+                                    runCatching {
+                                        context.startActivity(
+                                            Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        )
+                                    }
+                                }
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Optional: enable Notification Access to preview active alerts here",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = tokens.mutedOnOverlay
+                            )
+                        }
+                    } else if (activeNotifications.isEmpty()) {
+                        Text(
+                            text = "All clear — no unread alerts",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = tokens.mutedOnOverlay
+                        )
+                    } else {
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = tokens.badgeContainer.copy(alpha = 0.42f),
+                            border = BorderStroke(0.75.dp, tokens.cardBorder.copy(alpha = 0.28f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                val shown = activeNotifications.take(3)
+                                shown.forEachIndexed { idx, notif ->
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                haptics.tap()
+                                                onExpandNotifications()
+                                            }
+                                            .padding(horizontal = 12.dp, vertical = 9.dp)
+                                    ) {
+                                        Text(
+                                            text = "${notif.appName} • ${notif.title}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = tokens.badgeContent,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        if (notif.text.isNotBlank()) {
+                                            Text(
+                                                text = notif.text,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = tokens.mutedOnOverlay,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                    if (idx < shown.lastIndex) {
+                                        HorizontalDivider(
+                                            thickness = 0.5.dp,
+                                            color = tokens.cardBorder.copy(alpha = 0.25f)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (ShelfCardType.NOTES.id !in hiddenCardIds) {
+            item(key = ShelfCardType.NOTES.id) {
+                ShelfCardContainer(
+                    onClick = {
+                        haptics.tap()
+                        onEditShelfScribble()
+                    }
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.EditNote,
+                                contentDescription = null,
+                                tint = tokens.contentOnOverlay,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Quick Notes",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = tokens.contentOnOverlay,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        if (scribbleUpdatedAtMs > 0L && scribbleNoteContent.isNotBlank()) {
+                            Text(
+                                text = "Tap to edit",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = tokens.mutedOnOverlay
+                            )
+                        }
+                    }
+                    Text(
+                        text = scribbleNoteContent.ifBlank { "Tap to jot a quick note, checklist, or reminder..." },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (scribbleNoteContent.isBlank()) tokens.mutedOnOverlay else tokens.contentOnOverlay,
+                        maxLines = 5,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    val dashColor = tokens.cardBorder.copy(alpha = 0.42f)
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(2.dp)
+                            .padding(top = 1.dp)
+                    ) {
+                        drawLine(
+                            color = dashColor,
+                            start = Offset(0f, 0f),
+                            end = Offset(size.width, 0f),
+                            strokeWidth = 1.dp.toPx(),
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 10f), 0f)
+                        )
+                    }
+                }
+            }
+        }
+
+        if (ShelfCardType.CONTROLS.id !in hiddenCardIds) {
+            item(key = ShelfCardType.CONTROLS.id) {
+                ShelfCardContainer {
+                    Text(
+                        text = "System & Utilities",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = tokens.contentOnOverlay,
+                        fontWeight = FontWeight.SemiBold
+                    )
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(IntrinsicSize.Min),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val batteryInteraction = remember { MutableInteractionSource() }
+                        val batteryShape = rememberExpressivePressShape(
+                            interactionSource = batteryInteraction,
+                            restingCorner = 18.dp,
+                            pressedCorner = 12.dp,
+                            flatCorner = 12.dp
+                        )
+                        Surface(
+                            shape = batteryShape,
+                            color = tokens.badgeContainer.copy(alpha = 0.56f),
+                            border = BorderStroke(0.75.dp, tokens.cardBorder.copy(alpha = 0.38f)),
+                            modifier = Modifier
+                                .weight(1.35f)
+                                .fillMaxHeight()
+                                .tactilePressScale(batteryInteraction, pressedScale = 0.96f)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Text(
+                                    text = "${batteryStatus.first}%${if (batteryStatus.second) " ⚡" else ""}",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = tokens.badgeContent,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = "${freeStorageGb} GB free",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = tokens.mutedOnOverlay,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        ShelfControlChip(
+                            icon = if (isTorchOn) Icons.Outlined.FlashlightOn else Icons.Outlined.FlashlightOff,
+                            label = if (isTorchOn) "On" else "Torch",
+                            active = isTorchOn,
+                            activeColor = Color(0xFFFFB74D),
+                            enabled = torchAvailable,
+                            onClick = {
+                                haptics.confirm()
+                                onToggleTorch()
+                            },
+                            modifier = Modifier.weight(1f).fillMaxHeight()
+                        )
+                        ShelfControlChip(
+                            icon = Icons.Outlined.Settings,
+                            label = "Settings",
+                            active = false,
+                            enabled = true,
+                            onClick = {
+                                haptics.tap()
+                                onOpenSystemSettings()
+                            },
+                            modifier = Modifier.weight(1f).fillMaxHeight()
+                        )
+                        ShelfControlChip(
+                            icon = Icons.Outlined.Lock,
+                            label = "Lock",
+                            active = false,
+                            enabled = true,
+                            onClick = {
+                                haptics.confirm()
+                                onLockScreen()
+                            },
+                            modifier = Modifier.weight(1f).fillMaxHeight()
+                        )
+                    }
+                }
+            }
+        }
+
+        if (ShelfCardType.RECENT_APPS.id !in hiddenCardIds && recentApps.isNotEmpty()) {
+            item(key = ShelfCardType.RECENT_APPS.id) {
+                ShelfCardContainer {
+                    Text(
+                        text = "Recent & Frequent",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = tokens.contentOnOverlay,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    recentApps.take(5).chunked(5).forEach { rowApps ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            rowApps.forEach { app ->
+                                AppIconTile(
+                                    app = app,
+                                    override = overrides[app.appKey],
+                                    appsRepository = appsRepository,
+                                    showLabel = true,
+                                    useDrawerIconPack = false,
+                                    onClick = {
+                                        haptics.tap()
+                                        onLaunchApp(app)
+                                    },
+                                    onLongPress = {},
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            repeat(5 - rowApps.size) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (ShelfCardType.WIDGETS.id !in hiddenCardIds) {
+            items(shelfWidgets, key = { it.id }) { placement ->
+                val appearance = WidgetAppearanceConfig.parse(placement.widgetConfigJson)
+                val heightDp = (placement.spanRows.coerceIn(1, 4) * 102).dp
+                ShelfCardContainer(padding = 8.dp) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = placement.packageName.substringAfterLast('.'),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = tokens.mutedOnOverlay
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = {
+                                    val nextRows = if (placement.spanRows >= 3) 1 else placement.spanRows + 1
+                                    onResizeShelfWidgetRows(placement, nextRows)
+                                },
+                                modifier = Modifier.size(28.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Height,
+                                    contentDescription = "Cycle widget height",
+                                    tint = tokens.mutedOnOverlay,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            IconButton(
+                                onClick = { onRemoveShelfWidget(placement) },
+                                modifier = Modifier.size(28.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Close,
+                                    contentDescription = "Remove shelf widget",
+                                    tint = tokens.mutedOnOverlay,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(heightDp)
+                    ) {
+                        HostedAppWidgetCard(
+                            appWidgetId = placement.appWidgetId,
+                            widgetHost = widgetHost,
+                            inMoveMode = false,
+                            isMoveSource = false,
+                            dragAndMenuEnabled = false,
+                            transparentBackground = appearance.transparentBackground,
+                            onMoveSelect = {},
+                            onLongPress = {},
+                            onDragStart = { _, _ -> },
+                            onDragMove = { _, _ -> },
+                            onDragEnd = { _, _ -> },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                }
+            }
+
+            item(key = "add_shelf_widget_button") {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = tokens.badgeContainer,
+                    border = BorderStroke(1.dp, tokens.cardBorder),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .clickable(onClick = onAddShelfWidget)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Widgets,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Add Widget to Shelf",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = tokens.contentOnOverlay,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ShelfCardContainer(
+    padding: androidx.compose.ui.unit.Dp = 14.dp,
+    onClick: (() -> Unit)? = null,
+    content: @Composable () -> Unit
+) {
+    val tokens = BoringThemeTokens.surfaces
+    val brushes = rememberSurfaceBrushes(tokens)
+    val interaction = remember { MutableInteractionSource() }
+    val shape = if (onClick != null) {
+        rememberExpressivePressShape(
+            interactionSource = interaction,
+            restingCorner = adaptiveCardCorner(24.dp),
+            pressedCorner = 16.dp,
+            flatCorner = 16.dp
+        )
+    } else {
+        rememberAdaptiveCardShape(24.dp)
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.tactilePressScale(interaction, pressedScale = 0.97f) else Modifier)
+            .neonGlowBorder(shape, glowRadius = 11.dp, strokeWidth = 1.3.dp)
+            .clip(shape)
+    ) {
+        FrostedGlassBackdropLayer(modifier = Modifier.matchParentSize())
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(brushes.cardFill)
+                .border(if (tokens.style == SurfaceStyle.FROSTED) 0.85.dp else 1.dp, brushes.cardBorder, shape)
+                .then(
+                    if (onClick != null) {
+                        Modifier.clickable(
+                            interactionSource = interaction,
+                            indication = null,
+                            onClick = onClick
+                        )
+                    } else Modifier
+                )
+                .padding(padding),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun ShelfControlChip(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    active: Boolean,
+    activeColor: Color = MaterialTheme.colorScheme.primary,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val tokens = BoringThemeTokens.surfaces
+    val interaction = remember { MutableInteractionSource() }
+    val shape = rememberExpressivePressShape(
+        interactionSource = interaction,
+        restingCorner = 18.dp,
+        pressedCorner = 11.dp,
+        flatCorner = 12.dp
+    )
+    Surface(
+        shape = shape,
+        color = if (active) activeColor.copy(alpha = 0.24f) else tokens.badgeContainer.copy(alpha = 0.52f),
+        border = BorderStroke(
+            0.9.dp,
+            if (active) activeColor else tokens.cardBorder.copy(alpha = 0.38f)
+        ),
+        modifier = modifier
+            .tactilePressScale(interaction, pressedScale = 0.92f)
+            .clip(shape)
+            .clickable(
+                enabled = enabled,
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick
+            )
+    ) {
+        Column(
+            modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = when {
+                    !enabled -> tokens.mutedOnOverlay.copy(alpha = 0.4f)
+                    active -> activeColor
+                    else -> tokens.badgeContent
+                },
+                modifier = Modifier.size(18.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (enabled) tokens.badgeContent else tokens.mutedOnOverlay.copy(alpha = 0.4f),
+                maxLines = 1
+            )
+        }
+    }
+}
+
+private fun queryUpcomingCalendarEvents(context: android.content.Context): List<UpcomingCalendarEvent> {
+    val nowMs = System.currentTimeMillis()
+    val endMs = nowMs + 7L * 24L * 3_600_000L
+    val builder = CalendarContract.Instances.CONTENT_URI.buildUpon()
+    android.content.ContentUris.appendId(builder, nowMs)
+    android.content.ContentUris.appendId(builder, endMs)
+    val projection = arrayOf(
+        CalendarContract.Instances.TITLE,
+        CalendarContract.Instances.BEGIN,
+        CalendarContract.Instances.ALL_DAY
+    )
+    val out = mutableListOf<UpcomingCalendarEvent>()
+    runCatching {
+        context.contentResolver.query(
+            builder.build(),
+            projection,
+            "${CalendarContract.Instances.VISIBLE} = 1",
+            null,
+            "${CalendarContract.Instances.BEGIN} ASC"
+        )?.use { cursor ->
+            val titleIdx = cursor.getColumnIndex(CalendarContract.Instances.TITLE)
+            val beginIdx = cursor.getColumnIndex(CalendarContract.Instances.BEGIN)
+            val allDayIdx = cursor.getColumnIndex(CalendarContract.Instances.ALL_DAY)
+            while (cursor.moveToNext() && out.size < 4) {
+                val title = if (titleIdx >= 0) cursor.getString(titleIdx).orEmpty().trim() else ""
+                if (title.isEmpty()) continue
+                val begin = if (beginIdx >= 0) cursor.getLong(beginIdx) else nowMs
+                val allDay = allDayIdx >= 0 && cursor.getInt(allDayIdx) == 1
+                out += UpcomingCalendarEvent(title = title, startEpochMs = begin, allDay = allDay)
+            }
+        }
+    }
+    return out
+}
+
+private fun readBatterySummary(context: android.content.Context): Pair<Int, Boolean> {
+    val bm = context.getSystemService(BatteryManager::class.java) ?: return 100 to false
+    val level = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).coerceIn(0, 100)
+    val charging = bm.isCharging
+    return level to charging
+}
+
+private fun readFreeStorageGb(): Int {
+    return runCatching {
+        val stat = StatFs(Environment.getDataDirectory().path)
+        (stat.availableBytes / (1024L * 1024L * 1024L)).toInt().coerceAtLeast(0)
+    }.getOrDefault(0)
+}

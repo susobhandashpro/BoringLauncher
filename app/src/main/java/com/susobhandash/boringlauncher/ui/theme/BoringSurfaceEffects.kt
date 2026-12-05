@@ -10,6 +10,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -17,19 +18,36 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.PaintingStyle
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.susobhandash.boringlauncher.core.model.SurfaceStyle
+import kotlin.math.roundToInt
 
 /**
  * Shared visual polish helpers for theme-aware motion, flat Material vs. Fluid Expressive morphing,
@@ -47,41 +65,61 @@ data class BoringSurfaceBrushes(
 fun rememberSurfaceBrushes(tokens: BoringSurfaceTokens): BoringSurfaceBrushes {
     return when (tokens.style) {
         SurfaceStyle.FROSTED -> {
-            // Layer luminous icy frost sheen over cool translucent mist so Frosted never looks muddy black
-            val topFrost = Color.White.copy(alpha = 0.24f)
-            val midFrost = tokens.cardContainer
-            val bottomFrost = lerp(tokens.cardContainer, Color.White, 0.08f)
+            // Smooth neutral-smoky frost with subtle soft glass edge matching Gemini reference
+            val topMist = Color(0x36D2DAE2)
+            val midMist = Color(0x461F252D)
+            val bottomMist = Color(0x4C1A2027)
 
-            val dockTop = lerp(tokens.dockContainer, Color.White, 0.18f)
-            val dockBottom = tokens.dockContainer
+            val dockTop = Color(0x34D4DCE4)
+            val dockBottom = Color(0x481C222A)
 
             BoringSurfaceBrushes(
                 dockFill = Brush.verticalGradient(
-                    listOf(
-                        dockTop,
-                        tokens.dockContainer,
-                        dockBottom.copy(alpha = (dockBottom.alpha * 0.94f).coerceIn(0f, 1f))
-                    )
+                    listOf(dockTop, dockBottom)
                 ),
-                dockBorder = Brush.verticalGradient(
+                dockBorder = Brush.linearGradient(
                     listOf(
-                        Color.White.copy(alpha = 0.76f),
-                        tokens.dockBorder.copy(alpha = 0.28f)
+                        Color.White.copy(alpha = 0.34f),
+                        Color.White.copy(alpha = 0.13f),
+                        Color.White.copy(alpha = 0.24f)
                     )
                 ),
                 cardFill = Brush.verticalGradient(
-                    listOf(
-                        lerp(midFrost, topFrost, 0.42f),
-                        midFrost,
-                        bottomFrost
-                    )
+                    listOf(topMist, midMist, bottomMist)
                 ),
-                cardBorder = Brush.verticalGradient(
+                cardBorder = Brush.linearGradient(
                     listOf(
-                        Color.White.copy(alpha = 0.68f),
-                        tokens.cardBorder.copy(alpha = 0.22f)
+                        Color.White.copy(alpha = 0.36f),
+                        Color.White.copy(alpha = 0.13f),
+                        Color.White.copy(alpha = 0.24f)
                     )
                 )
+            )
+        }
+
+        SurfaceStyle.NEON -> {
+            val glowTransition = rememberInfiniteTransition(label = "neonRimPulse")
+            val phase by glowTransition.animateFloat(
+                initialValue = 0f,
+                targetValue = 1f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 3600, easing = LinearEasing),
+                    repeatMode = RepeatMode.Reverse
+                ),
+                label = "neonRimPhase"
+            )
+            val scheme = MaterialTheme.colorScheme
+            val borderPrimary = lerp(scheme.primary, scheme.secondary, phase * 0.45f).copy(alpha = 0.90f)
+            val borderSecondary = lerp(scheme.secondary, scheme.primary, 1f - phase * 0.45f).copy(alpha = 0.45f)
+            val obsidianTop = lerp(tokens.cardContainer, scheme.primary, 0.08f)
+            val obsidianBottom = tokens.cardContainer
+            val dockTop = lerp(tokens.dockContainer, scheme.primary, 0.10f)
+
+            BoringSurfaceBrushes(
+                dockFill = Brush.verticalGradient(listOf(dockTop, tokens.dockContainer)),
+                dockBorder = Brush.linearGradient(listOf(borderPrimary, borderSecondary)),
+                cardFill = Brush.verticalGradient(listOf(obsidianTop, obsidianBottom)),
+                cardBorder = Brush.linearGradient(listOf(borderPrimary, borderSecondary))
             )
         }
 
@@ -99,26 +137,28 @@ fun rememberSurfaceBrushes(tokens: BoringSurfaceTokens): BoringSurfaceBrushes {
                 initialValue = 0f,
                 targetValue = 1f,
                 animationSpec = infiniteRepeatable(
-                    animation = tween(durationMillis = 7000, easing = LinearEasing),
+                    animation = tween(durationMillis = 4200, easing = LinearEasing),
                     repeatMode = RepeatMode.Reverse
                 ),
                 label = "expressiveWavePhase"
             )
             val scheme = MaterialTheme.colorScheme
-            val borderStart = lerp(scheme.primary, scheme.tertiary, phase).copy(alpha = 0.58f)
-            val borderEnd = lerp(scheme.secondary, scheme.primary, 1f - phase).copy(alpha = 0.28f)
-            val tintedTop = lerp(tokens.cardContainer, scheme.primaryContainer, 0.18f)
-            val dockTintedTop = lerp(tokens.dockContainer, scheme.primaryContainer, 0.22f)
+            val borderStart = lerp(scheme.primary, scheme.tertiary, phase).copy(alpha = 0.82f)
+            val borderEnd = lerp(scheme.secondary, scheme.primary, 1f - phase).copy(alpha = 0.48f)
+            val tintedTop = lerp(tokens.cardContainer, scheme.secondaryContainer, 0.34f)
+            val tintedBottom = lerp(tokens.cardContainer, scheme.tertiaryContainer, 0.30f)
+            val dockTintedTop = lerp(tokens.dockContainer, scheme.primaryContainer, 0.48f)
+            val dockTintedBottom = lerp(tokens.dockContainer, scheme.tertiaryContainer, 0.36f)
 
             BoringSurfaceBrushes(
-                dockFill = Brush.verticalGradient(
-                    listOf(dockTintedTop, tokens.dockContainer)
+                dockFill = Brush.linearGradient(
+                    listOf(dockTintedTop, dockTintedBottom)
                 ),
                 dockBorder = Brush.linearGradient(
                     listOf(borderStart, borderEnd)
                 ),
-                cardFill = Brush.verticalGradient(
-                    listOf(tintedTop, tokens.cardContainer)
+                cardFill = Brush.linearGradient(
+                    listOf(tintedTop, tintedBottom)
                 ),
                 cardBorder = Brush.linearGradient(
                     listOf(borderStart, borderEnd)
@@ -148,9 +188,9 @@ fun rememberSurfaceBrushes(tokens: BoringSurfaceTokens): BoringSurfaceBrushes {
 
 /**
  * Theme-aware press motion:
- * - Material: crisp, restrained flat press
- * - Fluid Expressive: lively M3 Expressive spring rebound
- * - Minimalist / Frosted: smooth 120Hz tactile compression
+ * - Material: crisp, restrained flat press with zero overshoot
+ * - Fluid Expressive: playful M3 Expressive spring rebound
+ * - Minimalist / Frosted / Neon: smooth 120Hz tactile compression
  */
 @Composable
 fun Modifier.tactilePressScale(
@@ -163,16 +203,16 @@ fun Modifier.tactilePressScale(
     val targetScale = when {
         !pressed -> 1f
         style == SurfaceStyle.MATERIAL -> 0.985f
-        style == SurfaceStyle.FLUID_EXPRESSIVE -> (pressedScale - 0.04f).coerceAtLeast(0.88f)
+        style == SurfaceStyle.FLUID_EXPRESSIVE -> (pressedScale - 0.05f).coerceAtLeast(0.86f)
         else -> pressedScale
     }
 
     val scale by animateFloatAsState(
         targetValue = targetScale,
         animationSpec = when (style) {
-            SurfaceStyle.MATERIAL -> tween(durationMillis = 75)
+            SurfaceStyle.MATERIAL -> tween(durationMillis = 70)
             SurfaceStyle.FLUID_EXPRESSIVE -> spring(
-                dampingRatio = Spring.DampingRatioLowBouncy,
+                dampingRatio = 0.46f,
                 stiffness = Spring.StiffnessMediumLow
             )
             else -> spring(
@@ -189,28 +229,201 @@ fun Modifier.tactilePressScale(
 }
 
 /**
- * Animates rounded corners on press when Fluid Expressive is active; stays static for flat Material.
+ * Returns corner rounding tuned per active aesthetic:
+ * Material stays classic rectangular (16dp), Fluid Expressive adopts rounder sculptural corners (28dp).
+ */
+@Composable
+fun adaptiveCardCorner(restingCorner: Dp = 24.dp): Dp = when (BoringThemeTokens.surfaces.style) {
+    SurfaceStyle.MATERIAL -> restingCorner.coerceAtMost(16.dp)
+    SurfaceStyle.FLUID_EXPRESSIVE -> maxOf(restingCorner, 28.dp)
+    else -> restingCorner
+}
+
+@Composable
+fun rememberAdaptiveCardShape(restingCorner: Dp = 24.dp): Shape =
+    RoundedCornerShape(adaptiveCardCorner(restingCorner))
+
+/**
+ * Animates rounded corners on press: bouncy morph in Fluid Expressive, subtle crisp morph in Frosted/Neon,
+ * and completely static corners in flat Material.
  */
 @Composable
 fun rememberExpressivePressShape(
     interactionSource: MutableInteractionSource,
     restingCorner: Dp = 20.dp,
-    pressedCorner: Dp = 11.dp
+    pressedCorner: Dp = 11.dp,
+    flatCorner: Dp = 14.dp
 ): Shape {
     val style = BoringThemeTokens.surfaces.style
-    if (style != SurfaceStyle.FLUID_EXPRESSIVE) {
-        return RoundedCornerShape(restingCorner)
+    if (style == SurfaceStyle.MATERIAL) {
+        return RoundedCornerShape(flatCorner.coerceAtMost(restingCorner))
     }
     val pressed by interactionSource.collectIsPressedAsState()
+    val effectiveResting = if (style == SurfaceStyle.FLUID_EXPRESSIVE) maxOf(restingCorner, 22.dp) else restingCorner
     val corner by animateDpAsState(
-        targetValue = if (pressed) pressedCorner else restingCorner,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMediumLow
-        ),
+        targetValue = if (pressed) pressedCorner else effectiveResting,
+        animationSpec = if (style == SurfaceStyle.FLUID_EXPRESSIVE) {
+            spring(
+                dampingRatio = 0.52f,
+                stiffness = Spring.StiffnessMediumLow
+            )
+        } else {
+            spring(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = Spring.StiffnessMedium
+            )
+        },
         label = "expressivePressCorner"
     )
     return RoundedCornerShape(corner)
+}
+
+/**
+ * Morphs segment/pill corners dynamically on selection in Fluid Expressive (e.g., 12dp <-> full pill)
+ * while staying flat and consistent in classic Material.
+ */
+@Composable
+fun rememberExpressiveShapeMorph(
+    selected: Boolean,
+    unselectedCorner: Dp = 14.dp,
+    selectedCorner: Dp = 28.dp,
+    flatCorner: Dp = 12.dp
+): Shape {
+    val style = BoringThemeTokens.surfaces.style
+    if (style == SurfaceStyle.MATERIAL) {
+        return RoundedCornerShape(flatCorner)
+    }
+    val target = when {
+        style == SurfaceStyle.FLUID_EXPRESSIVE && selected -> selectedCorner
+        style == SurfaceStyle.FLUID_EXPRESSIVE -> unselectedCorner
+        selected -> (selectedCorner * 0.85f).coerceAtLeast(unselectedCorner)
+        else -> unselectedCorner
+    }
+    val corner by animateDpAsState(
+        targetValue = target,
+        animationSpec = spring(
+            dampingRatio = if (style == SurfaceStyle.FLUID_EXPRESSIVE) 0.55f else 0.78f,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "expressiveShapeMorph"
+    )
+    return RoundedCornerShape(corner)
+}
+
+/**
+ * Renders the window-aligned pre-blurred wallpaper crop inside Frosted widgets, Dock, and Shelf cards
+ * so the wallpaper directly behind each glass capsule blurs softly without needing full-screen blur.
+ */
+@Composable
+fun FrostedGlassBackdropLayer(
+    modifier: Modifier = Modifier,
+    alpha: Float = 0.88f
+) {
+    if (BoringThemeTokens.surfaces.style != SurfaceStyle.FROSTED) return
+    val backdrop = BoringThemeTokens.frostedBackdrop ?: return
+    val rootView = LocalView.current.rootView
+    var bounds by remember { mutableStateOf<Rect?>(null) }
+
+    Canvas(
+        modifier = modifier.onGloballyPositioned { coords ->
+            bounds = coords.boundsInWindow()
+        }
+    ) {
+        val rect = bounds ?: return@Canvas
+        val screenW = rootView.width.toFloat().coerceAtLeast(1f)
+        val screenH = rootView.height.toFloat().coerceAtLeast(1f)
+        val imgW = backdrop.width.toFloat()
+        val imgH = backdrop.height.toFloat()
+
+        // Map screen viewport into center-cropped backdrop coordinates
+        val screenAspect = screenW / screenH
+        val imgAspect = imgW / imgH
+        val cropLeft: Float
+        val cropTop: Float
+        val cropW: Float
+        val cropH: Float
+        if (imgAspect > screenAspect) {
+            cropH = imgH
+            cropW = imgH * screenAspect
+            cropLeft = (imgW - cropW) * 0.5f
+            cropTop = 0f
+        } else {
+            cropW = imgW
+            cropH = imgW / screenAspect
+            cropLeft = 0f
+            cropTop = (imgH - cropH) * 0.5f
+        }
+
+        val srcX = (cropLeft + (rect.left / screenW).coerceIn(0f, 1f) * cropW).roundToInt()
+            .coerceIn(0, (backdrop.width - 1).coerceAtLeast(0))
+        val srcY = (cropTop + (rect.top / screenH).coerceIn(0f, 1f) * cropH).roundToInt()
+            .coerceIn(0, (backdrop.height - 1).coerceAtLeast(0))
+        val srcW = ((rect.width / screenW).coerceIn(0.01f, 1f) * cropW).roundToInt()
+            .coerceIn(1, (backdrop.width - srcX).coerceAtLeast(1))
+        val srcH = ((rect.height / screenH).coerceIn(0.01f, 1f) * cropH).roundToInt()
+            .coerceIn(1, (backdrop.height - srcY).coerceAtLeast(1))
+
+        drawImage(
+            image = backdrop,
+            srcOffset = IntOffset(srcX, srcY),
+            srcSize = IntSize(srcW, srcH),
+            dstSize = IntSize(size.width.roundToInt().coerceAtLeast(1), size.height.roundToInt().coerceAtLeast(1)),
+            alpha = alpha.coerceIn(0f, 1f)
+        )
+    }
+}
+
+/**
+ * Renders an authentic luminous neon bloom along [shape] edges when [SurfaceStyle.NEON] is active,
+ * matching the glowing cyberpunk rim aesthetic.
+ */
+@Composable
+fun Modifier.neonGlowBorder(
+    shape: Shape,
+    glowRadius: Dp = 12.dp,
+    strokeWidth: Dp = 1.4.dp,
+    enabled: Boolean = true
+): Modifier {
+    if (!enabled || BoringThemeTokens.surfaces.style != SurfaceStyle.NEON) return this
+    val primary = MaterialTheme.colorScheme.primary
+    val secondary = MaterialTheme.colorScheme.secondary
+    val glowColor = lerp(primary, secondary, 0.22f)
+    val hotCore = lerp(primary, Color.White, 0.36f)
+    return drawBehind {
+        val outline = shape.createOutline(size, layoutDirection, this)
+        val path = Path().apply { addOutline(outline) }
+        drawIntoCanvas { canvas ->
+            val outerPaint = Paint().apply {
+                isAntiAlias = true
+                style = PaintingStyle.Stroke
+                this.strokeWidth = (strokeWidth.toPx() * 2.6f)
+                color = glowColor.copy(alpha = 0.72f)
+                asFrameworkPaint().maskFilter = android.graphics.BlurMaskFilter(
+                    glowRadius.toPx().coerceAtLeast(1f),
+                    android.graphics.BlurMaskFilter.Blur.NORMAL
+                )
+            }
+            val innerBloomPaint = Paint().apply {
+                isAntiAlias = true
+                style = PaintingStyle.Stroke
+                this.strokeWidth = (strokeWidth.toPx() * 1.4f)
+                color = primary.copy(alpha = 0.85f)
+                asFrameworkPaint().maskFilter = android.graphics.BlurMaskFilter(
+                    (glowRadius.toPx() * 0.35f).coerceAtLeast(1f),
+                    android.graphics.BlurMaskFilter.Blur.NORMAL
+                )
+            }
+            val corePaint = Paint().apply {
+                isAntiAlias = true
+                style = PaintingStyle.Stroke
+                this.strokeWidth = strokeWidth.toPx()
+                color = hotCore.copy(alpha = 0.94f)
+            }
+            canvas.drawPath(path, outerPaint)
+            canvas.drawPath(path, innerBloomPaint)
+            canvas.drawPath(path, corePaint)
+        }
+    }
 }
 
 /**

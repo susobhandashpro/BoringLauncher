@@ -1,6 +1,14 @@
 package com.susobhandash.boringlauncher.core.model
 
 /**
+ * Wallpaper media source backing the built-in Wallpaper Engine.
+ */
+enum class WallpaperSourceMode(val displayName: String) {
+    LOCAL_FOLDER("Local Folder"),
+    MUZEI_PROVIDER("App / Muzei Source")
+}
+
+/**
  * Simple, intuitive wallpaper rotation schedule modes.
  */
 enum class WallpaperScheduleMode(val displayName: String) {

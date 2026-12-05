@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -153,8 +155,14 @@ fun FolderTile(
 
     val (bgColor, defaultBorderColor, inkColor) = resolveFolderColors(folder)
     val useThemeBrush = bgPreset == FolderBackgroundPreset.THEME_DEFAULT
-    val containerModifier = modifier
+    val shapeSizeModifier = when {
+        shapePreset == FolderShapePreset.CIRCLE && spanCols == spanRows -> Modifier.aspectRatio(1f, matchHeightConstraintsFirst = true)
+        shapePreset == FolderShapePreset.PILL && !isExpandedFootprint -> Modifier.fillMaxWidth().fillMaxHeight(0.80f)
+        else -> Modifier.fillMaxSize()
+    }
+    val containerModifier = Modifier
         .padding(if (isExpandedFootprint) 2.dp else 4.dp)
+        .then(shapeSizeModifier)
         .tactilePressScale(interactionSource, pressedScale = 0.94f)
         .clip(shape)
         .then(
@@ -183,11 +191,15 @@ fun FolderTile(
             }
         )
 
-    Surface(
-        shape = shape,
-        color = Color.Transparent,
-        modifier = containerModifier
+    Box(
+        modifier = modifier,
+        contentAlignment = Alignment.Center
     ) {
+        Surface(
+            shape = shape,
+            color = Color.Transparent,
+            modifier = containerModifier
+        ) {
         if (isExpandedFootprint) {
             Column(
                 modifier = Modifier
@@ -296,6 +308,7 @@ fun FolderTile(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -344,15 +357,36 @@ private fun FolderCoverBody(
         }
 
         FolderCoverStyle.PREVIEW_GRID -> {
-            val previewCols = if (isExpandedFootprint) (spanCols * 2).coerceIn(2, 4) else 2
-            val previewRows = if (isExpandedFootprint) (spanRows * 2).coerceIn(2, 4) else 2
-            FolderMiniPreviewGrid(
-                memberApps = memberApps,
-                overrides = overrides,
-                appsRepository = appsRepository,
-                columns = previewCols,
-                rows = previewRows
-            )
+            val shapePreset = FolderShapePreset.entries.firstOrNull { it.name == folder.folderShape }
+                ?: FolderShapePreset.ROUNDED
+            val previewCols = when {
+                shapePreset == FolderShapePreset.PILL && !isExpandedFootprint -> 3
+                isExpandedFootprint -> (spanCols * 2).coerceIn(2, 4)
+                else -> 2
+            }
+            val previewRows = when {
+                shapePreset == FolderShapePreset.PILL && !isExpandedFootprint -> 1
+                isExpandedFootprint -> (spanRows * 2).coerceIn(2, 4)
+                else -> 2
+            }
+            val horizontalShapeInset = when {
+                shapePreset == FolderShapePreset.PILL -> if (isExpandedFootprint) 14.dp else 8.dp
+                shapePreset == FolderShapePreset.CIRCLE -> 6.dp
+                else -> 0.dp
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = horizontalShapeInset)
+            ) {
+                FolderMiniPreviewGrid(
+                    memberApps = memberApps,
+                    overrides = overrides,
+                    appsRepository = appsRepository,
+                    columns = previewCols,
+                    rows = previewRows
+                )
+            }
         }
     }
 }

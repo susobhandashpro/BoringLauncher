@@ -17,8 +17,23 @@ enum class IconShapePreset(val displayName: String) {
  */
 enum class FontFamilyPreset(val displayName: String) {
     SYSTEM("Default"),
+    MONTSERRAT("Montserrat"),
+    POPPINS("Poppins"),
     SANS_CLEAN("Clean Sans"),
     SERIF_EDITORIAL("Serif"),
     MONOSPACE_TECH("Mono"),
     CUSTOM("Custom Font")
+}
+
+/**
+ * Curated high-luminance Neon primary colours; secondary, tertiary, and OLED obsidian
+ * surfaces are derived mathematically from the chosen primary.
+ */
+enum class NeonAccentPreset(val displayName: String, val primaryArgb: Long) {
+    ELECTRIC_CYAN("Cyber Cyan", 0xFF00E5FF),
+    PLASMA_MAGENTA("Neon Pink", 0xFFFF2E93),
+    ACID_LIME("Volt Lime", 0xFFA6FF00),
+    SOLAR_AMBER("Amber Pulse", 0xFFFFB300),
+    ULTRAVIOLET("Ultraviolet", 0xFFB366FF),
+    CRIMSON_RED("Laser Red", 0xFFFF3B5C)
 }

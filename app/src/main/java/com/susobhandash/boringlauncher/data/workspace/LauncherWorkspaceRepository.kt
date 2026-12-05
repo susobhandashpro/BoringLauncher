@@ -336,6 +336,36 @@ class LauncherWorkspaceRepository(private val dao: LauncherDao) {
         return true
     }
 
+    suspend fun addShelfAppWidget(
+        appWidgetId: Int,
+        providerPackage: String,
+        providerClass: String,
+        preferredSpanCols: Int,
+        preferredSpanRows: Int,
+        formFactor: DeviceFormFactor
+    ): Boolean {
+        val shelfOrder = dao.getPlacements(formFactor.name)
+            .count { it.container == PlacementContainer.SHELF.name }
+        dao.insertPlacement(
+            HomePlacementEntity(
+                formFactor = formFactor.name,
+                container = PlacementContainer.SHELF.name,
+                pageIndex = 0,
+                column = 0,
+                row = shelfOrder,
+                dockSlot = -1,
+                packageName = providerPackage,
+                activityName = providerClass,
+                userSerial = 0L,
+                itemType = PlacementItemType.APP_WIDGET.name,
+                spanCols = preferredSpanCols.coerceIn(1, 4),
+                spanRows = preferredSpanRows.coerceIn(1, 4),
+                appWidgetId = appWidgetId
+            )
+        )
+        return true
+    }
+
     suspend fun resizeHomePlacementBounds(
         placement: HomePlacementEntity,
         formFactor: DeviceFormFactor,
@@ -614,7 +644,7 @@ class LauncherWorkspaceRepository(private val dao: LauncherDao) {
         dao.dissolveFolder(placement, folderId)
     }
 
-    suspend fun createCategory(name: String): Long? {
+    suspend fun createCategory(name: String, iconKey: String? = null): Long? {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return null
         val nextOrder = (dao.getCategories().maxOfOrNull { it.sortOrder } ?: -1) + 1
@@ -622,15 +652,16 @@ class LauncherWorkspaceRepository(private val dao: LauncherDao) {
             AppCategoryEntity(
                 name = trimmed,
                 systemKey = null,
-                sortOrder = nextOrder
+                sortOrder = nextOrder,
+                iconKey = iconKey
             )
         )
     }
 
-    suspend fun renameCategory(categoryId: Long, newName: String) {
+    suspend fun updateCategory(categoryId: Long, newName: String, iconKey: String?) {
         val trimmed = newName.trim()
         if (trimmed.isNotEmpty()) {
-            dao.renameCategory(categoryId, trimmed)
+            dao.updateCategory(categoryId, trimmed, iconKey)
         }
     }
 

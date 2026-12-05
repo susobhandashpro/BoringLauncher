@@ -1,6 +1,7 @@
 package com.susobhandash.boringlauncher.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -13,13 +14,21 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
+import androidx.compose.ui.text.font.FontWeight
+import com.susobhandash.boringlauncher.R
 import com.susobhandash.boringlauncher.core.model.FontFamilyPreset
 import com.susobhandash.boringlauncher.core.model.IconShapePreset
+import com.susobhandash.boringlauncher.core.model.NeonAccentPreset
 import com.susobhandash.boringlauncher.core.model.SurfaceStyle
 import com.susobhandash.boringlauncher.data.apps.IconRenderConfig
 
@@ -35,6 +44,7 @@ data class BoringSurfaceTokens(
     val cardBorder: Color,
     val slotOutline: Color,
     val badgeContainer: Color,
+    val badgeContent: Color,
     val contentOnOverlay: Color,
     val mutedOnOverlay: Color
 )
@@ -77,6 +87,7 @@ private val LocalBoringSurfaceTokens = staticCompositionLocalOf {
         cardBorder = Color(0x26FFFFFF),
         slotOutline = Color(0x24FFFFFF),
         badgeContainer = Color(0xB3141416),
+        badgeContent = Color(0xFFF4F4F5),
         contentOnOverlay = Color(0xFFF4F4F5),
         mutedOnOverlay = Color(0xFFB4B4BC)
     )
@@ -96,12 +107,17 @@ private val LocalBoringVisualTokens = staticCompositionLocalOf {
     )
 }
 
+private val LocalFrostedBackdrop = staticCompositionLocalOf<ImageBitmap?> { null }
+
 object BoringThemeTokens {
     val surfaces: BoringSurfaceTokens
         @Composable get() = LocalBoringSurfaceTokens.current
 
     val visuals: BoringVisualTokens
         @Composable get() = LocalBoringVisualTokens.current
+
+    val frostedBackdrop: ImageBitmap?
+        @Composable get() = LocalFrostedBackdrop.current
 }
 
 private val MinimalistLightColors = lightColorScheme(
@@ -134,6 +150,8 @@ private val MinimalistDarkColors = darkColorScheme(
 @Composable
 fun BoringTheme(
     surfaceStyle: SurfaceStyle = SurfaceStyle.MINIMALIST,
+    neonPrimaryArgb: Long = NeonAccentPreset.ELECTRIC_CYAN.primaryArgb,
+    frostedBackdrop: ImageBitmap? = null,
     iconShapePreset: IconShapePreset = IconShapePreset.DEFAULT,
     iconScale: Float = 1.0f,
     iconPackPackage: String? = null,
@@ -148,6 +166,9 @@ fun BoringTheme(
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
+    val neonPalette = remember(neonPrimaryArgb) {
+        deriveNeonPalette(Color(neonPrimaryArgb.toInt()))
+    }
     val colorScheme = when (surfaceStyle) {
         SurfaceStyle.MATERIAL, SurfaceStyle.FLUID_EXPRESSIVE -> {
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
@@ -155,6 +176,7 @@ fun BoringTheme(
         SurfaceStyle.MINIMALIST, SurfaceStyle.FROSTED -> {
             if (darkTheme) MinimalistDarkColors else MinimalistLightColors
         }
+        SurfaceStyle.NEON -> neonPalette.colorScheme
     }
 
     val surfaceTokens = when (surfaceStyle) {
@@ -167,6 +189,7 @@ fun BoringTheme(
                 cardBorder = Color(0x24FFFFFF),
                 slotOutline = Color(0x24FFFFFF),
                 badgeContainer = Color(0xBD121214),
+                badgeContent = Color(0xFFF5F5F7),
                 contentOnOverlay = Color(0xFFF5F5F7),
                 mutedOnOverlay = Color(0xFFB5B6BE)
             )
@@ -179,63 +202,84 @@ fun BoringTheme(
                 cardBorder = Color(0x1F000000),
                 slotOutline = Color(0x2EFFFFFF),
                 badgeContainer = Color(0xCCF4F4F6),
+                badgeContent = Color(0xFF161618),
                 contentOnOverlay = Color(0xFF161618),
                 mutedOnOverlay = Color(0xFF5A5B63)
             )
         }
 
-        // Material stays authentically flat and tonal
+        // Material stays authentically flat, neutral-tonal, and restrained
         SurfaceStyle.MATERIAL -> BoringSurfaceTokens(
             style = surfaceStyle,
-            dockContainer = colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
-            dockBorder = colorScheme.outlineVariant.copy(alpha = 0.55f),
+            dockContainer = colorScheme.surfaceContainerHigh.copy(alpha = 0.95f),
+            dockBorder = colorScheme.outlineVariant.copy(alpha = 0.48f),
             cardContainer = colorScheme.surfaceContainer.copy(alpha = 0.96f),
-            cardBorder = colorScheme.outlineVariant.copy(alpha = 0.50f),
-            slotOutline = colorScheme.onSurface.copy(alpha = 0.16f),
+            cardBorder = colorScheme.outlineVariant.copy(alpha = 0.45f),
+            slotOutline = colorScheme.onSurface.copy(alpha = 0.14f),
             badgeContainer = colorScheme.secondaryContainer,
+            badgeContent = colorScheme.onSecondaryContainer,
             contentOnOverlay = colorScheme.onSurface,
             mutedOnOverlay = colorScheme.onSurfaceVariant
         )
 
-        // Fluid Expressive pairs vibrant tonal containers with luminous primary/tertiary rims
-        SurfaceStyle.FLUID_EXPRESSIVE -> BoringSurfaceTokens(
-            style = surfaceStyle,
-            dockContainer = colorScheme.surfaceContainerLow.copy(alpha = 0.92f),
-            dockBorder = colorScheme.primary.copy(alpha = 0.44f),
-            cardContainer = colorScheme.surfaceContainer.copy(alpha = 0.93f),
-            cardBorder = colorScheme.primary.copy(alpha = 0.34f),
-            slotOutline = colorScheme.primary.copy(alpha = 0.28f),
-            badgeContainer = colorScheme.secondaryContainer.copy(alpha = 0.92f),
-            contentOnOverlay = colorScheme.onSurface,
-            mutedOnOverlay = colorScheme.onSurfaceVariant
-        )
+        // Fluid Expressive uses high-chroma M3 Expressive color-blocking & luminance-safe ink pairs
+        SurfaceStyle.FLUID_EXPRESSIVE -> {
+            val expressiveDock = lerp(
+                colorScheme.primaryContainer,
+                colorScheme.secondaryContainer,
+                0.40f
+            ).copy(alpha = 0.94f)
+            val expressiveCard = lerp(
+                colorScheme.surfaceContainerHigh,
+                colorScheme.primaryContainer,
+                0.56f
+            ).copy(alpha = 0.94f)
+            val cardInk = contrastSafeInk(expressiveCard, colorScheme.onPrimaryContainer, colorScheme.onSurface)
+            BoringSurfaceTokens(
+                style = surfaceStyle,
+                dockContainer = expressiveDock,
+                dockBorder = lerp(colorScheme.primary, colorScheme.tertiary, 0.35f).copy(alpha = 0.72f),
+                cardContainer = expressiveCard,
+                cardBorder = lerp(colorScheme.tertiary, colorScheme.primary, 0.45f).copy(alpha = 0.58f),
+                slotOutline = colorScheme.primary.copy(alpha = 0.42f),
+                badgeContainer = colorScheme.tertiaryContainer.copy(alpha = 0.96f),
+                badgeContent = colorScheme.onTertiaryContainer,
+                contentOnOverlay = cardInk,
+                mutedOnOverlay = cardInk.copy(alpha = 0.76f)
+            )
+        }
 
-        // True milky cool-slate/pearl frost (avoids dark charcoal black-tint muddiness)
+        // Velvety neutral-smoky glass matching Gemini reference (soft etched rim + crisp white ink)
         SurfaceStyle.FROSTED -> if (darkTheme) {
             BoringSurfaceTokens(
                 style = surfaceStyle,
-                dockContainer = Color(0x8E3B4456),
-                dockBorder = Color(0x88FFFFFF),
-                cardContainer = Color(0x9C353E4F),
-                cardBorder = Color(0x75FFFFFF),
-                slotOutline = Color(0x4DFFFFFF),
-                badgeContainer = Color(0x82475267),
-                contentOnOverlay = Color(0xFFF7FAFF),
-                mutedOnOverlay = Color(0xFFD6E0F0)
+                dockContainer = Color(0x4620262E),
+                dockBorder = Color(0x52FFFFFF),
+                cardContainer = Color(0x4A1E242C),
+                cardBorder = Color(0x52FFFFFF),
+                slotOutline = Color(0x3DFFFFFF),
+                badgeContainer = Color(0x4D161B22),
+                badgeContent = Color(0xFFF9FBFF),
+                contentOnOverlay = Color(0xFFF9FBFF),
+                mutedOnOverlay = Color(0xFFD8E1EE)
             )
         } else {
             BoringSurfaceTokens(
                 style = surfaceStyle,
-                dockContainer = Color(0xA6F2F6FC),
-                dockBorder = Color(0xCCFFFFFF),
-                cardContainer = Color(0xB8F5F8FE),
-                cardBorder = Color(0xB8FFFFFF),
+                dockContainer = Color(0x88F4F7FC),
+                dockBorder = Color(0xD8FFFFFF),
+                cardContainer = Color(0x94F1F5FB),
+                cardBorder = Color(0xCCFFFFFF),
                 slotOutline = Color(0x66FFFFFF),
-                badgeContainer = Color(0x96E9EFF8),
-                contentOnOverlay = Color(0xFF151923),
-                mutedOnOverlay = Color(0xFF424B5C)
+                badgeContainer = Color(0x82E3EAF5),
+                badgeContent = Color(0xFF141822),
+                contentOnOverlay = Color(0xFF141822),
+                mutedOnOverlay = Color(0xFF3E4759)
             )
         }
+
+        // Deep OLED obsidian glass with user-chosen neon primary & derived secondary highlights
+        SurfaceStyle.NEON -> neonPalette.surfaceTokens
     }
 
     val dynamicPalette = remember(context, darkTheme) {
@@ -254,13 +298,7 @@ fun BoringTheme(
         showHomeLabels = showHomeLabels
     )
 
-    val resolvedFontFamily = when (fontPreset) {
-        FontFamilyPreset.SYSTEM -> FontFamily.Default
-        FontFamilyPreset.SANS_CLEAN -> FontFamily.SansSerif
-        FontFamilyPreset.SERIF_EDITORIAL -> FontFamily.Serif
-        FontFamilyPreset.MONOSPACE_TECH -> FontFamily.Monospace
-        FontFamilyPreset.CUSTOM -> customFontFamily ?: FontFamily.Default
-    }
+    val resolvedFontFamily = presetFontFamily(fontPreset, customFontFamily)
 
     val scaledTypography = remember(resolvedFontFamily, fontScale) {
         buildScaledTypography(resolvedFontFamily, fontScale)
@@ -268,7 +306,8 @@ fun BoringTheme(
 
     CompositionLocalProvider(
         LocalBoringSurfaceTokens provides surfaceTokens,
-        LocalBoringVisualTokens provides visualTokens
+        LocalBoringVisualTokens provides visualTokens,
+        LocalFrostedBackdrop provides frostedBackdrop
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
@@ -276,6 +315,132 @@ fun BoringTheme(
             content = content
         )
     }
+}
+
+private data class DerivedNeonPalette(
+    val colorScheme: ColorScheme,
+    val surfaceTokens: BoringSurfaceTokens
+)
+
+private fun contrastSafeInk(background: Color, preferred: Color, fallback: Color): Color {
+    val bgLum = background.luminance()
+    val prefDiff = kotlin.math.abs(bgLum - preferred.luminance())
+    val fallDiff = kotlin.math.abs(bgLum - fallback.luminance())
+    return when {
+        prefDiff >= 0.30f -> preferred
+        fallDiff >= 0.30f -> fallback
+        bgLum > 0.46f -> Color(0xFF14121C)
+        else -> Color(0xFFF8F4FF)
+    }
+}
+
+private fun contrastInkFor(background: Color): Color =
+    if (background.luminance() > 0.46f) Color(0xFF071018) else Color(0xFFF4FBFF)
+
+private fun deriveNeonPalette(primaryColor: Color): DerivedNeonPalette {
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(primaryColor.toArgb(), hsv)
+    val hue = hsv[0]
+    val secondaryColor = Color(
+        android.graphics.Color.HSVToColor(
+            floatArrayOf((hue + 40f) % 360f, (hsv[1] * 0.88f).coerceIn(0.65f, 1f), 1f)
+        )
+    )
+    val tertiaryColor = Color(
+        android.graphics.Color.HSVToColor(
+            floatArrayOf((hue + 155f) % 360f, (hsv[1] * 0.85f).coerceIn(0.60f, 1f), 0.96f)
+        )
+    )
+
+    val obsidianBg = lerp(Color(0xFF05080D), primaryColor, 0.04f)
+    val cardBase = lerp(Color(0xFF0A121D), primaryColor, 0.08f)
+    val surfaceHigh = lerp(Color(0xFF101B2B), primaryColor, 0.14f)
+    val containerTint = lerp(Color(0xFF0B1826), primaryColor, 0.24f)
+    val onPrimaryInk = contrastInkFor(primaryColor)
+    val onSecondaryInk = contrastInkFor(secondaryColor)
+
+    val scheme = darkColorScheme(
+        primary = primaryColor,
+        onPrimary = onPrimaryInk,
+        primaryContainer = containerTint,
+        onPrimaryContainer = Color(0xFFF2FBFF),
+        secondary = secondaryColor,
+        onSecondary = onSecondaryInk,
+        secondaryContainer = lerp(Color(0xFF0E1A28), secondaryColor, 0.22f),
+        onSecondaryContainer = Color(0xFFF2FBFF),
+        tertiary = tertiaryColor,
+        onTertiary = contrastInkFor(tertiaryColor),
+        background = obsidianBg,
+        onBackground = Color(0xFFF2FBFF),
+        surface = obsidianBg,
+        onSurface = Color(0xFFF2FBFF),
+        surfaceContainer = cardBase,
+        surfaceContainerLow = lerp(Color(0xFF070C14), primaryColor, 0.05f),
+        surfaceContainerHigh = surfaceHigh,
+        surfaceContainerHighest = lerp(Color(0xFF152438), primaryColor, 0.18f),
+        surfaceVariant = surfaceHigh,
+        onSurfaceVariant = lerp(Color(0xFF9FB4C8), primaryColor, 0.22f),
+        outline = primaryColor.copy(alpha = 0.62f),
+        outlineVariant = primaryColor.copy(alpha = 0.30f)
+    )
+
+    val tokens = BoringSurfaceTokens(
+        style = SurfaceStyle.NEON,
+        dockContainer = cardBase.copy(alpha = 0.88f),
+        dockBorder = primaryColor.copy(alpha = 0.82f),
+        cardContainer = cardBase.copy(alpha = 0.86f),
+        cardBorder = primaryColor.copy(alpha = 0.70f),
+        slotOutline = primaryColor.copy(alpha = 0.36f),
+        badgeContainer = containerTint.copy(alpha = 0.92f),
+        badgeContent = Color(0xFFF2FBFF),
+        contentOnOverlay = Color(0xFFF2FBFF),
+        mutedOnOverlay = lerp(Color(0xFFA7BCCF), primaryColor, 0.20f)
+    )
+
+    return DerivedNeonPalette(colorScheme = scheme, surfaceTokens = tokens)
+}
+
+private val MontserratFontFamily = FontFamily(
+    Font(
+        resId = R.font.montserrat_variable,
+        weight = FontWeight.Normal,
+        variationSettings = FontVariation.Settings(FontVariation.weight(400))
+    ),
+    Font(
+        resId = R.font.montserrat_variable,
+        weight = FontWeight.Medium,
+        variationSettings = FontVariation.Settings(FontVariation.weight(500))
+    ),
+    Font(
+        resId = R.font.montserrat_variable,
+        weight = FontWeight.SemiBold,
+        variationSettings = FontVariation.Settings(FontVariation.weight(600))
+    ),
+    Font(
+        resId = R.font.montserrat_variable,
+        weight = FontWeight.Bold,
+        variationSettings = FontVariation.Settings(FontVariation.weight(700))
+    )
+)
+
+private val PoppinsFontFamily = FontFamily(
+    Font(R.font.poppins_regular, FontWeight.Normal),
+    Font(R.font.poppins_medium, FontWeight.Medium),
+    Font(R.font.poppins_semibold, FontWeight.SemiBold),
+    Font(R.font.poppins_bold, FontWeight.Bold)
+)
+
+fun presetFontFamily(
+    preset: FontFamilyPreset,
+    customFontFamily: FontFamily? = null
+): FontFamily = when (preset) {
+    FontFamilyPreset.SYSTEM -> FontFamily.Default
+    FontFamilyPreset.MONTSERRAT -> MontserratFontFamily
+    FontFamilyPreset.POPPINS -> PoppinsFontFamily
+    FontFamilyPreset.SANS_CLEAN -> FontFamily.SansSerif
+    FontFamilyPreset.SERIF_EDITORIAL -> FontFamily.Serif
+    FontFamilyPreset.MONOSPACE_TECH -> FontFamily.Monospace
+    FontFamilyPreset.CUSTOM -> customFontFamily ?: FontFamily.Default
 }
 
 private fun buildScaledTypography(fontFamily: FontFamily, scale: Float): Typography {

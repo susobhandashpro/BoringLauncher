@@ -19,8 +19,10 @@ import com.susobhandash.boringlauncher.core.model.DrawerViewMode
 import com.susobhandash.boringlauncher.core.model.FontFamilyPreset
 import com.susobhandash.boringlauncher.core.model.GridSpec
 import com.susobhandash.boringlauncher.core.model.IconShapePreset
+import com.susobhandash.boringlauncher.core.model.NeonAccentPreset
 import com.susobhandash.boringlauncher.core.model.SurfaceStyle
 import com.susobhandash.boringlauncher.core.model.WallpaperScheduleMode
+import com.susobhandash.boringlauncher.core.model.WallpaperSourceMode
 import com.susobhandash.boringlauncher.core.model.WallpaperTarget
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -49,12 +51,16 @@ data class LauncherPreferences(
     val fontScale: Float = 1.0f,
     val showHomeLabels: Boolean = true,
     val wallpaperEngineEnabled: Boolean = false,
+    val wallpaperSourceMode: WallpaperSourceMode = WallpaperSourceMode.LOCAL_FOLDER,
     val wallpaperFolderUri: String? = null,
     val wallpaperFolderName: String? = null,
+    val wallpaperMuzeiAuthority: String? = null,
+    val wallpaperMuzeiLabel: String? = null,
     val wallpaperScheduleMode: WallpaperScheduleMode = WallpaperScheduleMode.DAY_NIGHT,
     val wallpaperIntervalHours: Int = 6,
     val wallpaperTarget: WallpaperTarget = WallpaperTarget.BOTH,
     val wallpaperScrimAlpha: Float = 0.0f,
+    val wallpaperBlurDp: Float = 0.0f,
     val wallpaperLastSlot: String? = null,
     val wallpaperLastIndex: Int = -1,
     val wallpaperLastAppliedEpochMs: Long = 0L,
@@ -64,7 +70,12 @@ data class LauncherPreferences(
     val dockOpacity: Float = 0.65f,
     val dockCorners: DockCornerPreset = DockCornerPreset.SOFT,
     val dockShowLabels: Boolean = false,
-    val drawerViewMode: DrawerViewMode = DrawerViewMode.ALPHABETICAL
+    val drawerViewMode: DrawerViewMode = DrawerViewMode.ALPHABETICAL,
+    val lastDrawerCategoryId: Long? = null,
+    val showDrawerCategoryLabels: Boolean = true,
+    val neonPrimaryArgb: Long = NeonAccentPreset.ELECTRIC_CYAN.primaryArgb,
+    val shelfEnabled: Boolean = true,
+    val shelfHiddenCardIds: Set<String> = emptySet()
 ) {
     fun gridFor(formFactor: DeviceFormFactor): GridSpec = when (formFactor) {
         DeviceFormFactor.PHONE -> phoneGrid
@@ -103,6 +114,10 @@ class LauncherPreferencesRepository(private val context: Context) {
         val fontPreset = prefs[KEY_FONT_PRESET]
             ?.let { raw -> FontFamilyPreset.entries.firstOrNull { it.name == raw } }
             ?: FontFamilyPreset.SYSTEM
+
+        val wallpaperSourceMode = prefs[KEY_WALLPAPER_SOURCE_MODE]
+            ?.let { raw -> WallpaperSourceMode.entries.firstOrNull { it.name == raw } }
+            ?: WallpaperSourceMode.LOCAL_FOLDER
 
         val scheduleMode = prefs[KEY_WALLPAPER_MODE]
             ?.let { raw -> WallpaperScheduleMode.entries.firstOrNull { it.name == raw } }
@@ -145,12 +160,16 @@ class LauncherPreferencesRepository(private val context: Context) {
             fontScale = (prefs[KEY_FONT_SCALE] ?: 1.0f).coerceIn(0.85f, 1.25f),
             showHomeLabels = prefs[KEY_SHOW_HOME_LABELS] ?: true,
             wallpaperEngineEnabled = prefs[KEY_WALLPAPER_ENABLED] ?: false,
+            wallpaperSourceMode = wallpaperSourceMode,
             wallpaperFolderUri = prefs[KEY_WALLPAPER_FOLDER_URI]?.takeIf { it.isNotBlank() },
             wallpaperFolderName = prefs[KEY_WALLPAPER_FOLDER_NAME]?.takeIf { it.isNotBlank() },
+            wallpaperMuzeiAuthority = prefs[KEY_WALLPAPER_MUZEI_AUTH]?.takeIf { it.isNotBlank() },
+            wallpaperMuzeiLabel = prefs[KEY_WALLPAPER_MUZEI_LABEL]?.takeIf { it.isNotBlank() },
             wallpaperScheduleMode = scheduleMode,
             wallpaperIntervalHours = (prefs[KEY_WALLPAPER_INTERVAL_HOURS] ?: 6).coerceIn(1, 24),
             wallpaperTarget = target,
             wallpaperScrimAlpha = (prefs[KEY_WALLPAPER_SCRIM] ?: 0.0f).coerceIn(0.0f, 0.55f),
+            wallpaperBlurDp = (prefs[KEY_WALLPAPER_BLUR_DP] ?: 0.0f).coerceIn(0.0f, 25.0f),
             wallpaperLastSlot = prefs[KEY_WALLPAPER_LAST_SLOT],
             wallpaperLastIndex = prefs[KEY_WALLPAPER_LAST_INDEX] ?: -1,
             wallpaperLastAppliedEpochMs = prefs[KEY_WALLPAPER_LAST_APPLIED_MS] ?: 0L,
@@ -160,7 +179,17 @@ class LauncherPreferencesRepository(private val context: Context) {
             dockOpacity = (prefs[KEY_DOCK_OPACITY] ?: 0.65f).coerceIn(0.20f, 0.98f),
             dockCorners = dockCorners,
             dockShowLabels = prefs[KEY_DOCK_SHOW_LABELS] ?: false,
-            drawerViewMode = drawerViewMode
+            drawerViewMode = drawerViewMode,
+            lastDrawerCategoryId = prefs[KEY_DRAWER_LAST_CATEGORY_ID]?.takeIf { it >= 0L },
+            showDrawerCategoryLabels = prefs[KEY_DRAWER_CATEGORY_LABELS] ?: true,
+            neonPrimaryArgb = prefs[KEY_NEON_PRIMARY_ARGB] ?: NeonAccentPreset.ELECTRIC_CYAN.primaryArgb,
+            shelfEnabled = prefs[KEY_SHELF_ENABLED] ?: true,
+            shelfHiddenCardIds = prefs[KEY_SHELF_HIDDEN_CARDS]
+                ?.split(',')
+                ?.map { it.trim() }
+                ?.filter { it.isNotEmpty() }
+                ?.toSet()
+                ?: emptySet()
         )
     }
 
@@ -293,6 +322,33 @@ class LauncherPreferencesRepository(private val context: Context) {
         }
     }
 
+    suspend fun setWallpaperBlurDp(blurDp: Float) {
+        context.launcherDataStore.edit { prefs ->
+            prefs[KEY_WALLPAPER_BLUR_DP] = blurDp.coerceIn(0.0f, 25.0f)
+        }
+    }
+
+    suspend fun setWallpaperSourceMode(mode: WallpaperSourceMode) {
+        context.launcherDataStore.edit { prefs ->
+            prefs[KEY_WALLPAPER_SOURCE_MODE] = mode.name
+        }
+    }
+
+    suspend fun setWallpaperMuzeiProvider(authority: String?, label: String?) {
+        context.launcherDataStore.edit { prefs ->
+            if (authority.isNullOrBlank()) {
+                prefs.remove(KEY_WALLPAPER_MUZEI_AUTH)
+                prefs.remove(KEY_WALLPAPER_MUZEI_LABEL)
+            } else {
+                prefs[KEY_WALLPAPER_MUZEI_AUTH] = authority
+                prefs[KEY_WALLPAPER_MUZEI_LABEL] = label ?: authority
+                prefs[KEY_WALLPAPER_SOURCE_MODE] = WallpaperSourceMode.MUZEI_PROVIDER.name
+            }
+            prefs.remove(KEY_WALLPAPER_LAST_SLOT)
+            prefs[KEY_WALLPAPER_LAST_INDEX] = -1
+        }
+    }
+
     suspend fun recordWallpaperApplied(slot: String?, index: Int, appliedAtEpochMs: Long) {
         context.launcherDataStore.edit { prefs ->
             if (slot != null) prefs[KEY_WALLPAPER_LAST_SLOT] = slot else prefs.remove(KEY_WALLPAPER_LAST_SLOT)
@@ -343,6 +399,47 @@ class LauncherPreferencesRepository(private val context: Context) {
         }
     }
 
+    suspend fun setLastDrawerCategoryId(categoryId: Long?) {
+        context.launcherDataStore.edit { prefs ->
+            if (categoryId == null) {
+                prefs.remove(KEY_DRAWER_LAST_CATEGORY_ID)
+            } else {
+                prefs[KEY_DRAWER_LAST_CATEGORY_ID] = categoryId
+            }
+        }
+    }
+
+    suspend fun setShowDrawerCategoryLabels(show: Boolean) {
+        context.launcherDataStore.edit { prefs ->
+            prefs[KEY_DRAWER_CATEGORY_LABELS] = show
+        }
+    }
+
+    suspend fun setNeonPrimaryArgb(argb: Long) {
+        context.launcherDataStore.edit { prefs ->
+            prefs[KEY_NEON_PRIMARY_ARGB] = argb
+        }
+    }
+
+    suspend fun setShelfEnabled(enabled: Boolean) {
+        context.launcherDataStore.edit { prefs ->
+            prefs[KEY_SHELF_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setShelfCardHidden(cardId: String, hidden: Boolean) {
+        context.launcherDataStore.edit { prefs ->
+            val current = prefs[KEY_SHELF_HIDDEN_CARDS]
+                ?.split(',')
+                ?.map { it.trim() }
+                ?.filter { it.isNotEmpty() }
+                ?.toMutableSet()
+                ?: mutableSetOf()
+            if (hidden) current += cardId else current -= cardId
+            prefs[KEY_SHELF_HIDDEN_CARDS] = current.joinToString(",")
+        }
+    }
+
     suspend fun updateGridSpec(formFactor: DeviceFormFactor, grid: GridSpec) {
         context.launcherDataStore.edit { prefs ->
             when (formFactor) {
@@ -385,12 +482,16 @@ class LauncherPreferencesRepository(private val context: Context) {
         private val KEY_FONT_SCALE = floatPreferencesKey("font_scale")
         private val KEY_SHOW_HOME_LABELS = booleanPreferencesKey("show_home_labels")
         private val KEY_WALLPAPER_ENABLED = booleanPreferencesKey("wallpaper_enabled")
+        private val KEY_WALLPAPER_SOURCE_MODE = stringPreferencesKey("wallpaper_source_mode")
         private val KEY_WALLPAPER_FOLDER_URI = stringPreferencesKey("wallpaper_folder_uri")
         private val KEY_WALLPAPER_FOLDER_NAME = stringPreferencesKey("wallpaper_folder_name")
+        private val KEY_WALLPAPER_MUZEI_AUTH = stringPreferencesKey("wallpaper_muzei_authority")
+        private val KEY_WALLPAPER_MUZEI_LABEL = stringPreferencesKey("wallpaper_muzei_label")
         private val KEY_WALLPAPER_MODE = stringPreferencesKey("wallpaper_schedule_mode")
         private val KEY_WALLPAPER_INTERVAL_HOURS = intPreferencesKey("wallpaper_interval_hours")
         private val KEY_WALLPAPER_TARGET = stringPreferencesKey("wallpaper_target")
         private val KEY_WALLPAPER_SCRIM = floatPreferencesKey("wallpaper_scrim_alpha")
+        private val KEY_WALLPAPER_BLUR_DP = floatPreferencesKey("wallpaper_blur_dp")
         private val KEY_WALLPAPER_LAST_SLOT = stringPreferencesKey("wallpaper_last_slot")
         private val KEY_WALLPAPER_LAST_INDEX = intPreferencesKey("wallpaper_last_index")
         private val KEY_WALLPAPER_LAST_APPLIED_MS = longPreferencesKey("wallpaper_last_applied_ms")
@@ -401,5 +502,10 @@ class LauncherPreferencesRepository(private val context: Context) {
         private val KEY_DOCK_CORNERS = stringPreferencesKey("dock_corners")
         private val KEY_DOCK_SHOW_LABELS = booleanPreferencesKey("dock_show_labels")
         private val KEY_DRAWER_VIEW_MODE = stringPreferencesKey("drawer_view_mode")
+        private val KEY_DRAWER_LAST_CATEGORY_ID = longPreferencesKey("drawer_last_category_id")
+        private val KEY_DRAWER_CATEGORY_LABELS = booleanPreferencesKey("drawer_category_labels")
+        private val KEY_NEON_PRIMARY_ARGB = longPreferencesKey("neon_primary_argb")
+        private val KEY_SHELF_ENABLED = booleanPreferencesKey("shelf_enabled")
+        private val KEY_SHELF_HIDDEN_CARDS = stringPreferencesKey("shelf_hidden_cards")
     }
 }

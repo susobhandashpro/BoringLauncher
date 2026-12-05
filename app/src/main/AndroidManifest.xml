@@ -2,8 +2,12 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.SET_WALLPAPER" />
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <uses-permission android:name="android.permission.ACCESS_HIDDEN_PROFILES" />
+    <uses-permission android:name="com.google.android.apps.muzei.api.ACCESS_PROVIDER" />
 
     <queries>
+        <package android:name="net.nurik.roman.muzei" />
         <package android:name="ginlemon.iconpackstudio" />
         <package android:name="ginlemon.iconpackstudio.exported" />
         <intent>
@@ -42,6 +46,9 @@
         </intent>
         <intent>
             <action android:name="com.novalauncher.THEME" />
+        </intent>
+        <intent>
+            <action android:name="com.google.android.apps.muzei.api.MuzeiArtProvider" />
         </intent>
         <intent>
             <action android:name="com.anddoes.launcher.THEME" />
@@ -110,6 +117,16 @@
             <meta-data
                 android:name="android.accessibilityservice"
                 android:resource="@xml/accessibility_service_config" />
+        </service>
+
+        <service
+            android:name=".data.notifications.ShelfNotificationTracker"
+            android:exported="true"
+            android:label="BoringLauncher Shelf Notifications"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
         </service>
     </application>
 
