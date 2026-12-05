@@ -106,3 +106,9 @@ B3-01–B3-07 address owner feedback: light Frosted material, settings/search/or
 ## Build 4 (2026-12-05)
 
 B4-01–B4-08 consolidate reusable glass/inactive/selected roles and crisp typography; expand category icons; refine home/settings chrome; add photo tap directions, double-tap viewing and manual slideshow mode. Owner authorized Debug install plus commit/push. Automated/runtime acceptance remains deferred.
+
+---
+
+## v0.3.0 Build 5 — UI Refinements & Minimal Mode (2026-12-06)
+
+Implements the three drawer UI refinements (`Edit Category` bordered Save pill, concentric `A–Z`/`Categories` segmented roundness, rounded Category three-dot trigger & menu) and the reversible four-screen Minimal Mode & timed Focus shell (`MM-01`–`MM-06`). Unit tests (29/29) pass and Debug APK v0.3.0 Build 5 is installed & UI-verified in-place on Pixel 6a.

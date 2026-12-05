@@ -5,9 +5,11 @@ import com.susobhandash.boringlauncher.data.apps.InstalledAppsRepository
 import com.susobhandash.boringlauncher.data.db.BoringDatabase
 import com.susobhandash.boringlauncher.data.icons.IconPackManager
 import com.susobhandash.boringlauncher.data.preferences.LauncherPreferencesRepository
+import com.susobhandash.boringlauncher.data.usage.UsageStatsRepository
 import com.susobhandash.boringlauncher.data.wallpaper.WallpaperEngine
 import com.susobhandash.boringlauncher.data.widgets.LauncherWidgetHost
 import com.susobhandash.boringlauncher.data.workspace.LauncherWorkspaceRepository
+import com.susobhandash.boringlauncher.system.MinimalSoundController
 import com.susobhandash.boringlauncher.system.TorchController
 
 /**
@@ -38,6 +40,12 @@ class BoringApplication : Application() {
     lateinit var wallpaperEngine: WallpaperEngine
         private set
 
+    lateinit var usageStatsRepository: UsageStatsRepository
+        private set
+
+    lateinit var minimalSoundController: MinimalSoundController
+        private set
+
     override fun onCreate() {
         super.onCreate()
         preferencesRepository = LauncherPreferencesRepository(applicationContext)
@@ -49,5 +57,7 @@ class BoringApplication : Application() {
         widgetHost = LauncherWidgetHost(applicationContext)
         torchController = TorchController(applicationContext)
         wallpaperEngine = WallpaperEngine(applicationContext, preferencesRepository)
+        usageStatsRepository = UsageStatsRepository(applicationContext)
+        minimalSoundController = MinimalSoundController(applicationContext)
     }
 }

@@ -37,6 +37,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.CenterFocusStrong
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.ExpandMore
@@ -177,6 +178,7 @@ fun LauncherSettingsSheet(
     onOpenAccessibilitySettings: () -> Unit,
     onRequestDefaultHome: () -> Unit,
     onOpenHomeSettings: () -> Unit,
+    onEnterMinimalMode: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val tokens = BoringThemeTokens.surfaces
@@ -321,6 +323,46 @@ fun LauncherSettingsSheet(
                             text = "New Folder",
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+
+            // Quick entry into Minimal Mode (preserves regular aesthetic & layout)
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.62f),
+                border = BorderStroke(1.dp, tokens.cardBorder),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .clickable {
+                        onDismiss()
+                        onEnterMinimalMode()
+                    }
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.CenterFocusStrong,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Enter Minimal Mode",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "Four-screen calm instrument shell with timed Focus",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f)
                         )
                     }
                 }
@@ -729,6 +771,29 @@ fun LauncherSettingsSheet(
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Switch(checked = preferences.reducedEffects, onCheckedChange = onSetReducedEffects)
+                }
+
+                HorizontalDivider()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Minimal Mode", style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            text = "Switch to the distraction-free instrument shell; your regular layout and theme remain saved",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    OutlinedButton(onClick = {
+                        onDismiss()
+                        onEnterMinimalMode()
+                    }) {
+                        Text("Switch")
+                    }
                 }
 
                 if (preferences.surfaceStyle == SurfaceStyle.NEON) {

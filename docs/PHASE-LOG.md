@@ -213,3 +213,26 @@ Detailed record of completed phases, UX/usability passes, and verified build mil
 - In-place `adb install -r` succeeded on Pixel 6a; installed package metadata confirms Build 4. No uninstall/data clear or UI interaction.
 - Owner authorized committing/pushing the cumulative Builds 2–4 source/docs changes to the existing `susobhandashpro/BoringLauncher` main branch. Remote was fetched with no intervening commits. Final synchronization evidence is recorded in the chat/local delivery metadata.
 - APKs, captures, hardware device identifiers and local thread bookmarks are excluded from Git. No CI workflow is configured in this repository. Runtime/visual and automated acceptance remain deferred.
+
+---
+
+## v0.3.0 Build 5 — Drawer Refinements & Four-Screen Minimal Mode (`2026-12-06`)
+
+**Requested / implemented:**
+- **Three Regular-Theme Drawer Refinements (`ThemedLauncherDialog.kt`, `AppDrawerOverlay.kt`):**
+  - Added bordered rounded Save/Create confirm action (`ThemedActionPill` `outlinedConfirm = true`) matching `Cancel` styling with shadow-free text.
+  - Matched `DrawerTopHeader` segmented container (`24dp` / `14dp` flat Material) and `ModePill` tabs (`4dp` inset, concentric `20dp` / `10dp` corners, transparent unselected pills on unified track).
+  - Upgraded the Category three-dot trigger (`48dp` target, `38dp` rounded surface-role pill) and `DropdownMenu` (`22dp` / `16dp` rounded popup, surface-role container, `1dp` border, leading icons, shadow-free labels).
+- **Minimal Mode & Timed Focus (`MinimalModels.kt`, `LauncherPreferencesRepository.kt`, `ShelfNotificationTracker.kt`, `UsageStatsRepository.kt`, `MinimalSoundController.kt`, `MinimalSystemActions.kt`, `ui/minimal/*`, `MainActivity.kt`, `LauncherSettingsSheet.kt`):**
+  - Independent `LauncherMode` & `MinimalPreferences` stored separately from regular `SurfaceStyle` and home/dock/folder/category layouts; entry from Regular Settings (top quick action & `Surface Aesthetic`), exit via `Return to Regular Launcher` on Screen 4.
+  - Pure AMOLED black (`#000000`) Dark and eggshell cream-white (`#F5F2EA`) Light matte palettes with restrained orange accent (`#FF6B35` / `#DC4A1C`), system bar icon adaptation, and tab-only compact 4-icon bottom pill dock.
+  - **Clock & Sound (`MM-02`):** System 12/24h digital clock (opens Clock), month/year dot, locale week strip (opens Calendar), rotary Media/Ring volume dial with `-`/`+` buttons, and Ring/Vibrate/Silent segmented control synced with `AudioManager` & Notification Policy Access handling.
+  - **Essentials & Tools (`MM-03`):** Configurable `6`/`9` name-first slots with monochrome icons & edit/replace/remove dialogs, 7-segment monotonic/reboot-aware Stopwatch with Laps, and Torch / Android Settings / Calculator (+ replacement picker) row.
+  - **Apps & Notifications (`MM-04`):** Deduplicated group-summary-aware active notification stack (app + count cards, expandable items, real content intents) above a typographic A–Z app list preserving search, hidden apps, Private Space, and `AppActionSheet`.
+  - **Appearance, Usage & Timed Focus (`MM-05`, `MM-06`):** Light/Dark switcher, local-timezone `UsageEvents` today summary, timed Focus (`15m`/`25m`/`45m`/`60m`/`Custom`) hiding Screens 1–3, replacing the dock with a non-tappable `"Focusing · MM:SS"` status pill, concealing notifications visually and semantically until tapped (re-concealing on background/lock/new session), and leaving calls/ringer/DND untouched.
+
+### Build 5 verification & delivery evidence
+- `testDebugUnitTest`: 29 unit tests across 12 suites passing (`failures=0`, `errors=0`, `skipped=0`), including new `MinimalModelsTest`, `NotificationStackHelperTest`, and `UsageStatsAggregatorTest`.
+- `assembleDebug`: `versionName = "0.3.0"`, `versionCode = 5` (APK size `73,433,471` bytes, SHA-256 `243FF8EC13BCC0725795495AD6E5B081FF6E4C7F877531F8E170AE0EFA16F005`), installed in-place (`adb install -r`) on connected Pixel 6a without clearing data.
+- Device UI hierarchy & runtime verification on Pixel 6a confirmed zero fatal logcat errors, Regular Drawer refinements (`A–Z`/`Categories` tabs, rounded Category overflow popup, bordered `Edit Category` Save pill), all four Minimal Mode screens, clean `UsageStats` app labels, 48dp volume controls, active Focus dock replacement (`Focusing · MM:SS`), semantic notification concealment, and intact restoration of the Regular Home layout.
+- Source and docs committed & pushed to `origin/main` as authorized.

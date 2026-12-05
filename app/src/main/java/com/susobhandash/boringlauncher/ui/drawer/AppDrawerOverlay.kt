@@ -53,14 +53,14 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Label
+import androidx.compose.material.icons.automirrored.outlined.LabelOff
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.Label
-import androidx.compose.material.icons.outlined.LabelOff
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.Shield
@@ -95,7 +95,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.TextButton
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -680,18 +679,186 @@ fun AppDrawerOverlay(
                                         }
                                     }
 
+                                    val controls = launcherControlColors()
+                                    val menuInteraction = remember { MutableInteractionSource() }
+                                    val menuTriggerShape = rememberExpressivePressShape(
+                                        interactionSource = menuInteraction,
+                                        restingCorner = if (tokens.style == SurfaceStyle.MATERIAL) 12.dp else 16.dp,
+                                        pressedCorner = 10.dp,
+                                        flatCorner = 12.dp
+                                    )
+                                    val menuCorner = adaptiveCardCorner(22.dp)
+                                    val menuContainer = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.985f)
+
                                     Box {
-                                        IconButton(onClick = { showCategoryMenu = true }) {
-                                            Icon(Icons.Outlined.MoreHoriz, "Category options", tint = tokens.contentOnOverlay)
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .semantics(mergeDescendants = true) {
+                                                    contentDescription = "Category options"
+                                                }
+                                                .clickable(
+                                                    interactionSource = menuInteraction,
+                                                    indication = null,
+                                                    onClick = {
+                                                        haptics.tap()
+                                                        showCategoryMenu = true
+                                                    }
+                                                )
+                                        ) {
+                                            Surface(
+                                                shape = menuTriggerShape,
+                                                color = if (showCategoryMenu) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    controls.inactive
+                                                },
+                                                border = BorderStroke(
+                                                    width = 1.dp,
+                                                    color = if (showCategoryMenu) {
+                                                        MaterialTheme.colorScheme.primary
+                                                    } else {
+                                                        controls.border
+                                                    }
+                                                ),
+                                                modifier = Modifier
+                                                    .size(38.dp)
+                                                    .tactilePressScale(menuInteraction, pressedScale = 0.92f)
+                                                    .clip(menuTriggerShape)
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Icon(
+                                                        imageVector = Icons.Outlined.MoreHoriz,
+                                                        contentDescription = null,
+                                                        tint = if (showCategoryMenu) {
+                                                            MaterialTheme.colorScheme.onPrimary
+                                                        } else {
+                                                            controls.onInactive
+                                                        },
+                                                        modifier = Modifier.size(19.dp)
+                                                    )
+                                                }
+                                            }
                                         }
-                                        DropdownMenu(expanded = showCategoryMenu, onDismissRequest = { showCategoryMenu = false }) {
-                                            DropdownMenuItem(text = { Text("Organize apps") }, onClick = { showCategoryMenu = false; showOrganizerSheet = true })
-                                            DropdownMenuItem(text = { Text(if (showCategoryLabels) "Hide category names" else "Show category names") }, onClick = {
-                                                showCategoryMenu = false; onToggleCategoryLabels(!showCategoryLabels)
-                                            })
+                                        DropdownMenu(
+                                            expanded = showCategoryMenu,
+                                            onDismissRequest = { showCategoryMenu = false },
+                                            shape = RoundedCornerShape(menuCorner),
+                                            containerColor = menuContainer,
+                                            border = BorderStroke(1.dp, controls.border),
+                                            shadowElevation = 6.dp
+                                        ) {
+                                            val itemShape = RoundedCornerShape(if (tokens.style == SurfaceStyle.MATERIAL) 10.dp else 14.dp)
+                                            DropdownMenuItem(
+                                                text = {
+                                                    Text(
+                                                        text = "Organize apps",
+                                                        style = MaterialTheme.typography.labelLarge,
+                                                        color = controls.onInactive,
+                                                        fontWeight = FontWeight.Medium
+                                                    )
+                                                },
+                                                leadingIcon = {
+                                                    Icon(
+                                                        imageVector = Icons.Outlined.Tune,
+                                                        contentDescription = null,
+                                                        tint = controls.secondary,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                },
+                                                onClick = {
+                                                    showCategoryMenu = false
+                                                    showOrganizerSheet = true
+                                                },
+                                                modifier = Modifier
+                                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                                    .clip(itemShape)
+                                            )
+                                            DropdownMenuItem(
+                                                text = {
+                                                    Text(
+                                                        text = if (showCategoryLabels) "Hide category names" else "Show category names",
+                                                        style = MaterialTheme.typography.labelLarge,
+                                                        color = controls.onInactive,
+                                                        fontWeight = FontWeight.Medium
+                                                    )
+                                                },
+                                                leadingIcon = {
+                                                    Icon(
+                                                        imageVector = if (showCategoryLabels) {
+                                                            Icons.AutoMirrored.Outlined.LabelOff
+                                                        } else {
+                                                            Icons.AutoMirrored.Outlined.Label
+                                                        },
+                                                        contentDescription = null,
+                                                        tint = controls.secondary,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                },
+                                                onClick = {
+                                                    showCategoryMenu = false
+                                                    onToggleCategoryLabels(!showCategoryLabels)
+                                                },
+                                                modifier = Modifier
+                                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                                    .clip(itemShape)
+                                            )
                                             if (!showUncategorized && selectedCategory != null) {
-                                                DropdownMenuItem(text = { Text("Edit category") }, onClick = { showCategoryMenu = false; editingCategory = selectedCategory })
-                                                DropdownMenuItem(text = { Text("Delete category", color = MaterialTheme.colorScheme.error) }, onClick = { showCategoryMenu = false; deletingCategoryConfirm = selectedCategory })
+                                                HorizontalDivider(
+                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                                    color = controls.border.copy(alpha = 0.55f)
+                                                )
+                                                DropdownMenuItem(
+                                                    text = {
+                                                        Text(
+                                                            text = "Edit category",
+                                                            style = MaterialTheme.typography.labelLarge,
+                                                            color = controls.onInactive,
+                                                            fontWeight = FontWeight.Medium
+                                                        )
+                                                    },
+                                                    leadingIcon = {
+                                                        Icon(
+                                                            imageVector = Icons.Outlined.Edit,
+                                                            contentDescription = null,
+                                                            tint = controls.secondary,
+                                                            modifier = Modifier.size(18.dp)
+                                                        )
+                                                    },
+                                                    onClick = {
+                                                        showCategoryMenu = false
+                                                        editingCategory = selectedCategory
+                                                    },
+                                                    modifier = Modifier
+                                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                                        .clip(itemShape)
+                                                )
+                                                DropdownMenuItem(
+                                                    text = {
+                                                        Text(
+                                                            text = "Delete category",
+                                                            style = MaterialTheme.typography.labelLarge,
+                                                            color = MaterialTheme.colorScheme.error,
+                                                            fontWeight = FontWeight.SemiBold
+                                                        )
+                                                    },
+                                                    leadingIcon = {
+                                                        Icon(
+                                                            imageVector = Icons.Outlined.Delete,
+                                                            contentDescription = null,
+                                                            tint = MaterialTheme.colorScheme.error,
+                                                            modifier = Modifier.size(18.dp)
+                                                        )
+                                                    },
+                                                    onClick = {
+                                                        showCategoryMenu = false
+                                                        deletingCategoryConfirm = selectedCategory
+                                                    },
+                                                    modifier = Modifier
+                                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                                        .clip(itemShape)
+                                                )
                                             }
                                         }
                                     }
@@ -1462,51 +1629,73 @@ private fun DrawerTopHeader(
 
         Spacer(modifier = Modifier.height(12.dp))
 
+        val controls = launcherControlColors()
+        val isFlat = tokens.style == SurfaceStyle.MATERIAL
+        val segmentOuterCorner = if (isFlat) 14.dp else 24.dp
+        val segmentInset = 4.dp
+        val segmentInnerCorner = (segmentOuterCorner - segmentInset).coerceAtLeast(8.dp)
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Surface(
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(segmentOuterCorner),
                 color = tokens.badgeContainer,
-                border = BorderStroke(1.dp, tokens.cardBorder)
+                border = BorderStroke(1.dp, controls.border)
             ) {
                 Row(
-                    modifier = Modifier.padding(3.dp),
+                    modifier = Modifier.padding(segmentInset),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     ModePill(
                         label = "A–Z",
                         selected = mode == DrawerMode.ALPHABETICAL,
+                        outerTabCorner = segmentInnerCorner,
                         onClick = { onSelectMode(DrawerMode.ALPHABETICAL) }
                     )
                     ModePill(
                         label = "Categories",
                         selected = mode == DrawerMode.CATEGORIES,
+                        outerTabCorner = segmentInnerCorner,
                         onClick = { onSelectMode(DrawerMode.CATEGORIES) }
                     )
                 }
             }
 
+            val hiddenInteraction = remember { MutableInteractionSource() }
+            val hiddenShape = rememberExpressivePressShape(
+                interactionSource = hiddenInteraction,
+                restingCorner = segmentOuterCorner,
+                pressedCorner = 12.dp,
+                flatCorner = segmentOuterCorner
+            )
             Surface(
-                shape = RoundedCornerShape(16.dp),
+                shape = hiddenShape,
                 color = if (mode == DrawerMode.HIDDEN) {
                     MaterialTheme.colorScheme.primary
                 } else {
                     tokens.badgeContainer
                 },
-                border = BorderStroke(1.dp, tokens.cardBorder),
+                border = BorderStroke(
+                    1.dp,
+                    if (mode == DrawerMode.HIDDEN) MaterialTheme.colorScheme.primary else controls.border
+                ),
                 modifier = Modifier
-                    .clip(RoundedCornerShape(16.dp))
-                    .clickable {
+                    .tactilePressScale(hiddenInteraction, pressedScale = 0.94f)
+                    .clip(hiddenShape)
+                    .clickable(
+                        interactionSource = hiddenInteraction,
+                        indication = null
+                    ) {
                         onSelectMode(
                             if (mode == DrawerMode.HIDDEN) DrawerMode.ALPHABETICAL else DrawerMode.HIDDEN
                         )
                     }
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
@@ -1539,20 +1728,22 @@ private fun DrawerTopHeader(
 private fun ModePill(
     label: String,
     selected: Boolean,
+    outerTabCorner: androidx.compose.ui.unit.Dp,
     onClick: () -> Unit
 ) {
     val tokens = BoringThemeTokens.surfaces
+    val controls = launcherControlColors()
     val isExpressive = tokens.style == SurfaceStyle.FLUID_EXPRESSIVE
     val isFlat = tokens.style == SurfaceStyle.MATERIAL
     val interactionSource = remember { MutableInteractionSource() }
     val pillShape = rememberExpressiveShapeMorph(
         selected = selected,
-        unselectedCorner = 12.dp,
-        selectedCorner = 22.dp,
-        flatCorner = 10.dp
+        unselectedCorner = if (isFlat) outerTabCorner else (outerTabCorner - 4.dp).coerceAtLeast(10.dp),
+        selectedCorner = outerTabCorner,
+        flatCorner = outerTabCorner
     )
     val bgColor by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.primary else launcherControlColors().inactive,
+        targetValue = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
         animationSpec = if (isFlat) tween(90) else spring(
             dampingRatio = if (isExpressive) 0.56f else 0.78f,
             stiffness = Spring.StiffnessMediumLow
@@ -1560,7 +1751,7 @@ private fun ModePill(
         label = "modePillBg"
     )
     val fgColor by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.onPrimary else launcherControlColors().onInactive,
+        targetValue = if (selected) MaterialTheme.colorScheme.onPrimary else controls.onInactive,
         animationSpec = if (isFlat) tween(90) else tween(200),
         label = "modePillFg"
     )
@@ -1848,10 +2039,12 @@ internal fun CategoryNameDialog(
                     label = "Cancel",
                     onClick = onDismiss
                 )
-                TextButton(enabled = name.isNotBlank(), onClick = { onConfirm(name.trim(), selectedIconKey) }) {
-                    Text(confirmLabel, color = if (name.isNotBlank()) controls.onInactive else controls.secondary.copy(alpha = 0.5f),
-                        style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                }
+                ThemedActionPill(
+                    label = confirmLabel,
+                    outlinedConfirm = true,
+                    enabled = name.isNotBlank(),
+                    onClick = { onConfirm(name.trim(), selectedIconKey) }
+                )
             }
         }
     }

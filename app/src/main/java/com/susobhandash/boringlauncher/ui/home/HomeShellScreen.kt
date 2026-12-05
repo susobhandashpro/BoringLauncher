@@ -6,8 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.drawable.ColorDrawable
-import android.provider.AlarmClock
-import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -141,6 +139,7 @@ import com.susobhandash.boringlauncher.data.widgets.LauncherWidgetHost
 import com.susobhandash.boringlauncher.data.widgets.WidgetProviderEntry
 import com.susobhandash.boringlauncher.data.workspace.LauncherWorkspaceRepository
 import com.susobhandash.boringlauncher.system.LauncherSystemActions
+import com.susobhandash.boringlauncher.system.MinimalSystemActions
 import com.susobhandash.boringlauncher.system.TorchController
 import com.susobhandash.boringlauncher.ui.components.AppActionSheet
 import com.susobhandash.boringlauncher.ui.components.AppIconTile
@@ -297,7 +296,8 @@ fun HomeShellScreen(
     onRequestAddAppWidget: (WidgetProviderEntry, DeviceFormFactor, GridSpec, Int, Boolean) -> Unit,
     onOpenAccessibilitySettings: () -> Unit,
     onRequestDefaultHome: () -> Unit,
-    onOpenHomeSettings: () -> Unit
+    onOpenHomeSettings: () -> Unit,
+    onEnterMinimalMode: () -> Unit
 ) {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
@@ -1677,6 +1677,7 @@ fun HomeShellScreen(
                 onOpenAccessibilitySettings = onOpenAccessibilitySettings,
                 onRequestDefaultHome = onRequestDefaultHome,
                 onOpenHomeSettings = onOpenHomeSettings,
+                onEnterMinimalMode = onEnterMinimalMode,
                 onDismiss = { showSettings = false }
             )
         }
@@ -3007,24 +3008,9 @@ private fun resolvePlacementTitle(
 }
 
 private fun openSystemClock(context: Context) {
-    val alarmsIntent = Intent(AlarmClock.ACTION_SHOW_ALARMS).apply {
-        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    }
-    val launched = runCatching {
-        context.startActivity(alarmsIntent)
-        true
-    }.getOrDefault(false)
-    if (!launched) {
-        val fallback = Intent(AlarmClock.ACTION_SHOW_TIMERS).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        runCatching { context.startActivity(fallback) }
-    }
+    MinimalSystemActions.openSystemClock(context)
 }
 
 private fun openAndroidSettings(context: Context) {
-    val intent = Intent(Settings.ACTION_SETTINGS).apply {
-        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    }
-    runCatching { context.startActivity(intent) }
+    MinimalSystemActions.openAndroidSettings(context)
 }

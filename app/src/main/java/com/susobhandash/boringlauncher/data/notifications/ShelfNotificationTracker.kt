@@ -1,14 +1,19 @@
 package com.susobhandash.boringlauncher.data.notifications
 
+import android.app.ActivityOptions
 import android.app.Notification
+import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
+import android.os.Build
+import android.os.UserManager
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.util.concurrent.ConcurrentHashMap
 
 data class ShelfNotificationPreview(
     val key: String,
@@ -19,13 +24,40 @@ data class ShelfNotificationPreview(
 )
 
 /**
- * Optional notification listener powering live active notification previews on the Left Shelf.
+ * NotificationListenerService powering both the Left Shelf preview card and Minimal Mode's
+ * full active notification stacks (with group summary deduplication & content intents).
  */
 class ShelfNotificationTracker : NotificationListenerService() {
 
+    private var userManager: UserManager? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        userManager = getSystemService(UserManager::class.java)
+    }
+
     override fun onListenerConnected() {
         super.onListenerConnected()
+        activeInstance = this
+        _listenerConnected.value = true
         publishSnapshot()
+    }
+
+    override fun onListenerDisconnected() {
+        if (activeInstance === this) {
+            activeInstance = null
+        }
+        _listenerConnected.value = false
+        clearSnapshots()
+        super.onListenerDisconnected()
+    }
+
+    override fun onDestroy() {
+        if (activeInstance === this) {
+            activeInstance = null
+        }
+        _listenerConnected.value = false
+        super.onDestroy()
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
@@ -36,38 +68,133 @@ class ShelfNotificationTracker : NotificationListenerService() {
         publishSnapshot()
     }
 
-    private fun publishSnapshot() {
+    internal fun publishSnapshot() {
         val list = runCatching { activeNotifications }.getOrNull().orEmpty()
         val pm = packageManager
-        val previews = list
+        val um = userManager ?: getSystemService(UserManager::class.java)
+
+        val collected = ArrayList<ActiveNotificationItem>(list.size)
+        val freshIntents = HashMap<String, PendingIntent>(list.size)
+
+        for (sbn in list) {
+            if (sbn.packageName == packageName) continue
+            val notif = sbn.notification ?: continue
+            val extras = notif.extras
+            val title = extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
+            val bodyText = (
+                extras?.getCharSequence(Notification.EXTRA_BIG_TEXT)
+                    ?: extras?.getCharSequence(Notification.EXTRA_TEXT)
+                    ?: extras?.getCharSequence(Notification.EXTRA_SUB_TEXT)
+                )?.toString()?.trim().orEmpty()
+            val isOngoing = (notif.flags and Notification.FLAG_ONGOING_EVENT) != 0
+            val isSummary = (notif.flags and Notification.FLAG_GROUP_SUMMARY) != 0
+
+            if (title.isEmpty() && bodyText.isEmpty() && !isSummary) continue
+
+            val appLabel = runCatching {
+                val info = pm.getApplicationInfo(sbn.packageName, 0)
+                pm.getApplicationLabel(info).toString()
+            }.getOrElse { sbn.packageName }
+
+            val userSerial = runCatching {
+                um?.getSerialNumberForUser(sbn.user) ?: 0L
+            }.getOrDefault(0L)
+
+            notif.contentIntent?.let { intent ->
+                freshIntents[sbn.key] = intent
+            }
+
+            collected += ActiveNotificationItem(
+                key = sbn.key,
+                packageName = sbn.packageName,
+                userSerial = userSerial,
+                appName = appLabel,
+                title = title.ifEmpty { appLabel },
+                text = bodyText,
+                postTimeMs = sbn.postTime,
+                isOngoing = isOngoing,
+                groupKey = sbn.groupKey,
+                isGroupSummary = isSummary,
+                hasContentIntent = notif.contentIntent != null
+            )
+        }
+
+        val normalized = NotificationStackHelper.deduplicateAndSort(collected)
+        val activeKeys = normalized.asSequence().map { it.key }.toHashSet()
+        pendingIntents.keys.retainAll(activeKeys)
+        freshIntents.forEach { (k, v) ->
+            if (k in activeKeys) pendingIntents[k] = v
+        }
+
+        _activeNotifications.value = normalized
+
+        // Preserve existing Left Shelf behavior (up to 6 non-ongoing text previews)
+        _activePreviews.value = normalized
             .asSequence()
-            .filter { (it.notification.flags and Notification.FLAG_ONGOING_EVENT) == 0 }
-            .sortedByDescending { it.postTime }
+            .filter { !it.isOngoing && (it.title.isNotEmpty() || it.text.isNotEmpty()) }
             .take(6)
-            .mapNotNull { sbn ->
-                val extras = sbn.notification.extras
-                val title = extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
-                val text = extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim().orEmpty()
-                if (title.isEmpty() && text.isEmpty()) return@mapNotNull null
-                val appLabel = runCatching {
-                    val info = pm.getApplicationInfo(sbn.packageName, 0)
-                    pm.getApplicationLabel(info).toString()
-                }.getOrElse { sbn.packageName }
+            .map {
                 ShelfNotificationPreview(
-                    key = sbn.key,
-                    appName = appLabel,
-                    title = title.ifEmpty { appLabel },
-                    text = text,
-                    postTimeMs = sbn.postTime
+                    key = it.key,
+                    appName = it.appName,
+                    title = it.title,
+                    text = it.text,
+                    postTimeMs = it.postTimeMs
                 )
             }
             .toList()
-        _activePreviews.value = previews
     }
 
     companion object {
+        @Volatile
+        private var activeInstance: ShelfNotificationTracker? = null
+
+        private val pendingIntents = ConcurrentHashMap<String, PendingIntent>()
+
+        private val _listenerConnected = MutableStateFlow(false)
+        val listenerConnected: StateFlow<Boolean> = _listenerConnected.asStateFlow()
+
         private val _activePreviews = MutableStateFlow<List<ShelfNotificationPreview>>(emptyList())
         val activePreviews: StateFlow<List<ShelfNotificationPreview>> = _activePreviews.asStateFlow()
+
+        private val _activeNotifications = MutableStateFlow<List<ActiveNotificationItem>>(emptyList())
+        val activeNotifications: StateFlow<List<ActiveNotificationItem>> = _activeNotifications.asStateFlow()
+
+        fun refreshSnapshotIfConnected(context: Context) {
+            if (!isPermissionGranted(context)) {
+                _listenerConnected.value = false
+                clearSnapshots()
+                return
+            }
+            activeInstance?.publishSnapshot()
+        }
+
+        fun launchNotification(item: ActiveNotificationItem): Boolean {
+            val intent = pendingIntents[item.key] ?: return false
+            return runCatching {
+                @Suppress("DEPRECATION")
+                val mode = if (Build.VERSION.SDK_INT >= 36) {
+                    ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_ALWAYS
+                } else {
+                    ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+                }
+                val options = ActivityOptions.makeBasic()
+                    .setPendingIntentBackgroundActivityStartMode(mode)
+                intent.send(options.toBundle())
+                true
+            }.getOrElse {
+                runCatching {
+                    intent.send()
+                    true
+                }.getOrDefault(false)
+            }
+        }
+
+        private fun clearSnapshots() {
+            pendingIntents.clear()
+            _activePreviews.value = emptyList()
+            _activeNotifications.value = emptyList()
+        }
 
         fun isPermissionGranted(context: Context): Boolean {
             val enabled = Settings.Secure.getString(

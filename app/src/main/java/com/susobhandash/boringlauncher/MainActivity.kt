@@ -22,11 +22,14 @@ import com.susobhandash.boringlauncher.core.model.DeviceFormFactor
 import com.susobhandash.boringlauncher.core.model.DrawerViewMode
 import com.susobhandash.boringlauncher.core.model.FontFamilyPreset
 import com.susobhandash.boringlauncher.core.model.GridSpec
+import com.susobhandash.boringlauncher.core.model.LauncherMode
 import com.susobhandash.boringlauncher.data.preferences.CustomFontStorage
 import com.susobhandash.boringlauncher.data.preferences.LauncherPreferences
 import com.susobhandash.boringlauncher.data.widgets.WidgetProviderEntry
 import com.susobhandash.boringlauncher.system.LauncherSystemActions
 import com.susobhandash.boringlauncher.ui.home.HomeShellScreen
+import com.susobhandash.boringlauncher.ui.minimal.MinimalShell
+import com.susobhandash.boringlauncher.ui.minimal.MinimalTheme
 import com.susobhandash.boringlauncher.ui.theme.BoringTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -61,6 +64,8 @@ class MainActivity : ComponentActivity() {
         val widgetHost = app.widgetHost
         val torchController = app.torchController
         val wallpaperEngine = app.wallpaperEngine
+        val usageStatsRepository = app.usageStatsRepository
+        val minimalSoundController = app.minimalSoundController
         val roleManager = getSystemService(RoleManager::class.java)
 
         handleApplyThemeIntent(intent)
@@ -180,201 +185,263 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            BoringTheme(
-                surfaceStyle = preferences.surfaceStyle,
-                reducedEffects = preferences.reducedEffects,
-                compactDrawerLabels = preferences.compactDrawerLabels,
-                neonPrimaryArgb = preferences.neonPrimaryArgb,
-                frostedBackdrop = frostedBackdrop,
-                wallpaperAmbientColors = wallpaperAmbientColors,
-                iconShapePreset = preferences.iconShape,
-                iconScale = preferences.iconScale,
-                iconPackPackage = preferences.iconPackPackage,
-                useSeparateDrawerIconPack = preferences.useSeparateDrawerIconPack,
-                drawerIconPackPackage = preferences.drawerIconPackPackage,
-                themedIconsEnabled = preferences.themedIconsEnabled,
-                fontPreset = preferences.fontPreset,
-                customFontFamily = customFontFamily,
-                fontScale = preferences.fontScale,
-                showHomeLabels = preferences.showHomeLabels
-            ) {
-                HomeShellScreen(
-                    preferences = preferences,
-                    appsRepository = appsRepository,
-                    workspaceRepository = workspaceRepository,
-                    widgetHost = widgetHost,
-                    torchController = torchController,
-                    wallpaperEngine = wallpaperEngine,
-                    isDefaultHome = isDefaultHome,
-                    isAccessibilityEnabled = isAccessibilityEnabled,
-                    onSelectSurfaceStyle = { style ->
-                        scope.launch { preferencesRepository.setSurfaceStyle(style) }
-                    },
-                    onSetReducedEffects = { enabled -> scope.launch { preferencesRepository.setReducedEffects(enabled) } },
-                    onSetCompactDrawerLabels = { enabled -> scope.launch { preferencesRepository.setCompactDrawerLabels(enabled) } },
-                    onSelectNeonPrimary = { argb ->
-                        scope.launch { preferencesRepository.setNeonPrimaryArgb(argb) }
-                    },
-                    onSelectIconPack = { pkg ->
-                        scope.launch { preferencesRepository.setIconPackPackage(pkg) }
-                    },
-                    onSetUseSeparateDrawerIconPack = { enabled ->
-                        scope.launch { preferencesRepository.setUseSeparateDrawerIconPack(enabled) }
-                    },
-                    onSelectDrawerIconPack = { pkg ->
-                        scope.launch { preferencesRepository.setDrawerIconPackPackage(pkg) }
-                    },
-                    onSetThemedIcons = { enabled ->
-                        scope.launch { preferencesRepository.setThemedIconsEnabled(enabled) }
-                    },
-                    onSelectIconShape = { shape ->
-                        scope.launch { preferencesRepository.setIconShape(shape) }
-                    },
-                    onSetIconScale = { scale ->
-                        scope.launch { preferencesRepository.setIconScale(scale) }
-                    },
-                    onSelectFontPreset = { preset ->
-                        scope.launch { preferencesRepository.setFontPreset(preset) }
-                    },
-                    onImportCustomFont = {
-                        fontPickerLauncher.launch(
-                            arrayOf(
-                                "font/ttf",
-                                "font/otf",
-                                "application/x-font-ttf",
-                                "application/x-font-opentype",
-                                "application/octet-stream"
-                            )
-                        )
-                    },
-                    onSetFontScale = { scale ->
-                        scope.launch { preferencesRepository.setFontScale(scale) }
-                    },
-                    onSetShowHomeLabels = { show ->
-                        scope.launch { preferencesRepository.setShowHomeLabels(show) }
-                    },
-                    onSetDockEnabled = { enabled ->
-                        scope.launch { preferencesRepository.setDockEnabled(enabled) }
-                    },
-                    onSelectDockStyle = { style ->
-                        scope.launch { preferencesRepository.setDockStyle(style) }
-                    },
-                    onSelectDockBackground = { bg ->
-                        scope.launch { preferencesRepository.setDockBackground(bg) }
-                    },
-                    onSetDockOpacity = { op ->
-                        scope.launch { preferencesRepository.setDockOpacity(op) }
-                    },
-                    onSelectDockCorners = { corners ->
-                        scope.launch { preferencesRepository.setDockCorners(corners) }
-                    },
-                    onSetDockShowLabels = { show ->
-                        scope.launch { preferencesRepository.setDockShowLabels(show) }
-                    },
-                    onSelectDrawerViewMode = { mode ->
-                        scope.launch { preferencesRepository.setDrawerViewMode(mode) }
-                    },
-                    onSelectLastDrawerCategory = { categoryId ->
-                        scope.launch { preferencesRepository.setLastDrawerCategoryId(categoryId) }
-                    },
-                    onSetShowDrawerCategoryLabels = { show ->
-                        scope.launch { preferencesRepository.setShowDrawerCategoryLabels(show) }
-                    },
-                    onSetWallpaperEnabled = { enabled ->
-                        scope.launch { preferencesRepository.setWallpaperEngineEnabled(enabled) }
-                    },
-                    onSelectWallpaperSourceMode = { mode ->
-                        scope.launch { preferencesRepository.setWallpaperSourceMode(mode) }
-                    },
-                    onPickWallpaperFolder = {
-                        wallpaperFolderLauncher.launch(null)
-                    },
-                    onSelectMuzeiProvider = { authority, label ->
-                        scope.launch {
-                            preferencesRepository.setWallpaperMuzeiProvider(authority, label)
-                            preferencesRepository.setWallpaperEngineEnabled(true)
-                        }
-                    },
-                    onSelectWallpaperMode = { mode ->
-                        scope.launch { preferencesRepository.setWallpaperScheduleMode(mode) }
-                    },
-                    onSelectWallpaperInterval = { hours ->
-                        scope.launch { preferencesRepository.setWallpaperIntervalHours(hours) }
-                    },
-                    onSelectWallpaperTarget = { target ->
-                        scope.launch { preferencesRepository.setWallpaperTarget(target) }
-                    },
-                    onSelectWallpaperScrim = { alpha ->
-                        scope.launch { preferencesRepository.setWallpaperScrimAlpha(alpha) }
-                    },
-                    onSelectWallpaperBlur = { blurDp ->
-                        scope.launch { preferencesRepository.setWallpaperBlurDp(blurDp) }
-                    },
-                    onApplyWallpaperNow = {
-                        scope.launch {
-                            val outcome = wallpaperEngine.applyNextWallpaper(forceAdvance = true)
-                            outcome.onSuccess { msg ->
-                                Toast.makeText(this@MainActivity, msg, Toast.LENGTH_SHORT).show()
-                            }.onFailure { err ->
-                                Toast.makeText(
-                                    this@MainActivity,
-                                    err.message ?: "No wallpapers found",
-                                    Toast.LENGTH_SHORT
-                                ).show()
+            if (preferences.launcherMode == LauncherMode.MINIMAL) {
+                MinimalTheme(
+                    appearance = preferences.minimal.appearance,
+                    reducedEffects = preferences.reducedEffects,
+                    fontPreset = preferences.fontPreset,
+                    customFontFamily = customFontFamily,
+                    fontScale = preferences.fontScale
+                ) {
+                    MinimalShell(
+                        preferences = preferences,
+                        appsRepository = appsRepository,
+                        workspaceRepository = workspaceRepository,
+                        torchController = torchController,
+                        usageStatsRepository = usageStatsRepository,
+                        soundController = minimalSoundController,
+                        resumeTick = triggerValue,
+                        onSelectAppearance = { appMode ->
+                            scope.launch { preferencesRepository.setMinimalAppearance(appMode) }
+                        },
+                        onSelectScreen = { dest ->
+                            scope.launch { preferencesRepository.setMinimalActiveScreen(dest) }
+                        },
+                        onSetEssentialsCapacity = { cap ->
+                            scope.launch { preferencesRepository.setMinimalEssentialsCapacity(cap) }
+                        },
+                        onSetEssentialSlot = { idx, appKey ->
+                            scope.launch { preferencesRepository.setMinimalEssentialSlot(idx, appKey) }
+                        },
+                        onSetCalculatorApp = { appKey ->
+                            scope.launch { preferencesRepository.setMinimalCalculatorAppKey(appKey) }
+                        },
+                        onSelectVolumeStream = { stream ->
+                            scope.launch { preferencesRepository.setMinimalVolumeStream(stream) }
+                        },
+                        onUpdateStopwatch = { sw ->
+                            scope.launch { preferencesRepository.setMinimalStopwatch(sw) }
+                        },
+                        onUpdateFocus = { focus ->
+                            scope.launch { preferencesRepository.setMinimalFocus(focus) }
+                        },
+                        onReturnToRegularLauncher = {
+                            scope.launch { preferencesRepository.exitMinimalToRegular() }
+                        },
+                        onRequestDefaultHome = {
+                            if (roleManager != null &&
+                                roleManager.isRoleAvailable(RoleManager.ROLE_HOME) &&
+                                !roleManager.isRoleHeld(RoleManager.ROLE_HOME)
+                            ) {
+                                roleRequestLauncher.launch(
+                                    roleManager.createRequestRoleIntent(RoleManager.ROLE_HOME)
+                                )
+                            } else {
+                                startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
                             }
                         }
-                    },
-                    onSetShelfEnabled = { enabled ->
-                        scope.launch { preferencesRepository.setShelfEnabled(enabled) }
-                    },
-                    onToggleShelfCardHidden = { cardId, hidden ->
-                        scope.launch { preferencesRepository.setShelfCardHidden(cardId, hidden) }
-                    },
-                    onUpdateGrid = { formFactor, grid ->
-                        scope.launch { preferencesRepository.updateGridSpec(formFactor, grid) }
-                    },
-                    onSetDoubleTapToLock = { enabled ->
-                        scope.launch { preferencesRepository.setDoubleTapToLock(enabled) }
-                    },
-                    onSetSwipeDownNotifications = { enabled ->
-                        scope.launch { preferencesRepository.setSwipeDownNotifications(enabled) }
-                    },
-                    onRequestAddAppWidget = { entry, formFactor, grid, preferredPage, targetShelf ->
-                        val widgetId = widgetHost.allocateAppWidgetId()
-                        val request = PendingWidgetRequest(
-                            appWidgetId = widgetId,
-                            entry = entry,
-                            formFactor = formFactor,
-                            grid = grid,
-                            preferredPage = preferredPage,
-                            targetShelf = targetShelf
-                        )
-                        if (widgetHost.tryBindWidget(widgetId, entry.info)) {
-                            proceedAfterWidgetBind(request)
-                        } else {
-                            pendingWidgetBind = request
-                            bindWidgetLauncher.launch(widgetHost.createBindIntent(widgetId, entry.info))
-                        }
-                    },
-                    onOpenAccessibilitySettings = {
-                        LauncherSystemActions.openAccessibilitySettings(this@MainActivity)
-                    },
-                    onRequestDefaultHome = {
-                        if (roleManager != null &&
-                            roleManager.isRoleAvailable(RoleManager.ROLE_HOME) &&
-                            !roleManager.isRoleHeld(RoleManager.ROLE_HOME)
-                        ) {
-                            roleRequestLauncher.launch(
-                                roleManager.createRequestRoleIntent(RoleManager.ROLE_HOME)
+                    )
+                }
+            } else {
+                BoringTheme(
+                    surfaceStyle = preferences.surfaceStyle,
+                    reducedEffects = preferences.reducedEffects,
+                    compactDrawerLabels = preferences.compactDrawerLabels,
+                    neonPrimaryArgb = preferences.neonPrimaryArgb,
+                    frostedBackdrop = frostedBackdrop,
+                    wallpaperAmbientColors = wallpaperAmbientColors,
+                    iconShapePreset = preferences.iconShape,
+                    iconScale = preferences.iconScale,
+                    iconPackPackage = preferences.iconPackPackage,
+                    useSeparateDrawerIconPack = preferences.useSeparateDrawerIconPack,
+                    drawerIconPackPackage = preferences.drawerIconPackPackage,
+                    themedIconsEnabled = preferences.themedIconsEnabled,
+                    fontPreset = preferences.fontPreset,
+                    customFontFamily = customFontFamily,
+                    fontScale = preferences.fontScale,
+                    showHomeLabels = preferences.showHomeLabels
+                ) {
+                    HomeShellScreen(
+                        preferences = preferences,
+                        appsRepository = appsRepository,
+                        workspaceRepository = workspaceRepository,
+                        widgetHost = widgetHost,
+                        torchController = torchController,
+                        wallpaperEngine = wallpaperEngine,
+                        isDefaultHome = isDefaultHome,
+                        isAccessibilityEnabled = isAccessibilityEnabled,
+                        onSelectSurfaceStyle = { style ->
+                            scope.launch { preferencesRepository.setSurfaceStyle(style) }
+                        },
+                        onSetReducedEffects = { enabled -> scope.launch { preferencesRepository.setReducedEffects(enabled) } },
+                        onSetCompactDrawerLabels = { enabled -> scope.launch { preferencesRepository.setCompactDrawerLabels(enabled) } },
+                        onSelectNeonPrimary = { argb ->
+                            scope.launch { preferencesRepository.setNeonPrimaryArgb(argb) }
+                        },
+                        onSelectIconPack = { pkg ->
+                            scope.launch { preferencesRepository.setIconPackPackage(pkg) }
+                        },
+                        onSetUseSeparateDrawerIconPack = { enabled ->
+                            scope.launch { preferencesRepository.setUseSeparateDrawerIconPack(enabled) }
+                        },
+                        onSelectDrawerIconPack = { pkg ->
+                            scope.launch { preferencesRepository.setDrawerIconPackPackage(pkg) }
+                        },
+                        onSetThemedIcons = { enabled ->
+                            scope.launch { preferencesRepository.setThemedIconsEnabled(enabled) }
+                        },
+                        onSelectIconShape = { shape ->
+                            scope.launch { preferencesRepository.setIconShape(shape) }
+                        },
+                        onSetIconScale = { scale ->
+                            scope.launch { preferencesRepository.setIconScale(scale) }
+                        },
+                        onSelectFontPreset = { preset ->
+                            scope.launch { preferencesRepository.setFontPreset(preset) }
+                        },
+                        onImportCustomFont = {
+                            fontPickerLauncher.launch(
+                                arrayOf(
+                                    "font/ttf",
+                                    "font/otf",
+                                    "application/x-font-ttf",
+                                    "application/x-font-opentype",
+                                    "application/octet-stream"
+                                )
                             )
-                        } else {
+                        },
+                        onSetFontScale = { scale ->
+                            scope.launch { preferencesRepository.setFontScale(scale) }
+                        },
+                        onSetShowHomeLabels = { show ->
+                            scope.launch { preferencesRepository.setShowHomeLabels(show) }
+                        },
+                        onSetDockEnabled = { enabled ->
+                            scope.launch { preferencesRepository.setDockEnabled(enabled) }
+                        },
+                        onSelectDockStyle = { style ->
+                            scope.launch { preferencesRepository.setDockStyle(style) }
+                        },
+                        onSelectDockBackground = { bg ->
+                            scope.launch { preferencesRepository.setDockBackground(bg) }
+                        },
+                        onSetDockOpacity = { op ->
+                            scope.launch { preferencesRepository.setDockOpacity(op) }
+                        },
+                        onSelectDockCorners = { corners ->
+                            scope.launch { preferencesRepository.setDockCorners(corners) }
+                        },
+                        onSetDockShowLabels = { show ->
+                            scope.launch { preferencesRepository.setDockShowLabels(show) }
+                        },
+                        onSelectDrawerViewMode = { mode ->
+                            scope.launch { preferencesRepository.setDrawerViewMode(mode) }
+                        },
+                        onSelectLastDrawerCategory = { categoryId ->
+                            scope.launch { preferencesRepository.setLastDrawerCategoryId(categoryId) }
+                        },
+                        onSetShowDrawerCategoryLabels = { show ->
+                            scope.launch { preferencesRepository.setShowDrawerCategoryLabels(show) }
+                        },
+                        onSetWallpaperEnabled = { enabled ->
+                            scope.launch { preferencesRepository.setWallpaperEngineEnabled(enabled) }
+                        },
+                        onSelectWallpaperSourceMode = { mode ->
+                            scope.launch { preferencesRepository.setWallpaperSourceMode(mode) }
+                        },
+                        onPickWallpaperFolder = {
+                            wallpaperFolderLauncher.launch(null)
+                        },
+                        onSelectMuzeiProvider = { authority, label ->
+                            scope.launch {
+                                preferencesRepository.setWallpaperMuzeiProvider(authority, label)
+                                preferencesRepository.setWallpaperEngineEnabled(true)
+                            }
+                        },
+                        onSelectWallpaperMode = { mode ->
+                            scope.launch { preferencesRepository.setWallpaperScheduleMode(mode) }
+                        },
+                        onSelectWallpaperInterval = { hours ->
+                            scope.launch { preferencesRepository.setWallpaperIntervalHours(hours) }
+                        },
+                        onSelectWallpaperTarget = { target ->
+                            scope.launch { preferencesRepository.setWallpaperTarget(target) }
+                        },
+                        onSelectWallpaperScrim = { alpha ->
+                            scope.launch { preferencesRepository.setWallpaperScrimAlpha(alpha) }
+                        },
+                        onSelectWallpaperBlur = { blurDp ->
+                            scope.launch { preferencesRepository.setWallpaperBlurDp(blurDp) }
+                        },
+                        onApplyWallpaperNow = {
+                            scope.launch {
+                                val outcome = wallpaperEngine.applyNextWallpaper(forceAdvance = true)
+                                outcome.onSuccess { msg ->
+                                    Toast.makeText(this@MainActivity, msg, Toast.LENGTH_SHORT).show()
+                                }.onFailure { err ->
+                                    Toast.makeText(
+                                        this@MainActivity,
+                                        err.message ?: "No wallpapers found",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            }
+                        },
+                        onSetShelfEnabled = { enabled ->
+                            scope.launch { preferencesRepository.setShelfEnabled(enabled) }
+                        },
+                        onToggleShelfCardHidden = { cardId, hidden ->
+                            scope.launch { preferencesRepository.setShelfCardHidden(cardId, hidden) }
+                        },
+                        onUpdateGrid = { formFactor, grid ->
+                            scope.launch { preferencesRepository.updateGridSpec(formFactor, grid) }
+                        },
+                        onSetDoubleTapToLock = { enabled ->
+                            scope.launch { preferencesRepository.setDoubleTapToLock(enabled) }
+                        },
+                        onSetSwipeDownNotifications = { enabled ->
+                            scope.launch { preferencesRepository.setSwipeDownNotifications(enabled) }
+                        },
+                        onRequestAddAppWidget = { entry, formFactor, grid, preferredPage, targetShelf ->
+                            val widgetId = widgetHost.allocateAppWidgetId()
+                            val request = PendingWidgetRequest(
+                                appWidgetId = widgetId,
+                                entry = entry,
+                                formFactor = formFactor,
+                                grid = grid,
+                                preferredPage = preferredPage,
+                                targetShelf = targetShelf
+                            )
+                            if (widgetHost.tryBindWidget(widgetId, entry.info)) {
+                                proceedAfterWidgetBind(request)
+                            } else {
+                                pendingWidgetBind = request
+                                bindWidgetLauncher.launch(widgetHost.createBindIntent(widgetId, entry.info))
+                            }
+                        },
+                        onOpenAccessibilitySettings = {
+                            LauncherSystemActions.openAccessibilitySettings(this@MainActivity)
+                        },
+                        onRequestDefaultHome = {
+                            if (roleManager != null &&
+                                roleManager.isRoleAvailable(RoleManager.ROLE_HOME) &&
+                                !roleManager.isRoleHeld(RoleManager.ROLE_HOME)
+                            ) {
+                                roleRequestLauncher.launch(
+                                    roleManager.createRequestRoleIntent(RoleManager.ROLE_HOME)
+                                )
+                            } else {
+                                startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
+                            }
+                        },
+                        onOpenHomeSettings = {
                             startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
+                        },
+                        onEnterMinimalMode = {
+                            scope.launch { preferencesRepository.setLauncherMode(LauncherMode.MINIMAL) }
                         }
-                    },
-                    onOpenHomeSettings = {
-                        startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
-                    }
-                )
+                    )
+                }
             }
         }
     }

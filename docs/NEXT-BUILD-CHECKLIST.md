@@ -154,3 +154,21 @@ Build/install alone does not establish any unchecked item above. Earlier checked
 
 - [x] Build 4 Debug package/identity/signer/four ABIs/hash inspected and installed in place.
 - [ ] Owner runtime/visual acceptance remains pending; no tests run.
+
+## Next Build — Owner UI Refinements (2026-12-06)
+
+Status: implemented in `v0.3.0` Build `5`; unit tests & Debug APK install complete, on-device visual/interactive acceptance pending.
+
+- [x] **Edit Category — bordered Save button:** Added a visible border around Save/Create (`ThemedActionPill` `outlinedConfirm = true`) matching the popup's rounded action styling and shadow-free typography.
+- [x] **Drawer A–Z / Categories — consistent roundness:** Aligned outer segmented track corner radius (`24dp` / `14dp` flat Material), `4dp` uniform inset, and concentric inner `ModePill` corners (`20dp` / `10dp` flat Material) inside a shared track.
+- [x] **Category three-dot menu — rounded styling:** Replaced the plain trigger and blunt dropdown with a `48dp`-target rounded surface-role trigger and rounded `DropdownMenu` (`22dp` / `16dp` Material, border, leading icons, shadow-free labels).
+
+
+## Minimal Mode — v0.3.0 Build 5 (2026-12-06)
+
+- [x] **MM-01 Navigation & mode separation:** Independent `LauncherMode` (`REGULAR` / `MINIMAL`) and `MinimalPreferences`, compact 4-icon bottom pill dock (Clock, Essentials, Apps, Focus), tab-only navigation, entry via Regular Launcher Settings (top quick action + Surface Aesthetic), and `Return to Regular Launcher` on Screen 4 preserving regular layout & aesthetic.
+- [x] **MM-02 Clock & Sound:** Pure AMOLED black (Dark) and eggshell cream-white (Light) matte themes with restrained orange accent; digital clock (system 12/24h, taps to system Clock), month/year dot header, locale-aware 7-day strip (taps to Calendar), Media/Ring rotary volume dial with `-`/`+` accessible buttons, and Ring/Vibrate/Silent segmented control synced with `AudioManager` and Policy Access explanations.
+- [x] **MM-03 Essentials & Tools:** Configurable `6` (`2×3`) or `9` (`3×3`) name-first app links with compact monochrome icons, Edit/replace/remove flows, 7-segment monotonic reboot-aware Stopwatch with Laps, and Torch / Settings / Calculator (+ replacement picker) utility row.
+- [x] **MM-04 Apps & Notifications:** Deduplicated, group-summary-aware active notification stack with app-count collapsed cards, expandable items & real content intents; typography-led A–Z app list with non-autofocused search, hidden-apps & Private Space preservation, and existing long-press action sheet.
+- [x] **MM-05 / MM-06 Appearance, Usage & Timed Focus:** Direct Light/Dark switcher, local-timezone `UsageStatsRepository` today foreground usage summary, timed Focus (`15m`/`25m`/`45m`/`60m`/`Custom`) hiding Screens 1–3, replacing the dock with a non-tappable `"Focusing · MM:SS"` status pill, concealing Focus notifications from both rendering & accessibility semantics until tapped, auto-re-concealing on background/lock/new session, and leaving calls/ringer/DND untouched.
+- [x] **Owner & device verification:** Verified on Pixel 6a (`v0.3.0` Build `5` installed in-place): Regular Drawer (`A–Z`/`Categories` tabs, rounded Category overflow menu, bordered `Edit Category` Save pill), all 4 Minimal Mode screens, AMOLED dark / eggshell light palettes, 48dp volume controls, Focus dock status pill & concealed notification semantics, and intact exit back to Regular Launcher with zero fatal logcat errors.

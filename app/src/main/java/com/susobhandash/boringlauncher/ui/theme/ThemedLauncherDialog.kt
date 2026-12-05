@@ -166,7 +166,8 @@ fun ThemedActionPill(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     primary: Boolean = false,
-    destructive: Boolean = false
+    destructive: Boolean = false,
+    outlinedConfirm: Boolean = false
 ) {
     val tokens = BoringThemeTokens.surfaces
     val interactionSource = remember { MutableInteractionSource() }
@@ -181,16 +182,26 @@ fun ThemedActionPill(
         !enabled -> controls.inactive
         destructive -> MaterialTheme.colorScheme.errorContainer
         primary -> MaterialTheme.colorScheme.primary
+        outlinedConfirm -> MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
         else -> controls.inactive
     }
     val contentColor = when {
         !enabled -> controls.onInactive.copy(alpha = 0.38f)
         destructive -> MaterialTheme.colorScheme.onErrorContainer
         primary -> MaterialTheme.colorScheme.onPrimary
+        outlinedConfirm -> controls.onInactive
         else -> controls.onInactive
     }
     val borderStroke = when {
         primary || destructive -> null
+        outlinedConfirm -> BorderStroke(
+            width = 1.2.dp,
+            color = if (enabled) {
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.78f)
+            } else {
+                controls.border.copy(alpha = 0.45f)
+            }
+        )
         else -> BorderStroke(1.dp, controls.border)
     }
 
@@ -216,7 +227,7 @@ fun ThemedActionPill(
                 text = label,
                 style = MaterialTheme.typography.labelLarge,
                 color = contentColor,
-                fontWeight = if (primary || destructive) FontWeight.SemiBold else FontWeight.Medium
+                fontWeight = if (primary || destructive || outlinedConfirm) FontWeight.SemiBold else FontWeight.Medium
             )
         }
     }

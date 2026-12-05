@@ -19,8 +19,15 @@ import com.susobhandash.boringlauncher.core.model.DrawerViewMode
 import com.susobhandash.boringlauncher.core.model.FontFamilyPreset
 import com.susobhandash.boringlauncher.core.model.GridSpec
 import com.susobhandash.boringlauncher.core.model.IconShapePreset
+import com.susobhandash.boringlauncher.core.model.LauncherMode
+import com.susobhandash.boringlauncher.core.model.MinimalAppearance
+import com.susobhandash.boringlauncher.core.model.MinimalDestination
+import com.susobhandash.boringlauncher.core.model.MinimalPreferences
 import com.susobhandash.boringlauncher.core.model.NeonAccentPreset
+import com.susobhandash.boringlauncher.core.model.StopwatchState
 import com.susobhandash.boringlauncher.core.model.SurfaceStyle
+import com.susobhandash.boringlauncher.core.model.FocusSessionState
+import com.susobhandash.boringlauncher.core.model.VolumeStreamTarget
 import com.susobhandash.boringlauncher.core.model.WallpaperScheduleMode
 import com.susobhandash.boringlauncher.core.model.WallpaperSourceMode
 import com.susobhandash.boringlauncher.core.model.WallpaperTarget
@@ -77,7 +84,9 @@ data class LauncherPreferences(
     val showDrawerCategoryLabels: Boolean = true,
     val neonPrimaryArgb: Long = NeonAccentPreset.ELECTRIC_CYAN.primaryArgb,
     val shelfEnabled: Boolean = true,
-    val shelfHiddenCardIds: Set<String> = emptySet()
+    val shelfHiddenCardIds: Set<String> = emptySet(),
+    val launcherMode: LauncherMode = LauncherMode.REGULAR,
+    val minimal: MinimalPreferences = MinimalPreferences()
 ) {
     fun gridFor(formFactor: DeviceFormFactor): GridSpec = when (formFactor) {
         DeviceFormFactor.PHONE -> phoneGrid
@@ -145,6 +154,33 @@ class LauncherPreferencesRepository(private val context: Context) {
             ?.let { raw -> DrawerViewMode.entries.firstOrNull { it.name == raw } }
             ?: DrawerViewMode.ALPHABETICAL
 
+        val launcherMode = prefs[KEY_LAUNCHER_MODE]
+            ?.let { raw -> LauncherMode.entries.firstOrNull { it.name == raw } }
+            ?: LauncherMode.REGULAR
+
+        val minimalAppearance = prefs[KEY_MINIMAL_APPEARANCE]
+            ?.let { raw -> MinimalAppearance.entries.firstOrNull { it.name == raw } }
+            ?: MinimalAppearance.DARK
+
+        val minimalScreen = prefs[KEY_MINIMAL_ACTIVE_SCREEN]
+            ?.let { raw -> MinimalDestination.entries.firstOrNull { it.name == raw } }
+            ?: MinimalDestination.CLOCK_SOUND
+
+        val minimalStream = prefs[KEY_MINIMAL_VOLUME_STREAM]
+            ?.let { raw -> VolumeStreamTarget.entries.firstOrNull { it.name == raw } }
+            ?: VolumeStreamTarget.MEDIA
+
+        val minimalPrefs = MinimalPreferences(
+            appearance = minimalAppearance,
+            activeScreen = minimalScreen,
+            essentialsCapacity = if (prefs[KEY_MINIMAL_ESSENTIALS_CAP] == 9) 9 else 6,
+            essentialSlots = MinimalPreferences.decodeSlots(prefs[KEY_MINIMAL_ESSENTIAL_SLOTS]),
+            calculatorAppKey = prefs[KEY_MINIMAL_CALCULATOR_APP]?.takeIf { it.isNotBlank() },
+            volumeStream = minimalStream,
+            stopwatch = StopwatchState.parse(prefs[KEY_MINIMAL_STOPWATCH_JSON]),
+            focus = FocusSessionState.parse(prefs[KEY_MINIMAL_FOCUS_JSON])
+        )
+
         LauncherPreferences(
             surfaceStyle = surfaceStyle,
             reducedEffects = prefs[KEY_REDUCED_EFFECTS] ?: false,
@@ -193,7 +229,9 @@ class LauncherPreferencesRepository(private val context: Context) {
                 ?.map { it.trim() }
                 ?.filter { it.isNotEmpty() }
                 ?.toSet()
-                ?: emptySet()
+                ?: emptySet(),
+            launcherMode = launcherMode,
+            minimal = minimalPrefs
         )
     }
 
@@ -451,6 +489,77 @@ class LauncherPreferencesRepository(private val context: Context) {
         }
     }
 
+    suspend fun setLauncherMode(mode: LauncherMode) {
+        context.launcherDataStore.edit { prefs ->
+            prefs[KEY_LAUNCHER_MODE] = mode.name
+        }
+    }
+
+    suspend fun setMinimalAppearance(appearance: MinimalAppearance) {
+        context.launcherDataStore.edit { prefs ->
+            prefs[KEY_MINIMAL_APPEARANCE] = appearance.name
+        }
+    }
+
+    suspend fun setMinimalActiveScreen(screen: MinimalDestination) {
+        context.launcherDataStore.edit { prefs ->
+            prefs[KEY_MINIMAL_ACTIVE_SCREEN] = screen.name
+        }
+    }
+
+    suspend fun setMinimalEssentialsCapacity(capacity: Int) {
+        context.launcherDataStore.edit { prefs ->
+            prefs[KEY_MINIMAL_ESSENTIALS_CAP] = if (capacity == 9) 9 else 6
+        }
+    }
+
+    suspend fun setMinimalEssentialSlot(index: Int, appKey: String?) {
+        if (index !in 0 until MinimalPreferences.MAX_SLOTS) return
+        context.launcherDataStore.edit { prefs ->
+            val current = MinimalPreferences.decodeSlots(prefs[KEY_MINIMAL_ESSENTIAL_SLOTS]).toMutableList()
+            current[index] = appKey?.trim().orEmpty()
+            prefs[KEY_MINIMAL_ESSENTIAL_SLOTS] = MinimalPreferences.encodeSlots(current)
+        }
+    }
+
+    suspend fun setMinimalCalculatorAppKey(appKey: String?) {
+        context.launcherDataStore.edit { prefs ->
+            if (appKey.isNullOrBlank()) {
+                prefs.remove(KEY_MINIMAL_CALCULATOR_APP)
+            } else {
+                prefs[KEY_MINIMAL_CALCULATOR_APP] = appKey
+            }
+        }
+    }
+
+    suspend fun setMinimalVolumeStream(stream: VolumeStreamTarget) {
+        context.launcherDataStore.edit { prefs ->
+            prefs[KEY_MINIMAL_VOLUME_STREAM] = stream.name
+        }
+    }
+
+    suspend fun setMinimalStopwatch(state: StopwatchState) {
+        context.launcherDataStore.edit { prefs ->
+            prefs[KEY_MINIMAL_STOPWATCH_JSON] = state.toJson()
+        }
+    }
+
+    suspend fun setMinimalFocus(state: FocusSessionState) {
+        context.launcherDataStore.edit { prefs ->
+            prefs[KEY_MINIMAL_FOCUS_JSON] = state.toJson()
+            if (state.isActive) {
+                prefs[KEY_MINIMAL_ACTIVE_SCREEN] = MinimalDestination.FOCUS.name
+            }
+        }
+    }
+
+    suspend fun exitMinimalToRegular() {
+        context.launcherDataStore.edit { prefs ->
+            prefs[KEY_LAUNCHER_MODE] = LauncherMode.REGULAR.name
+            prefs[KEY_MINIMAL_FOCUS_JSON] = FocusSessionState().toJson()
+        }
+    }
+
     suspend fun updateGridSpec(formFactor: DeviceFormFactor, grid: GridSpec) {
         context.launcherDataStore.edit { prefs ->
             when (formFactor) {
@@ -520,5 +629,14 @@ class LauncherPreferencesRepository(private val context: Context) {
         private val KEY_NEON_PRIMARY_ARGB = longPreferencesKey("neon_primary_argb")
         private val KEY_SHELF_ENABLED = booleanPreferencesKey("shelf_enabled")
         private val KEY_SHELF_HIDDEN_CARDS = stringPreferencesKey("shelf_hidden_cards")
+        private val KEY_LAUNCHER_MODE = stringPreferencesKey("launcher_mode")
+        private val KEY_MINIMAL_APPEARANCE = stringPreferencesKey("minimal_appearance")
+        private val KEY_MINIMAL_ACTIVE_SCREEN = stringPreferencesKey("minimal_active_screen")
+        private val KEY_MINIMAL_ESSENTIALS_CAP = intPreferencesKey("minimal_essentials_cap")
+        private val KEY_MINIMAL_ESSENTIAL_SLOTS = stringPreferencesKey("minimal_essential_slots")
+        private val KEY_MINIMAL_CALCULATOR_APP = stringPreferencesKey("minimal_calculator_app")
+        private val KEY_MINIMAL_VOLUME_STREAM = stringPreferencesKey("minimal_volume_stream")
+        private val KEY_MINIMAL_STOPWATCH_JSON = stringPreferencesKey("minimal_stopwatch_json")
+        private val KEY_MINIMAL_FOCUS_JSON = stringPreferencesKey("minimal_focus_json")
     }
 }

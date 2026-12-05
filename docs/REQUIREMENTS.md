@@ -128,3 +128,12 @@ Approved: implementation, documentation, current-model substitution, Debug build
 **Protected:** Owner-created categories, intentional Other bucket, saved labels/icons/fonts, layouts, notes, widget bindings and photo SAF grants. No schema reset, data clear, uninstall or automatic recategorization. Existing named clock configurations retained. Cross-page drag fix retains owner-reported widget/folder acceptance from Build 2; Build 4 appearance/interaction acceptance is not claimed.
 
 **Pending owner acceptance:** Crisp home/Shelf/clock-picker/organizer text; inactive/selected contrast and search placeholders; glass and second-layer surfaces against wallpapers; 48-icon search/selection and smaller-screen dialog scrolling; settings footer and home-control sizing; photo previous/next/double-tap external-viewer permissions/zero-duration behavior. Existing PhotoSliderConfig test assumptions around a minimum duration may need revision when test authoring/execution is authorized. No tests were added or run in this delivery.
+
+---
+
+## v0.3.0 Build 5 — Drawer UI Refinements & Minimal Mode (`2026-12-06`)
+
+**Status:** Implemented, 29/29 JVM unit tests passing, Debug APK (`v0.3.0` Build `5`) installed in-place & UI-verified on Pixel 6a, and committed/pushed to `origin/main`.
+
+- **Drawer refinements:** Bordered rounded Save/Create confirm pill in `CategoryNameDialog`, concentric segmented capsule/tab corners (`24dp` / `20dp` or `14dp` / `10dp` flat Material) in `DrawerTopHeader`, and surface-role rounded three-dot trigger & rounded `DropdownMenu` in drawer Categories view.
+- **MM-01–MM-06 Minimal Mode:** Independent `LauncherMode` and `MinimalPreferences` preserving all regular layouts, dock, folders, categories, and `SurfaceStyle`; entry from Regular Settings (top action + Surface Aesthetic) and exit via `Return to Regular Launcher`. Pure AMOLED black Dark & eggshell cream-white Light matte palettes with restrained orange accent; four-screen tab-only compact pill dock (`Clock`, `Essentials`, `Apps`, `Focus`); `MM-02` digital clock/week strip, Media/Ring rotary dial & Ring/Vibrate/Silent synced with `AudioManager`; `MM-03` 6/9 Essentials, 7-seg monotonic Stopwatch + Laps, Torch/Settings/Calculator; `MM-04` deduplicated active notification stack + A–Z app list; `MM-05`/`MM-06` Light/Dark switcher, local-timezone today usage stats, timed Focus hiding Screens 1–3 behind a non-tappable `"Focusing"` status pill and semantically concealing notifications until explicitly revealed.
