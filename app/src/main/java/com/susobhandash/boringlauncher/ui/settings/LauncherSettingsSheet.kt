@@ -46,9 +46,12 @@ import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Remove
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.SettingsBackupRestore
 import androidx.compose.material.icons.outlined.ViewCarousel
 import androidx.compose.material.icons.outlined.Wallpaper
 import androidx.compose.material.icons.outlined.Widgets
+import com.susobhandash.boringlauncher.core.model.AutoMinimalRule
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -107,12 +110,16 @@ import com.susobhandash.boringlauncher.ui.theme.adaptiveCardCorner
 import com.susobhandash.boringlauncher.ui.theme.neonGlowBorder
 import com.susobhandash.boringlauncher.ui.theme.presetFontFamily
 import com.susobhandash.boringlauncher.ui.theme.rememberAdaptiveCardShape
+import com.susobhandash.boringlauncher.ui.theme.rememberBoringHaptics
 import com.susobhandash.boringlauncher.ui.theme.rememberExpressivePressShape
 import com.susobhandash.boringlauncher.ui.theme.tactilePressScale
 import com.susobhandash.boringlauncher.ui.theme.toComposeShape
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import androidx.compose.material.icons.outlined.Lock
+import com.susobhandash.boringlauncher.ui.components.ManageAppLockPinDialog
+import com.susobhandash.boringlauncher.ui.components.PinManageMode
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -122,7 +129,10 @@ private enum class SettingsSection {
     TYPOGRAPHY,
     THEME,
     WALLPAPER,
-    GRID_GESTURES
+    GRID_GESTURES,
+    AUTO_RULES,
+    APP_LOCK,
+    BACKUP_RESTORE
 }
 
 /**
@@ -179,6 +189,13 @@ fun LauncherSettingsSheet(
     onRequestDefaultHome: () -> Unit,
     onOpenHomeSettings: () -> Unit,
     onEnterMinimalMode: () -> Unit,
+    onSetAutoMinimalEnabled: (Boolean) -> Unit,
+    onUpdateAutoMinimalRules: (List<AutoMinimalRule>) -> Unit,
+    onVerifyAppLockPin: suspend (String) -> Boolean,
+    onSetAppLockPin: suspend (String) -> Boolean,
+    onClearAppLockPin: suspend () -> Unit,
+    onExportBackup: () -> Unit,
+    onImportBackup: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val tokens = BoringThemeTokens.surfaces
@@ -208,8 +225,10 @@ fun LauncherSettingsSheet(
         }
     }
 
+    val haptics = rememberBoringHaptics()
     var expandedSection by remember { mutableStateOf<SettingsSection?>(null) }
     fun toggleSection(section: SettingsSection) {
+        haptics.tap()
         expandedSection = if (expandedSection == section) null else section
     }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -255,7 +274,10 @@ fun LauncherSettingsSheet(
 
                 DefaultHomeBadge(
                     isDefaultHome = isDefaultHome,
-                    onClick = if (isDefaultHome) onOpenHomeSettings else onRequestDefaultHome
+                    onClick = {
+                        haptics.tap()
+                        if (isDefaultHome) onOpenHomeSettings() else onRequestDefaultHome()
+                    }
                 )
             }
 
@@ -271,6 +293,7 @@ fun LauncherSettingsSheet(
                         .weight(1f)
                         .clip(RoundedCornerShape(18.dp))
                         .clickable {
+                            haptics.tap()
                             onOpenWidgetPicker()
                             onDismiss()
                         }
@@ -304,6 +327,7 @@ fun LauncherSettingsSheet(
                         .weight(1f)
                         .clip(RoundedCornerShape(18.dp))
                         .clickable {
+                            haptics.tap()
                             onCreateEmptyFolder()
                             onDismiss()
                         }
@@ -337,6 +361,7 @@ fun LauncherSettingsSheet(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(18.dp))
                     .clickable {
+                        haptics.confirm()
                         onDismiss()
                         onEnterMinimalMode()
                     }
@@ -707,7 +732,10 @@ fun LauncherSettingsSheet(
                     )
                     Switch(
                         checked = preferences.showHomeLabels,
-                        onCheckedChange = onSetShowHomeLabels
+                        onCheckedChange = {
+                            haptics.tap()
+                            onSetShowHomeLabels(it)
+                        }
                     )
                 }
 
@@ -723,7 +751,10 @@ fun LauncherSettingsSheet(
                     )
                     Switch(
                         checked = preferences.showDrawerCategoryLabels,
-                        onCheckedChange = onSetShowDrawerCategoryLabels
+                        onCheckedChange = {
+                            haptics.tap()
+                            onSetShowDrawerCategoryLabels(it)
+                        }
                     )
                 }
 
@@ -733,7 +764,13 @@ fun LauncherSettingsSheet(
                         Text("Use one line instead of two", style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Switch(checked = preferences.compactDrawerLabels, onCheckedChange = onSetCompactDrawerLabels)
+                    Switch(
+                        checked = preferences.compactDrawerLabels,
+                        onCheckedChange = {
+                            haptics.tap()
+                            onSetCompactDrawerLabels(it)
+                        }
+                    )
                 }
             }
 
@@ -754,15 +791,34 @@ fun LauncherSettingsSheet(
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SurfaceStyle.entries.forEach { style ->
-                        FilterChip(selected = previewStyle == style, onClick = { previewStyle = style }, label = { Text(style.displayName) })
+                        FilterChip(
+                            selected = previewStyle == style,
+                            onClick = {
+                                haptics.segmentTick()
+                                previewStyle = style
+                            },
+                            label = { Text(style.displayName) }
+                        )
                     }
                 }
                 AestheticPreview(style = previewStyle, preferences = preferences)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(enabled = previewStyle != preferences.surfaceStyle, onClick = { onSelectSurfaceStyle(previewStyle) }) {
+                    Button(
+                        enabled = previewStyle != preferences.surfaceStyle,
+                        onClick = {
+                            haptics.confirm()
+                            onSelectSurfaceStyle(previewStyle)
+                        }
+                    ) {
                         Text("Apply ${previewStyle.displayName}")
                     }
-                    OutlinedButton(enabled = previewStyle != preferences.surfaceStyle, onClick = { previewStyle = preferences.surfaceStyle }) { Text("Cancel") }
+                    OutlinedButton(
+                        enabled = previewStyle != preferences.surfaceStyle,
+                        onClick = {
+                            haptics.tap()
+                            previewStyle = preferences.surfaceStyle
+                        }
+                    ) { Text("Cancel") }
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -1091,7 +1147,10 @@ fun LauncherSettingsSheet(
                     }
                     Switch(
                         checked = preferences.doubleTapToLockEnabled,
-                        onCheckedChange = onSetDoubleTapToLock
+                        onCheckedChange = {
+                            haptics.tap()
+                            onSetDoubleTapToLock(it)
+                        }
                     )
                 }
 
@@ -1107,7 +1166,10 @@ fun LauncherSettingsSheet(
                     )
                     Switch(
                         checked = preferences.swipeDownNotificationsEnabled,
-                        onCheckedChange = onSetSwipeDownNotifications
+                        onCheckedChange = {
+                            haptics.tap()
+                            onSetSwipeDownNotifications(it)
+                        }
                     )
                 }
 
@@ -1126,7 +1188,10 @@ fun LauncherSettingsSheet(
                     }
                     Switch(
                         checked = preferences.shelfEnabled,
-                        onCheckedChange = onSetShelfEnabled
+                        onCheckedChange = {
+                            haptics.tap()
+                            onSetShelfEnabled(it)
+                        }
                     )
                 }
 
@@ -1142,6 +1207,139 @@ fun LauncherSettingsSheet(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text("Enable Accessibility Gesture Service")
+                    }
+                }
+            }
+
+            // Smart Auto-Rules accordion
+            val enabledRuleCount = preferences.autoMinimalRules.count { it.enabled }
+            SettingsAccordionCard(
+                title = "Auto Minimal Rules",
+                summary = if (preferences.autoMinimalRulesEnabled) {
+                    "$enabledRuleCount active schedule/charging rules"
+                } else {
+                    "Off · Auto-enter Minimal Mode on schedule or charging"
+                },
+                icon = Icons.Outlined.Schedule,
+                expanded = expandedSection == SettingsSection.AUTO_RULES,
+                cardBorder = tokens.cardBorder,
+                onToggle = { toggleSection(SettingsSection.AUTO_RULES) }
+            ) {
+                AutoMinimalRulesContent(
+                    enabled = preferences.autoMinimalRulesEnabled,
+                    rules = preferences.autoMinimalRules,
+                    activeRuleId = preferences.autoMinimalEnteredRuleId,
+                    onToggleEnabled = onSetAutoMinimalEnabled,
+                    onUpdateRules = onUpdateAutoMinimalRules
+                )
+            }
+
+            // App Lock PIN accordion
+            var activePinDialog by remember { mutableStateOf<PinManageMode?>(null) }
+            SettingsAccordionCard(
+                title = "App Lock PIN",
+                summary = if (preferences.hasAppLockPin) {
+                    "PIN set · Locks Focus-limited apps after daily limit"
+                } else {
+                    "Not set · Required to lock Focus-limited apps"
+                },
+                icon = Icons.Outlined.Lock,
+                expanded = expandedSection == SettingsSection.APP_LOCK,
+                cardBorder = tokens.cardBorder,
+                onToggle = { toggleSection(SettingsSection.APP_LOCK) }
+            ) {
+                Text(
+                    text = "Used across all apps that reach their Focus daily time limit. Separate from your phone lock screen PIN.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (preferences.hasAppLockPin) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Button(
+                            onClick = {
+                                haptics.tap()
+                                activePinDialog = PinManageMode.CHANGE
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Change PIN")
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                haptics.tap()
+                                activePinDialog = PinManageMode.REMOVE
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Remove PIN")
+                        }
+                    }
+                } else {
+                    Button(
+                        onClick = {
+                            haptics.tap()
+                            activePinDialog = PinManageMode.SET
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Set Launcher PIN")
+                    }
+                }
+            }
+
+            activePinDialog?.let { pinMode ->
+                ManageAppLockPinDialog(
+                    mode = pinMode,
+                    onVerifyCurrentPin = onVerifyAppLockPin,
+                    onSaveNewPin = onSetAppLockPin,
+                    onRemovePin = onClearAppLockPin,
+                    onDismiss = { activePinDialog = null }
+                )
+            }
+
+            // Backup & Restore accordion
+            SettingsAccordionCard(
+                title = "Backup & Restore",
+                summary = "Export or import settings, layout, folders & categories",
+                icon = Icons.Outlined.SettingsBackupRestore,
+                expanded = expandedSection == SettingsSection.BACKUP_RESTORE,
+                cardBorder = tokens.cardBorder,
+                onToggle = { toggleSection(SettingsSection.BACKUP_RESTORE) }
+            ) {
+                Text(
+                    text = "Saves launcher settings, Phone & Tablet placements, dock, folders, drawer categories, app overrides, scribble notes, Minimal Mode setup, and custom fonts as portable JSON.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = "Third-party Android OS widgets cannot be migrated automatically by Android and are skipped on restore.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Button(
+                        onClick = {
+                            haptics.tap()
+                            onExportBackup()
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Export Backup")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            haptics.tap()
+                            onImportBackup()
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Import Backup")
                     }
                 }
             }
@@ -1387,6 +1585,7 @@ private fun PercentStepperRow(
     step: Int,
     onChangePercent: (Int) -> Unit
 ) {
+    val haptics = rememberBoringHaptics()
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -1395,7 +1594,11 @@ private fun PercentStepperRow(
         Text(text = label, style = MaterialTheme.typography.bodyMedium)
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(
-                onClick = { onChangePercent((percent - step).coerceAtLeast(minPercent)) },
+                onClick = {
+                    val next = (percent - step).coerceAtLeast(minPercent)
+                    if (next == minPercent) haptics.confirm() else haptics.tick()
+                    onChangePercent(next)
+                },
                 enabled = percent > minPercent
             ) {
                 Icon(Icons.Outlined.Remove, contentDescription = "Decrease $label")
@@ -1407,7 +1610,11 @@ private fun PercentStepperRow(
                 fontWeight = FontWeight.SemiBold
             )
             IconButton(
-                onClick = { onChangePercent((percent + step).coerceAtMost(maxPercent)) },
+                onClick = {
+                    val next = (percent + step).coerceAtMost(maxPercent)
+                    if (next == maxPercent) haptics.confirm() else haptics.tick()
+                    onChangePercent(next)
+                },
                 enabled = percent < maxPercent
             ) {
                 Icon(Icons.Outlined.Add, contentDescription = "Increase $label")
@@ -1424,6 +1631,7 @@ private fun StepperRow(
     max: Int,
     onChange: (Int) -> Unit
 ) {
+    val haptics = rememberBoringHaptics()
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -1432,7 +1640,13 @@ private fun StepperRow(
         Text(text = label, style = MaterialTheme.typography.bodyMedium)
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(
-                onClick = { if (value > min) onChange(value - 1) },
+                onClick = {
+                    if (value > min) {
+                        val next = value - 1
+                        if (next == min) haptics.confirm() else haptics.tick()
+                        onChange(next)
+                    }
+                },
                 enabled = value > min
             ) {
                 Icon(Icons.Outlined.Remove, contentDescription = "Decrease $label")
@@ -1443,7 +1657,13 @@ private fun StepperRow(
                 fontWeight = FontWeight.SemiBold
             )
             IconButton(
-                onClick = { if (value < max) onChange(value + 1) },
+                onClick = {
+                    if (value < max) {
+                        val next = value + 1
+                        if (next == max) haptics.confirm() else haptics.tick()
+                        onChange(next)
+                    }
+                },
                 enabled = value < max
             ) {
                 Icon(Icons.Outlined.Add, contentDescription = "Increase $label")

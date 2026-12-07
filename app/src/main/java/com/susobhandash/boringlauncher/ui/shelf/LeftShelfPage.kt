@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -45,7 +46,8 @@ import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.material.icons.outlined.FlashlightOff
 import androidx.compose.material.icons.outlined.FlashlightOn
-import androidx.compose.material.icons.outlined.Height
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Settings
@@ -89,6 +91,8 @@ import com.susobhandash.boringlauncher.ui.theme.BoringThemeTokens
 import com.susobhandash.boringlauncher.ui.theme.FrostedGlassBackdropLayer
 import com.susobhandash.boringlauncher.ui.theme.adaptiveCardCorner
 import com.susobhandash.boringlauncher.ui.theme.neonGlowBorder
+import com.susobhandash.boringlauncher.ui.theme.overlayFilterChipBorder
+import com.susobhandash.boringlauncher.ui.theme.overlayFilterChipColors
 import com.susobhandash.boringlauncher.ui.theme.rememberAdaptiveCardShape
 import com.susobhandash.boringlauncher.ui.theme.rememberBoringHaptics
 import com.susobhandash.boringlauncher.ui.theme.rememberExpressivePressShape
@@ -148,6 +152,7 @@ fun LeftShelfPage(
     onLaunchApp: (InstalledApp) -> Unit,
     onAddShelfWidget: () -> Unit,
     onResizeShelfWidgetRows: (HomePlacementEntity, Int) -> Unit,
+    onMoveShelfWidget: (HomePlacementEntity, Int) -> Unit,
     onRemoveShelfWidget: (HomePlacementEntity) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -278,8 +283,16 @@ fun LeftShelfPage(
                                 val visible = card.id !in hiddenCardIds
                                 FilterChip(
                                     selected = visible,
-                                    onClick = { onToggleCardHidden(card.id, visible) },
-                                    label = { Text(card.label) }
+                                    onClick = {
+                                        haptics.tap()
+                                        onToggleCardHidden(card.id, visible)
+                                    },
+                                    label = { Text(card.label) },
+                                    colors = overlayFilterChipColors(tokens.contentOnOverlay),
+                                    border = overlayFilterChipBorder(
+                                        selected = visible,
+                                        ink = tokens.contentOnOverlay
+                                    )
                                 )
                             }
                         }
@@ -736,9 +749,28 @@ fun LeftShelfPage(
         }
 
         if (ShelfCardType.WIDGETS.id !in hiddenCardIds) {
-            items(shelfWidgets, key = { it.id }) { placement ->
+            itemsIndexed(shelfWidgets, key = { _, placement -> placement.id }) { index, placement ->
                 val appearance = WidgetAppearanceConfig.parse(placement.widgetConfigJson)
-                val heightDp = (placement.spanRows.coerceIn(1, 4) * 102).dp
+                val clampedRows = placement.spanRows.coerceIn(1, 4)
+                val heightDp = when (clampedRows) {
+                    1 -> 96.dp
+                    2 -> 156.dp
+                    3 -> 228.dp
+                    else -> 316.dp
+                }
+                val sizeLabel = when (clampedRows) {
+                    1 -> "S"
+                    2 -> "M"
+                    3 -> "L"
+                    else -> "XL"
+                }
+                val widgetLabel = remember(placement.appWidgetId, placement.packageName) {
+                    widgetHost.getAppWidgetInfo(placement.appWidgetId)
+                        ?.loadLabel(context.packageManager)
+                        ?.toString()
+                        ?.takeIf { it.isNotBlank() }
+                        ?: placement.packageName.substringAfterLast('.')
+                }
                 ShelfCardContainer(padding = 8.dp) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -746,28 +778,74 @@ fun LeftShelfPage(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = placement.packageName.substringAfterLast('.'),
+                            text = widgetLabel,
                             style = MaterialTheme.typography.labelSmall,
-                            color = tokens.mutedOnOverlay
+                            color = tokens.mutedOnOverlay,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
                         )
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(
-                                onClick = {
-                                    val nextRows = if (placement.spanRows >= 3) 1 else placement.spanRows + 1
-                                    onResizeShelfWidgetRows(placement, nextRows)
-                                },
-                                modifier = Modifier.size(28.dp)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
+                                border = BorderStroke(0.75.dp, tokens.cardBorder),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .clickable {
+                                        haptics.tap()
+                                        val nextRows = if (clampedRows >= 4) 1 else clampedRows + 1
+                                        onResizeShelfWidgetRows(placement, nextRows)
+                                    }
                             ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Height,
-                                    contentDescription = "Cycle widget height",
-                                    tint = tokens.mutedOnOverlay,
-                                    modifier = Modifier.size(16.dp)
+                                Text(
+                                    text = "Size · $sizeLabel",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = tokens.contentOnOverlay,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                 )
                             }
+                            if (shelfWidgets.size > 1) {
+                                IconButton(
+                                    onClick = {
+                                        haptics.tap()
+                                        onMoveShelfWidget(placement, -1)
+                                    },
+                                    enabled = index > 0,
+                                    modifier = Modifier.size(30.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.KeyboardArrowUp,
+                                        contentDescription = "Move widget up",
+                                        tint = if (index > 0) tokens.contentOnOverlay else tokens.mutedOnOverlay.copy(alpha = 0.4f),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        haptics.tap()
+                                        onMoveShelfWidget(placement, 1)
+                                    },
+                                    enabled = index < shelfWidgets.lastIndex,
+                                    modifier = Modifier.size(30.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.KeyboardArrowDown,
+                                        contentDescription = "Move widget down",
+                                        tint = if (index < shelfWidgets.lastIndex) tokens.contentOnOverlay else tokens.mutedOnOverlay.copy(alpha = 0.4f),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
                             IconButton(
-                                onClick = { onRemoveShelfWidget(placement) },
-                                modifier = Modifier.size(28.dp)
+                                onClick = {
+                                    haptics.tap()
+                                    onRemoveShelfWidget(placement)
+                                },
+                                modifier = Modifier.size(30.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.Close,
@@ -782,6 +860,7 @@ fun LeftShelfPage(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(heightDp)
+                            .clip(RoundedCornerShape(14.dp))
                     ) {
                         HostedAppWidgetCard(
                             appWidgetId = placement.appWidgetId,

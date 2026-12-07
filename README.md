@@ -1,34 +1,157 @@
 # BoringLauncher
 
-Minimalist, intuitive, deeply customizable Android 14+ launcher for phones and tablets.
+Minimalist, privacy-first, deeply customizable **Android 14+ (API 34+)** launcher for phones and tablets built with Kotlin & Jetpack Compose.
+
+**BoringLauncher** combines two seamless experiences in one **100% offline, zero-network** app:
+1. **Regular Launcher Mode** — Multi-page home grid, customizable dock, Swipe-Right Left Shelf (`-1` page), folders with custom shapes/backgrounds, curved-rail A–Z & categorized App Drawer, Private Space support, 3rd-party icon packs & fonts, offline Wallpaper Engine, 3rd-party widgets, and swipeable **Widget Stack** containers.
+2. **Minimal & Focus Mode** — Pure AMOLED black (`#000000`) & eggshell cream (`#F5F2EA`) 4-screen matte interface with rotary volume/ringer controls, 6/9 Essentials, 7-segment Stopwatch, swipeable notification deck, today's screen-time summary, timed **Focus Mode** with Expressive wavy progress & concealed notifications, and **Smart Auto-Rules**.
 
 - **Package:** `com.susobhandash.boringlauncher`
-- **Target:** Android 14+ (API 34+), Phone & Tablet
-- **Current Debug:** `v0.3.0` — Build `5` (3 drawer UI refinements + 4-screen Minimal Mode & timed Focus; 29/29 unit tests passing, installed & verified in-place on Pixel 6a)
-- **Status:** Phases 0–6B + Minimal Mode (`v0.3.0` Build `5`) Complete — Ready for Notification Badges & Export/Import Backup
+- **Minimum Android:** Android 14 (API 34) · **Target:** API 36 · **Compile:** API 37
+- **Current Build:** `v0.6.0` — Build `9`
+- **Privacy Stance:** Zero `INTERNET` permission, zero analytics/telemetry, zero location permissions.
 
-## Documentation
+> Live handoff, tech stack details, and backlog: [PROJECT.md](./PROJECT.md) · [NEXT-BUILD-CHECKLIST.md](./docs/NEXT-BUILD-CHECKLIST.md) · [PHASE-LOG.md](./docs/PHASE-LOG.md)
 
-- [Requirements Specification](./docs/REQUIREMENTS.md)
-- [Phased Build Roadmap](./docs/ROADMAP.md)
-- [Phase-Wise Change Log](./docs/PHASE-LOG.md)
-- [Next Build & Phase Checklist](./docs/NEXT-BUILD-CHECKLIST.md)
+---
 
+## Key Features
 
-## Build 2 refinement
+### Regular Home, Folders, Shelf & Drawer
+- **Adaptive Phone & Tablet Grids:** Independent grid density and dock slots per form factor, plus up to 8 Home pages with cross-page drag-and-drop, immediate long-press quick options across Home & Dock, **browser pinned shortcuts** (`CONFIRM_PIN_SHORTCUT`), and 4-edge live widget/folder resizing.
+- **Modular Left Shelf (`-1` Page):** Toggleable cards for Calendar Agenda (`READ_CALENDAR` opt-in), Notification Previews, Shelf Scribble Notes, Battery/Storage & Quick Controls, Recent Apps, and resizable/reorderable 3rd-party `AppWidgetHost` slots.
+- **Expandable Folders:** Hero open/close transitions, dual sizing (Home footprint + popup grid), custom cover glyphs/app-icon covers, and distinct `Circle`, `Rounded`, `Pill`, `Squircle`, `Chamfer`, and `Crisp` folder shapes.
+- **Smart App Drawer:** Pull-down-to-close `A–Z` list with curved C1-continuous floating alphabet scrub rail, bottom-anchored `Categories` tab with 48 searchable Material category icons, horizontal pager category swipe, batch category organizer, hidden apps list, and **Android 15+ Private Space** integration.
+- **5 Visual Surface Styles:** **Minimalist**, **Material** (flat M3), **Fluid Expressive**, **Frosted** (wallpaper-backed translucent glass + live window blur), and **Neon** (6 HSV-derived glow presets).
+- **Icon Packs & Typography:** ADW/Nova/Apex/Launcher icon pack discovery (including Icon Pack Studio), separate Home vs. Drawer icon packs, `Montserrat` + `Poppins` pre-bundled, and local `.ttf`/`.otf` custom font import.
 
-Local app search, readable drawer labels, quieter category management, theme previews with Apply/Cancel, refined materials and Reduced effects. Edge dragging now uses complete page transitions with explicit separation and deferred drop resolution. Existing custom categories and Other assignments are preserved. See [Requirements](docs/REQUIREMENTS.md) for PD-01–PD-06 and [Phase Log](docs/PHASE-LOG.md) for implementation/delivery status. Automated and interactive acceptance remain pending; no commit/push is part of this delivery.
+### Built-In Widgets & Swipeable Widget Stack
+- **9 Theme-Synced Built-In Widgets** (all supporting `Transparent Background`):
+  - **Search:** Theme-synced search bar that hands off queries directly to your default browser (`Google`, `DuckDuckGo`, `Startpage`, `Bing`).
+  - **Clock:** 10 Digital + 9 Analog faces (`Split Bar`, `Big Stack`, `Retro 7-Seg`, `Pop Sticker`, `Cyber HUD`, `Dayline`, quirky `Bold Day`, `Soft Digits`, Pixel-style `Bubble Time`, `Handwritten`, `Swiss Dial`, `Pure Dot`, `Bauhaus Pop`, `Disco Gold`, `Aero Chrono`, `Bold Dial`, `Orbit Pop`, `Jelly Bloom`, `Memphis Pop`).
+  - **Quick Actions:** Hardware Torch, Android Settings, biometric-safe Screen Lock.
+  - **Scribble Pad:** Typed notes persisted locally in Room across reboots.
+  - **Photo Slider:** Resizable photo slideshow (`Fade`, `Slide`, `Zoom Drift`, `0s Manual` or interval autoplay, double-tap system viewer).
+  - **Next Wallpaper:** Instant 1-tap wallpaper advance for Local SAF folders or Muzei providers.
+  - **Media Player:** Offline `MediaSessionManager` now-playing bar (`Play`/`Pause`/`Previous`/`Next`) powered via existing Notification Listener access.
+  - **Screen-Time:** Scrollable list of all apps used today against customizable `1h–5h` daily goals, plus an expandable full breakdown dialog.
+  - **Widget Stack Container:** Resizable Home container (`HorizontalPager` + interactive bottom dots) holding an ordered stack of **both Built-in and 3rd-party Android widgets**.
 
+### Minimal Mode, Timed Focus, Smart Auto-Rules & Portable Backup
+- **4-Screen Minimal Shell:** Clock & Sound (centered weekday strip + aligned `Media | Ring` switcher + enlarged rotary volume dial + sliding `Ring | Vibrate | Silent`), Essentials & Tools (`6/9` slots + monotonic Stopwatch with Laps + `Torch / Settings / Calculator / Lock` + synced **Quick Scratchpad** + **Daily Top-3 Checklist**), Apps & Notifications (swipeable borderless notification card deck + typographic A–Z list), and Appearance/Usage/Focus.
+- **Per-App Daily Time Limits & Launcher PIN Lock:** Set per-app daily usage allowances in Minimal Screen 4; when an app reaches its daily limit, lock it across all launcher surfaces (and opt-in `BoringAccessibilityService` window monitoring) behind a shared numeric Launcher **App Lock PIN** configured in Regular Settings (separate from your device lock screen PIN).
+- **Themed Adaptive Launcher Icon:** Native `Capsule Stack & B-Dot` adaptive vector icon with Android 14+ `<monochrome>` Material You & Pixel themed icon support.
+- **Timed Focus Mode:** Hides Screens 1–3, shows a non-tappable `"Focusing · MM:SS"` status pill, renders a Material 3 Expressive wavy progress indicator, hides the status bar in transient immersive mode, keeps notifications blurred & semantically concealed until tapped, and celebrates completion with 2-second panel confetti.
+- **Smart Auto-Rules:** On-device schedules (time/weekday windows and charging/bedtime triggers) to auto-enter and optionally exit Minimal Mode with manual-exit pause protection.
+- **Unified JSON Backup & Restore:** Single SAF `.json` export/import in Regular Settings covering **both Regular & Minimal/Focus modes**, Phone & Tablet grids, dock, shelf, folders, pinned shortcuts, widget stacks, categories, app overrides, scribble notes, Daily Top-3 Checklist, per-app limits, settings, and embedded custom fonts.
 
-## Build 3 visual follow-up
+---
 
-Lighter pearl Frosted cards with the dock finish preserved, Compact drawer labels inside Font & Labels, search bottom spacing and near-opaque category organization. Adds five reference-inspired digital faces and four modern/funky analog faces. Build 2 cross-page drag remains unchanged and was reported working by the owner. See B3-01–B3-07 in the requirements and phase log. Testing remains deferred.
+## Permissions & Privacy Transparency
 
+BoringLauncher requests permissions **strictly opt-in** when you enable the feature:
 
-## Build 4 refinement
+| Permission / Service | Why Used | Required? |
+| --- | --- | --- |
+| Default Home Role (`ROLE_HOME`) | Act as your device launcher | Optional |
+| Notification Listener (`ShelfNotificationTracker`) | Notification card stack, Shelf previews, Media Player controls | Optional |
+| Accessibility Service (`BoringAccessibilityService`) | Biometric-safe Screen Lock gesture & shade expansion | Optional |
+| Usage Access (`PACKAGE_USAGE_STATS`) | Today screen-time summary & Screen-Time Budget widget | Optional |
+| Notification Policy Access (`ACCESS_NOTIFICATION_POLICY`) | Switching ringer profile to `Silent` (DND) on Minimal Screen 1 | Optional |
+| Read Calendar (`READ_CALENDAR`) | Today's events card on Left Shelf | Optional |
+| Muzei Art Provider (`ACCESS_PROVIDER`) | Fetch wallpaper artwork from installed Muzei/Backdrops providers | Optional |
+| **Internet / Location** | **Not requested** | **Never** |
 
-Shared popup-style glass, quiet Cancel-style controls and selected states; crisp typography and placeholders; 48 searchable Material category icons; unframed home page dots, a compact drawer arrow and settings build footer. Photo Slider supports previous/next by left/right tap, double-tap image viewing and 0-second manual mode. The owner authorized commit/push; testing and visual/runtime acceptance remain deferred. See B4-01–B4-08 in the requirements and phase log.
+---
 
-## v0.3.0 Build 5 — UI Refinements & Minimal Mode (`2026-12-06`)
+## Clone & Build Locally
 
-Adds the three drawer UI refinements (bordered Save/Create pill, concentric A–Z/Categories tab geometry, and rounded Category overflow trigger/popup) plus the reversible four-screen Minimal Mode shell (`MinimalShell`): pure AMOLED black (Dark) and eggshell cream-white (Light) themes with restrained orange accent, Clock & Sound (week strip, Media/Ring rotary volume dial, Ring/Vibrate/Silent selector), Essentials & Tools (6/9 slots, 7-segment monotonic Stopwatch with Laps, Torch/Settings/Calculator), Apps & Notifications (deduplicated active stacks + typographic A–Z list), and Appearance, Today's Usage & timed Focus with semantically concealed notifications and a non-tappable Focusing status pill. See [MINIMAL-MODE-PLAN.md](docs/MINIMAL-MODE-PLAN.md) and [PHASE-LOG.md](docs/PHASE-LOG.md).
+### Prerequisites
+- **Android Studio** (Meerkat / Narwhal or newer with Android Gradle Plugin `9.4.0` support)
+- **JDK 17** (bundled Android Studio JBR works cleanly)
+- **Android SDK** with Platform API `34`–`37` installed
+
+### 1. Copy / Clone the Repository
+```bash
+git clone <repository-url>
+cd BoringLauncher
+```
+Android Studio users can open this folder directly and click **Sync Project with Gradle Files**.
+
+### 2. Local CLI Build (Debug APK)
+**Windows (PowerShell):**
+```powershell
+$env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
+.\gradlew.bat :app:assembleDebug --no-daemon --console=plain
+```
+**macOS / Linux:**
+```bash
+chmod +x gradlew
+./gradlew :app:assembleDebug --no-daemon --console=plain
+```
+Output APK: `app/build/outputs/apk/debug/app-debug.apk`
+
+### 3. Run Unit Tests
+```bash
+./gradlew testDebugUnitTest --no-daemon --console=plain
+```
+
+### 4. Local Signed Release APK (Optional)
+Release signing is kept untracked via `keystore.properties` in the project root (listed in `.gitignore`). Create `keystore.properties`:
+```properties
+storeFile=/absolute/path/to/your-release-keystore.jks
+storePassword=YOUR_STORE_PASSWORD
+keyAlias=YOUR_KEY_ALIAS
+keyPassword=YOUR_KEY_PASSWORD
+```
+Then assemble:
+```bash
+./gradlew :app:assembleRelease --no-daemon --console=plain
+```
+If `keystore.properties` (or `ANDROID_KEYSTORE_PATH` env vars) are omitted, Gradle builds `app/build/outputs/apk/release/app-release-unsigned.apk` cleanly without failing.
+
+---
+
+## On-Demand GitHub Actions Release Build
+
+This repository includes an on-demand workflow at [.github/workflows/release.yml](./.github/workflows/release.yml) triggered manually from GitHub **Actions → On-Demand Release Build → Run workflow**:
+
+- **Workflow Inputs:**
+  - `build_variant`: `release` (default), `debug`, or `both`
+  - `run_tests`: run `./gradlew testDebugUnitTest` before packaging (`true` by default)
+  - `publish_draft_release`: attach built `.apk` + `.sha256` files to a **Draft GitHub Release** (`false` by default; uploads workflow artifacts either way)
+  - `release_tag`: optional tag (defaults to `v<versionName>-build<versionCode>`)
+- **Optional GitHub Repository Secrets (for Signed Releases):**
+  Add these secrets under **Settings → Secrets and variables → Actions** if you want CI to sign release APKs automatically:
+  - `KEYSTORE_BASE64` — Base64-encoded `.jks`/`.keystore` file (`base64 -w 0 release-keystore.jks`)
+  - `KEYSTORE_PASSWORD`
+  - `KEY_ALIAS`
+  - `KEY_PASSWORD`
+  If `KEYSTORE_BASE64` is not set, CI still produces an unsigned release APK cleanly for testing.
+
+---
+
+## Build-Wise Features & Changelog
+
+| Build | Version | Key Highlights |
+| --- | --- | --- |
+| **Build 1** | `v0.1.0` | **Phases 0–6B Foundation:** Adaptive Phone/Tablet Home grid & Dock, Swipe-up A–Z & Categorized Drawer (`Android 15 Private Space`), Expandable Hero Folders (`6` shapes, `7` backgrounds), `Minimalist` / `Material` / `Fluid Expressive` / `Frosted` / `Neon` aesthetics, 3rd-party Icon Packs & custom fonts, Biometric-safe Lock Accessibility gesture, Left-of-Home Shelf, Clock / Quick Actions / Scribble Pad / Photo Slider widgets, Offline SAF + Muzei Wallpaper Engine. |
+| **Build 2** | `v0.2.0` | **Drag Paging & Drawer Search:** Cross-page drag with deferred drop resolution, 16dp page separation, Home/Shelf clipping, live invisible/non-package Drawer search, separate Home & Drawer Surface Previews with Apply/Cancel, Reduced Effects mode, discovery-friendly `+` add-page menu. |
+| **Build 3** | `v0.2.1` | **Light Pearl Frosted & Reference Clocks:** Translucent light pearl Frosted cards (preserving dock glass), Compact Drawer labels toggle, 16dp drawer search inset, near-opaque Category Organizer, 5 new Digital faces (`Dayline`, `Bold Day`, `Soft Digits`, `Serif Time`, `Handwritten`) & 4 modern Analog faces (`Bold Dial`, `Orbit Pop`, `Jelly Bloom`, `Memphis Pop`). |
+| **Build 4** | `v0.2.2` | **Shared Surface Roles & Manual Photo Slider:** Unified `LauncherSurfaceRoles` across popups/chips/fields, 48 searchable Material category icons, unframed Home page dots + compact drawer handle + build footer, left/right tap + double-tap viewer + `0s · Manual` mode for Photo Slider. |
+| **Build 5** | `v0.3.0` | **Minimal Mode & Drawer Refinements:** Bordered Save/Create pill, concentric `A–Z` / `Categories` tabs, rounded Category overflow menu; full 4-screen **Minimal Mode** (AMOLED Dark & Eggshell Light themes, Clock & Sound rotary dial, 6/9 Essentials + 7-seg Stopwatch, Notification stacks, Usage & Focus Mode with concealed notifications & non-tappable Focusing pill). |
+| **Build 6** | `v0.3.1` | **Minimal Polish & Portable Backup:** Centered compact week strip, equal-height cardless volume dial & ringer selector, borderless Swipeable Notification Card Stack on Screen 3 & Focus Mode, 2-second Focus-complete confetti celebration, and full `.json` SAF Backup Export/Import. |
+| **Build 7** | `v0.4.0` | **Shelf Fix, Expressive Focus, New Widgets, Auto-Rules & Widget Stack:** Fixed Shelf 3rd-party widget `S/M/L/XL` resize & added persistent Up/Down reorder, Expressive M3 wavy Focus progress bar, transient immersive status-bar hiding during Focus, **Next Wallpaper** / **Media Player** / **Screen-Time Budget** widgets, zero-location **Smart Auto-Rules** (schedules + charging), and **Swipeable Widget Stack** container (Built-in + 3rd-party widgets, Room v7). |
+| **Build 8** | `v0.5.0` | **Logo, Screen 1/2/4 Polish & Haptics:** Adaptive + Pixel Monochrome **Capsule Stack & B-Dot** app icon (`mipmap-anydpi-v26`), Screen 1 enlarged Dial with equal-width `Media \| Ring` + unified horizontal/vertical sliding segmented controls, Screen 2 **Lock Screen** tile + synced **Quick Scratchpad** & **Daily Top-3 Checklist**, Screen 4 declutter (`Backup & Restore` unified in Regular Settings), and app-wide tactile haptic detents. |
+
+---
+
+## Documentation Index
+
+- [PROJECT.md](./PROJECT.md) — Architecture map, tech stack, done vs. pending overview
+- [AGENTS.md](./AGENTS.md) — Standing documentation & privacy rules for contributors / AI threads
+- [docs/REQUIREMENTS.md](./docs/REQUIREMENTS.md) — Functional specifications (`PD`, `B3`, `B4`)
+- [docs/MINIMAL-MODE-PLAN.md](./docs/MINIMAL-MODE-PLAN.md) — Four-screen Minimal & Focus Mode design spec
+- [docs/ROADMAP.md](./docs/ROADMAP.md) — Original phased build strategy
+- [docs/NEXT-BUILD-CHECKLIST.md](./docs/NEXT-BUILD-CHECKLIST.md) — Active backlog & Build 8 spec
+- [docs/PHASE-LOG.md](./docs/PHASE-LOG.md) — Detailed build-by-build engineering & verification log

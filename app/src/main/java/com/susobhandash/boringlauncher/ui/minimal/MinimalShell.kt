@@ -3,6 +3,9 @@ package com.susobhandash.boringlauncher.ui.minimal
 import android.app.Activity
 import android.os.SystemClock
 import android.view.WindowManager
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
@@ -38,6 +41,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -67,6 +71,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.susobhandash.boringlauncher.core.model.AppShortcutItem
+import com.susobhandash.boringlauncher.core.model.AppTimeLimitRule
+import com.susobhandash.boringlauncher.core.model.DailyChecklistItem
 import com.susobhandash.boringlauncher.core.model.FocusSessionState
 import com.susobhandash.boringlauncher.core.model.InstalledApp
 import com.susobhandash.boringlauncher.core.model.MinimalAppearance
@@ -76,15 +83,19 @@ import com.susobhandash.boringlauncher.core.model.MinimalRingerMode
 import com.susobhandash.boringlauncher.core.model.StopwatchState
 import com.susobhandash.boringlauncher.core.model.VolumeStreamTarget
 import com.susobhandash.boringlauncher.data.apps.InstalledAppsRepository
+import com.susobhandash.boringlauncher.data.notifications.ActiveNotificationItem
 import com.susobhandash.boringlauncher.data.notifications.ShelfNotificationTracker
 import com.susobhandash.boringlauncher.data.preferences.LauncherPreferences
+import com.susobhandash.boringlauncher.data.usage.AppLockManager
 import com.susobhandash.boringlauncher.data.usage.UsageStatsRepository
 import com.susobhandash.boringlauncher.data.usage.UsageSummaryState
 import com.susobhandash.boringlauncher.data.workspace.LauncherWorkspaceRepository
+import com.susobhandash.boringlauncher.system.LauncherSystemActions
 import com.susobhandash.boringlauncher.system.MinimalSoundController
 import com.susobhandash.boringlauncher.system.MinimalSystemActions
 import com.susobhandash.boringlauncher.system.TorchController
 import com.susobhandash.boringlauncher.ui.components.AppActionSheet
+import com.susobhandash.boringlauncher.ui.shelf.SHELF_NOTE_PLACEMENT_ID
 import com.susobhandash.boringlauncher.ui.theme.rememberBoringHaptics
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -98,6 +109,7 @@ fun MinimalShell(
     torchController: TorchController,
     usageStatsRepository: UsageStatsRepository,
     soundController: MinimalSoundController,
+    appLockManager: AppLockManager,
     resumeTick: Int,
     onSelectAppearance: (MinimalAppearance) -> Unit,
     onSelectScreen: (MinimalDestination) -> Unit,
@@ -107,6 +119,13 @@ fun MinimalShell(
     onSelectVolumeStream: (VolumeStreamTarget) -> Unit,
     onUpdateStopwatch: (StopwatchState) -> Unit,
     onUpdateFocus: (FocusSessionState) -> Unit,
+    onUpdateChecklist: (List<DailyChecklistItem>) -> Unit,
+    onUpsertAppLimit: (String, Int) -> Unit,
+    onRemoveAppLimit: (String) -> Unit,
+    onVerifyAppLockPin: suspend (String) -> Boolean,
+    onLaunchApp: (InstalledApp) -> Unit,
+    onLaunchAppShortcut: (AppShortcutItem) -> Unit,
+    onOpenNotification: (ActiveNotificationItem) -> Unit,
     onReturnToRegularLauncher: () -> Unit,
     onRequestDefaultHome: () -> Unit
 ) {
@@ -126,10 +145,12 @@ fun MinimalShell(
     val categories by workspaceRepository.observeCategories().collectAsStateWithLifecycle(initialValue = emptyList())
     val foldersMap by workspaceRepository.observeFoldersMap().collectAsStateWithLifecycle(initialValue = emptyMap())
     val overrides by workspaceRepository.observeOverridesMap().collectAsStateWithLifecycle(initialValue = emptyMap())
+    val scribbleNotes by workspaceRepository.observeScribbleNotesMap().collectAsStateWithLifecycle(initialValue = emptyMap())
     val isTorchOn by torchController.isTorchOn.collectAsStateWithLifecycle()
     val soundSnapshot by soundController.snapshot.collectAsStateWithLifecycle()
     val activeNotifications by ShelfNotificationTracker.activeNotifications.collectAsStateWithLifecycle()
     val listenerConnected by ShelfNotificationTracker.listenerConnected.collectAsStateWithLifecycle()
+    val bypassRevision by appLockManager.bypassRevision.collectAsStateWithLifecycle()
 
     var hasNotificationAccess by remember {
         mutableStateOf(ShelfNotificationTracker.isPermissionGranted(context))
@@ -176,9 +197,19 @@ fun MinimalShell(
         focusNotificationsRevealed = false
     }
 
-    // Focus monotonic + reboot-aware timer ticker & expiry handler.
+    // Focus monotonic + reboot-aware timer ticker & expiry handler + 2s celebration burst.
     var focusRemainingMs by remember { mutableLongStateOf(0L) }
+    var focusCompletionSummary by remember { mutableStateOf<FocusCompletionSummary?>(null) }
+
+    LaunchedEffect(focusCompletionSummary) {
+        if (focusCompletionSummary != null) {
+            delay(2000L)
+            focusCompletionSummary = null
+        }
+    }
+
     LaunchedEffect(minimal.focus, bootCount, resumeTick) {
+        val wasActive = minimal.focus.isActive
         val reconciled = minimal.focus.reconcile(
             nowElapsedRealtimeMs = SystemClock.elapsedRealtime(),
             nowWallClockMs = System.currentTimeMillis(),
@@ -188,7 +219,20 @@ fun MinimalShell(
             onUpdateFocus(reconciled)
         }
         if (!reconciled.isActive) {
+            val endedRecently = wasActive &&
+                minimal.focus.endWallClockMs > 0L &&
+                (System.currentTimeMillis() - minimal.focus.endWallClockMs) in 0L..120_000L
             focusRemainingMs = 0L
+            if (endedRecently && focusCompletionSummary == null) {
+                val plannedMinutes = (minimal.focus.durationMs / 60_000L).toInt().coerceAtLeast(1)
+                val focusedSeconds = (minimal.focus.durationMs / 1000L).toInt().coerceAtLeast(1)
+                focusNotificationsRevealed = false
+                focusCompletionSummary = FocusCompletionSummary(
+                    plannedMinutes = plannedMinutes,
+                    focusedSeconds = focusedSeconds,
+                    finishedFullSession = true
+                )
+            }
             return@LaunchedEffect
         }
         while (true) {
@@ -199,6 +243,14 @@ fun MinimalShell(
             )
             focusRemainingMs = rem
             if (rem <= 0L) {
+                val plannedMinutes = (reconciled.durationMs / 60_000L).toInt().coerceAtLeast(1)
+                val focusedSeconds = (reconciled.durationMs / 1000L).toInt().coerceAtLeast(1)
+                focusNotificationsRevealed = false
+                focusCompletionSummary = FocusCompletionSummary(
+                    plannedMinutes = plannedMinutes,
+                    focusedSeconds = focusedSeconds,
+                    finishedFullSession = true
+                )
                 onUpdateFocus(FocusSessionState())
                 break
             }
@@ -207,7 +259,28 @@ fun MinimalShell(
     }
 
     val isFocusActive = minimal.focus.isActive && focusRemainingMs > 0L
-    val currentDestination = if (isFocusActive) MinimalDestination.FOCUS else minimal.activeScreen
+    val keepFocusLock = isFocusActive || focusCompletionSummary != null
+    val currentDestination = if (keepFocusLock) MinimalDestination.FOCUS else minimal.activeScreen
+
+    // Hide the system status bar in immersive transient mode during active Focus to add shade pull-down friction.
+    LaunchedEffect(isFocusActive, resumeTick, hostView) {
+        val window = (context as? Activity)?.window ?: return@LaunchedEffect
+        val controller = WindowCompat.getInsetsController(window, hostView)
+        if (isFocusActive) {
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.statusBars())
+        } else {
+            controller.show(WindowInsetsCompat.Type.statusBars())
+        }
+    }
+    DisposableEffect(hostView) {
+        onDispose {
+            val window = (context as? Activity)?.window ?: return@onDispose
+            WindowCompat.getInsetsController(window, hostView)
+                .show(WindowInsetsCompat.Type.statusBars())
+        }
+    }
 
     // Refresh permissions, notifications, sound, and usage on entry/resume or destination switch.
     LaunchedEffect(resumeTick, currentDestination, apps.size) {
@@ -220,9 +293,9 @@ fun MinimalShell(
         }
     }
 
-    // While Focus is active, Back never navigates back to screens 1-3 or exits Focus.
+    // While Focus is active (or finishing), Back never navigates back to screens 1-3 or exits Focus.
     BackHandler(enabled = true) {
-        if (isFocusActive) {
+        if (keepFocusLock) {
             if (focusNotificationsRevealed) {
                 focusNotificationsRevealed = false
             }
@@ -291,6 +364,8 @@ fun MinimalShell(
                     appsRepository = appsRepository,
                     isTorchOn = isTorchOn,
                     torchAvailable = torchController.isAvailable,
+                    scratchpadText = scribbleNotes[SHELF_NOTE_PLACEMENT_ID]?.content.orEmpty(),
+                    scratchpadUpdatedAtMs = scribbleNotes[SHELF_NOTE_PLACEMENT_ID]?.updatedAtEpochMs ?: 0L,
                     bottomContentPadding = bottomDockPadding,
                     onSetEssentialsCapacity = onSetEssentialsCapacity,
                     onSetEssentialSlot = onSetEssentialSlot,
@@ -315,15 +390,32 @@ fun MinimalShell(
                             context = context,
                             preferredAppKey = minimal.calculatorAppKey,
                             apps = apps,
-                            appsRepository = appsRepository
+                            appsRepository = appsRepository,
+                            onLaunchApp = onLaunchApp
                         )
                     },
                     onSetCalculatorApp = onSetCalculatorApp,
-                    onLaunchApp = { app ->
-                        if (!appsRepository.launchApp(app)) {
-                            scope.launch { snackbarHostState.showSnackbar("Could not open ${app.label}") }
+                    onLockScreen = {
+                        if (!LauncherSystemActions.lockScreen()) {
+                            scope.launch {
+                                val result = snackbarHostState.showSnackbar(
+                                    message = "Enable Accessibility Service to lock the screen",
+                                    actionLabel = "Settings",
+                                    withDismissAction = true
+                                )
+                                if (result == SnackbarResult.ActionPerformed) {
+                                    LauncherSystemActions.openAccessibilitySettings(context)
+                                }
+                            }
                         }
                     },
+                    onSaveScratchpad = { updatedText ->
+                        scope.launch {
+                            workspaceRepository.saveScribbleNote(SHELF_NOTE_PLACEMENT_ID, updatedText)
+                        }
+                    },
+                    onUpdateChecklist = onUpdateChecklist,
+                    onLaunchApp = onLaunchApp,
                     onOpenAppInfo = { app -> appsRepository.openAppInfo(app) }
                 )
 
@@ -338,19 +430,9 @@ fun MinimalShell(
                     onRequestNotificationAccess = {
                         MinimalSystemActions.openNotificationAccessSettings(context)
                     },
-                    onOpenNotification = { item ->
-                        if (!ShelfNotificationTracker.launchNotification(item)) {
-                            scope.launch {
-                                snackbarHostState.showSnackbar("Notification action expired or unavailable")
-                            }
-                        }
-                    },
+                    onOpenNotification = onOpenNotification,
                     onRequestDefaultHome = onRequestDefaultHome,
-                    onLaunchApp = { app ->
-                        if (!appsRepository.launchApp(app)) {
-                            scope.launch { snackbarHostState.showSnackbar("Could not open ${app.label}") }
-                        }
-                    },
+                    onLaunchApp = onLaunchApp,
                     onLongPressApp = { app -> selectedActionApp = app }
                 )
 
@@ -359,6 +441,7 @@ fun MinimalShell(
                     usageState = usageState,
                     focusState = minimal.focus,
                     focusRemainingMs = focusRemainingMs,
+                    focusCompletionSummary = focusCompletionSummary,
                     notificationsRevealed = focusNotificationsRevealed,
                     notifications = activeNotifications,
                     hasNotificationAccess = hasNotificationAccess,
@@ -381,13 +464,23 @@ fun MinimalShell(
                             nowWallClockMs = System.currentTimeMillis(),
                             currentBootCount = bootCount
                         )
+                        focusCompletionSummary = null
                         focusRemainingMs = next.durationMs
                         focusNotificationsRevealed = false
                         onUpdateFocus(next)
                     },
                     onEndFocus = {
+                        val active = minimal.focus
+                        val remaining = focusRemainingMs.coerceAtLeast(0L)
+                        val elapsedSec = ((active.durationMs - remaining) / 1000L).toInt().coerceAtLeast(0)
+                        val plannedMin = (active.durationMs / 60_000L).toInt().coerceAtLeast(1)
                         focusNotificationsRevealed = false
                         focusRemainingMs = 0L
+                        focusCompletionSummary = FocusCompletionSummary(
+                            plannedMinutes = plannedMin,
+                            focusedSeconds = elapsedSec,
+                            finishedFullSession = remaining <= 1000L
+                        )
                         onUpdateFocus(FocusSessionState())
                     },
                     onRevealNotifications = { focusNotificationsRevealed = true },
@@ -395,16 +488,27 @@ fun MinimalShell(
                     onRequestNotificationAccess = {
                         MinimalSystemActions.openNotificationAccessSettings(context)
                     },
-                    onOpenNotification = { item ->
-                        if (!ShelfNotificationTracker.launchNotification(item)) {
-                            scope.launch {
-                                snackbarHostState.showSnackbar("Notification action expired or unavailable")
-                            }
-                        }
-                    },
+                    onOpenNotification = onOpenNotification,
                     onReturnToRegularLauncher = {
+                        focusCompletionSummary = null
                         focusNotificationsRevealed = false
                         onReturnToRegularLauncher()
+                    },
+                    hasAppLockPin = preferences.hasAppLockPin,
+                    appTimeLimits = minimal.appTimeLimits,
+                    apps = apps,
+                    appsByKey = appsByKey,
+                    overrides = overrides,
+                    appsRepository = appsRepository,
+                    isAppUnlockedWithBypass = { pkg ->
+                        bypassRevision >= 0 && appLockManager.hasActiveBypass(pkg)
+                    },
+                    onUpsertAppLimit = onUpsertAppLimit,
+                    onRemoveAppLimit = onRemoveAppLimit,
+                    onRevokeAppBypass = { pkg -> appLockManager.revokeBypass(pkg) },
+                    onVerifyPin = onVerifyAppLockPin,
+                    activeAutoRuleName = preferences.autoMinimalEnteredRuleId?.let { enteredId ->
+                        preferences.autoMinimalRules.firstOrNull { it.id == enteredId }?.name
                     }
                 )
             }
@@ -417,15 +521,18 @@ fun MinimalShell(
                 .padding(bottom = 86.dp)
         )
 
-        // Compact pill dock (or non-tappable 'Focusing' status pill during Focus, per MM-01 / MM-06)
+        // Compact pill dock (or non-tappable 'Focusing' status pill during Focus / 2s completion, per MM-01 / MM-06)
         Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
                 .padding(bottom = 14.dp)
         ) {
-            if (isFocusActive) {
-                FocusingStatusPill(remainingMs = focusRemainingMs)
+            if (keepFocusLock) {
+                FocusingStatusPill(
+                    remainingMs = focusRemainingMs,
+                    completed = focusCompletionSummary != null
+                )
             } else {
                 MinimalBottomDock(
                     activeDestination = currentDestination,
@@ -448,9 +555,7 @@ fun MinimalShell(
             override = override,
             appsRepository = appsRepository,
             onDismiss = { selectedActionApp = null },
-            onLaunchShortcut = { shortcut ->
-                appsRepository.launchShortcut(shortcut)
-            },
+            onLaunchShortcut = onLaunchAppShortcut,
             onAssignCategory = { categoryId ->
                 scope.launch { workspaceRepository.assignAppCategory(target.appKey, categoryId) }
             },
@@ -544,9 +649,14 @@ private fun MinimalBottomDock(
 }
 
 @Composable
-private fun FocusingStatusPill(remainingMs: Long) {
+private fun FocusingStatusPill(
+    remainingMs: Long,
+    completed: Boolean = false
+) {
     val p = MinimalTokens.palette
     val formatted = MinimalCalendarHelper.formatCountdown(remainingMs)
+    val label = if (completed) "Focus Complete" else "Focusing · $formatted"
+    val description = if (completed) "Focus session completed" else "Focusing mode active, $formatted remaining"
     Surface(
         shape = RoundedCornerShape(999.dp),
         color = p.surface,
@@ -554,7 +664,7 @@ private fun FocusingStatusPill(remainingMs: Long) {
         modifier = Modifier
             .height(48.dp)
             .semantics {
-                contentDescription = "Focusing mode active, $formatted remaining"
+                contentDescription = description
             }
     ) {
         Row(
@@ -569,7 +679,7 @@ private fun FocusingStatusPill(remainingMs: Long) {
                     .background(p.accent)
             )
             Text(
-                text = "Focusing · $formatted",
+                text = label,
                 style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
                 color = p.ink,
                 fontWeight = FontWeight.SemiBold

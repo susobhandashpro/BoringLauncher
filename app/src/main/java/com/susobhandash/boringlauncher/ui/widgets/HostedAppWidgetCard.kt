@@ -38,8 +38,10 @@ fun HostedAppWidgetCard(
     dragAndMenuEnabled: Boolean,
     transparentBackground: Boolean = false,
     onHoldArmed: (Boolean) -> Unit = {},
+    onHoldStart: () -> Unit = {},
+    onHoldEndWithoutDrag: () -> Unit = {},
     onMoveSelect: () -> Unit,
-    onLongPress: () -> Unit,
+    onLongPress: () -> Unit = {},
     onDragStart: (rawX: Float, rawY: Float) -> Unit,
     onDragMove: (rawX: Float, rawY: Float) -> Unit,
     onDragEnd: (rawX: Float, rawY: Float) -> Unit,
@@ -111,6 +113,8 @@ fun HostedAppWidgetCard(
                 hostView.suppressChildClicks = armed
                 onHoldArmed(armed)
             },
+            onHoldStart = onHoldStart,
+            onHoldEndWithoutDrag = onHoldEndWithoutDrag,
             onLongPress = onLongPress,
             onDragStart = { pos -> onDragStart(pos.x, pos.y) },
             onDragMove = { pos -> onDragMove(pos.x, pos.y) },

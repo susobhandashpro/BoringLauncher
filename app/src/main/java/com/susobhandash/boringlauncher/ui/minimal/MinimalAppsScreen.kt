@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -41,11 +42,13 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -83,6 +86,7 @@ fun MinimalAppsScreen(
     val p = MinimalTokens.palette
     val haptics = rememberBoringHaptics()
     val keyboard = LocalSoftwareKeyboardController.current
+    val appListState = rememberLazyListState()
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var showHidden by rememberSaveable { mutableStateOf(false) }
 
@@ -165,11 +169,14 @@ fun MinimalAppsScreen(
                     hasAccess = hasNotificationAccess,
                     listenerConnected = listenerConnected,
                     onRequestAccess = onRequestNotificationAccess,
-                    onOpenNotification = onOpenNotification,
-                    maxStackHeightDp = 210
+                    onOpenNotification = onOpenNotification
                 )
 
-                Spacer(Modifier.height(14.dp))
+                HorizontalDivider(
+                    modifier = Modifier.padding(vertical = 12.dp),
+                    color = p.border,
+                    thickness = 1.dp
+                )
 
                 OutlinedTextField(
                     value = searchQuery,
@@ -228,12 +235,44 @@ fun MinimalAppsScreen(
                         )
                         MinimalPillButton(
                             label = "Back to Apps",
-                            onClick = { showHidden = false }
+                            onClick = {
+                                haptics.tap()
+                                showHidden = false
+                            }
                         )
                     }
                 }
 
+                val sectionLetterByIndex = remember(letterSections) {
+                    buildList<Char> {
+                        letterSections.forEach { section ->
+                            add(section.letter)
+                            repeat(section.apps.size) { add(section.letter) }
+                        }
+                    }
+                }
+                LaunchedEffect(appListState, sectionLetterByIndex, showHidden, searchQuery) {
+                    if (showHidden || searchQuery.isNotBlank() || sectionLetterByIndex.isEmpty()) {
+                        return@LaunchedEffect
+                    }
+                    var lastLetter: Char? = null
+                    snapshotFlow {
+                        sectionLetterByIndex.getOrNull(appListState.firstVisibleItemIndex) to
+                            appListState.isScrollInProgress
+                    }.collect { (letter, scrolling) ->
+                        if (!scrolling) {
+                            lastLetter = letter
+                        } else if (letter != null && letter != lastLetter) {
+                            if (lastLetter != null) {
+                                haptics.dragTick()
+                            }
+                            lastLetter = letter
+                        }
+                    }
+                }
+
                 LazyColumn(
+                    state = appListState,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth(),
@@ -351,7 +390,10 @@ fun MinimalAppsScreen(
                                         .fillMaxWidth()
                                         .heightIn(min = 48.dp)
                                         .clip(RoundedCornerShape(16.dp))
-                                        .clickable { showHidden = true }
+                                        .clickable {
+                                            haptics.tap()
+                                            showHidden = true
+                                        }
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),

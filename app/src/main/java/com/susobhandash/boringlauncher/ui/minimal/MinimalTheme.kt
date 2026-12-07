@@ -2,6 +2,7 @@ package com.susobhandash.boringlauncher.ui.minimal
 
 import android.app.Activity
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -13,12 +14,19 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -305,9 +313,13 @@ fun <T> MinimalSegmentedToggle(
     useAccentSelection: Boolean = false
 ) {
     val p = MinimalTokens.palette
+    val quiet = MinimalTokens.reducedMotion
     val outerCorner = 20.dp
     val inset = 4.dp
     val innerCorner = outerCorner - inset
+    val slotGap = 4.dp
+    val count = options.size.coerceAtLeast(1)
+    val selectedIndex = options.indexOfFirst { it.first == selected }.coerceAtLeast(0)
 
     Surface(
         shape = RoundedCornerShape(outerCorner),
@@ -315,58 +327,196 @@ fun <T> MinimalSegmentedToggle(
         border = BorderStroke(1.dp, p.border),
         modifier = modifier
     ) {
-        Row(
-            modifier = Modifier.padding(inset),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(inset)
         ) {
-            options.forEach { (value, label) ->
-                val isSelected = value == selected
-                val interaction = remember { MutableInteractionSource() }
-                val bg by animateColorAsState(
-                    targetValue = when {
-                        isSelected && useAccentSelection -> p.accent
-                        isSelected -> p.surfaceSelected
-                        else -> Color.Transparent
-                    },
-                    animationSpec = tween(if (MinimalTokens.reducedMotion) 0 else 150),
-                    label = "minSegBg"
-                )
-                val fg = when {
-                    isSelected && useAccentSelection -> p.onAccent
-                    isSelected -> p.onSurfaceSelected
-                    else -> p.ink
-                }
-                val itemShape: Shape = RoundedCornerShape(innerCorner)
+            val itemWidth = ((maxWidth - slotGap * (count - 1)) / count).coerceAtLeast(1.dp)
+            val thumbOffsetX by animateDpAsState(
+                targetValue = (itemWidth + slotGap) * selectedIndex,
+                animationSpec = if (quiet) {
+                    tween(0)
+                } else {
+                    spring(dampingRatio = 0.82f, stiffness = 420f)
+                },
+                label = "minSegSlideX"
+            )
+            val activeFill = if (useAccentSelection) p.accent else p.surfaceSelected
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min)
+            ) {
                 Surface(
-                    shape = itemShape,
-                    color = bg,
+                    shape = RoundedCornerShape(innerCorner),
+                    color = activeFill,
                     modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 42.dp)
-                        .minimalPressScale(interaction)
-                        .clip(itemShape)
-                        .semantics {
-                            role = Role.RadioButton
-                            this.selected = isSelected
-                        }
-                        .clickable(
-                            interactionSource = interaction,
-                            indication = null,
-                            onClick = { onSelect(value) }
-                        )
+                        .offset(x = thumbOffsetX)
+                        .width(itemWidth)
+                        .fillMaxHeight()
+                ) {}
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(slotGap),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
-                    ) {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = fg,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                            maxLines = 1
+                    options.forEach { (value, label) ->
+                        val isSelected = value == selected
+                        val interaction = remember { MutableInteractionSource() }
+                        val fg by animateColorAsState(
+                            targetValue = when {
+                                isSelected && useAccentSelection -> p.onAccent
+                                isSelected -> p.onSurfaceSelected
+                                else -> p.ink
+                            },
+                            animationSpec = tween(if (quiet) 0 else 140),
+                            label = "minSegFg"
                         )
+                        val itemShape: Shape = RoundedCornerShape(innerCorner)
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 42.dp)
+                                .minimalPressScale(interaction)
+                                .clip(itemShape)
+                                .semantics {
+                                    role = Role.RadioButton
+                                    this.selected = isSelected
+                                }
+                                .clickable(
+                                    interactionSource = interaction,
+                                    indication = null,
+                                    onClick = { onSelect(value) }
+                                )
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = fg,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+data class MinimalSegmentOption<T>(
+    val value: T,
+    val label: String,
+    val subLabel: String? = null
+)
+
+@Composable
+fun <T> MinimalVerticalSegmentedToggle(
+    options: List<MinimalSegmentOption<T>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val p = MinimalTokens.palette
+    val quiet = MinimalTokens.reducedMotion
+    val outerCorner = 20.dp
+    val inset = 4.dp
+    val innerCorner = outerCorner - inset
+    val slotGap = 4.dp
+    val count = options.size.coerceAtLeast(1)
+    val selectedIndex = options.indexOfFirst { it.value == selected }.coerceAtLeast(0)
+
+    Surface(
+        shape = RoundedCornerShape(outerCorner),
+        color = p.surfaceElevated,
+        border = BorderStroke(1.dp, p.border),
+        modifier = modifier
+    ) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(inset)
+        ) {
+            val itemHeight = ((maxHeight - slotGap * (count - 1)) / count).coerceAtLeast(1.dp)
+            val thumbOffsetY by animateDpAsState(
+                targetValue = (itemHeight + slotGap) * selectedIndex,
+                animationSpec = if (quiet) {
+                    tween(0)
+                } else {
+                    spring(dampingRatio = 0.82f, stiffness = 420f)
+                },
+                label = "minSegSlideY"
+            )
+
+            Box(modifier = Modifier.fillMaxSize()) {
+                Surface(
+                    shape = RoundedCornerShape(innerCorner),
+                    color = p.surfaceSelected,
+                    modifier = Modifier
+                        .offset(y = thumbOffsetY)
+                        .fillMaxWidth()
+                        .height(itemHeight)
+                ) {}
+
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(slotGap)
+                ) {
+                    options.forEach { opt ->
+                        val isSelected = opt.value == selected
+                        val mutedDisabled = opt.subLabel != null
+                        val interaction = remember { MutableInteractionSource() }
+                        val fg by animateColorAsState(
+                            targetValue = when {
+                                mutedDisabled && !isSelected -> p.inkMuted.copy(alpha = 0.48f)
+                                isSelected -> p.onSurfaceSelected
+                                else -> p.ink
+                            },
+                            animationSpec = tween(if (quiet) 0 else 140),
+                            label = "minVSegFg"
+                        )
+                        val itemShape: Shape = RoundedCornerShape(innerCorner)
+
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .minimalPressScale(interaction, pressedScale = 0.95f)
+                                .clip(itemShape)
+                                .semantics {
+                                    role = Role.RadioButton
+                                    this.selected = isSelected
+                                }
+                                .clickable(
+                                    interactionSource = interaction,
+                                    indication = null,
+                                    onClick = { onSelect(opt.value) }
+                                )
+                                .padding(horizontal = 8.dp)
+                        ) {
+                            Text(
+                                text = opt.label,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = fg,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1
+                            )
+                            if (opt.subLabel != null) {
+                                Text(
+                                    text = opt.subLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = fg,
+                                    maxLines = 1
+                                )
+                            }
+                        }
                     }
                 }
             }

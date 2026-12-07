@@ -120,5 +120,15 @@ class MinimalModelsTest {
 
         val slots = listOf("0:com.a/A", "", "0:com.b/B", "", "", "", "", "", "10:com.c/C")
         assertEquals(slots, MinimalPreferences.decodeSlots(MinimalPreferences.encodeSlots(slots)))
+
+        val checklist = listOf(
+            DailyChecklistItem(id = "t1", text = "Ship v0.5.0 | Build 8", done = true),
+            DailyChecklistItem(id = "t2", text = "Review icons\nnotes", done = false),
+            DailyChecklistItem(id = "t3", text = "Walk 30m", done = false),
+            DailyChecklistItem(id = "t4", text = "Overflow ignored", done = false)
+        )
+        val decodedChecklist = MinimalChecklistCodec.decode(MinimalChecklistCodec.encode(checklist))
+        assertEquals(3, decodedChecklist.size)
+        assertEquals(checklist.take(3).map { it.copy(text = it.text.trim()) }, decodedChecklist)
     }
 }

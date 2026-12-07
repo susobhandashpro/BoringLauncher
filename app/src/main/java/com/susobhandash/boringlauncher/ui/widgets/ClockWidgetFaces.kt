@@ -66,7 +66,7 @@ enum class ClockStyle(
     OUTLINE_WEEKDAY("Dayline", "Outline", false),
     BOLD_WEEKDAY("Bold Day", "Editorial", false),
     SOFT_DIGITS("Soft Digits", "Rounded", false),
-    SERIF_TIME("Serif Time", "Elegant", false),
+    BUBBLE_TIME("Bubble Time", "Playful", false),
     SCRIPT_WEEKDAY("Handwritten", "Personal", false),
 
     // Analog styles
@@ -85,7 +85,8 @@ enum class ClockStyle(
         val analogStyles: List<ClockStyle> = entries.filter { it.isAnalog }
 
         fun resolve(name: String?, fallbackAnalog: Boolean): ClockStyle {
-            val found = name?.let { raw -> entries.firstOrNull { it.name == raw } }
+            val normalized = if (name == "SERIF_TIME") BUBBLE_TIME.name else name
+            val found = normalized?.let { raw -> entries.firstOrNull { it.name == raw } }
             return when {
                 found != null -> found
                 fallbackAnalog -> CLASSIC_SWISS
@@ -226,7 +227,7 @@ fun ClockFaceContent(
             ClockStyle.FUNKY_STICKER -> DigitalFunkyStickerFace(now, config.use24Hour, previewMode)
             ClockStyle.NEON_CYBER -> DigitalNeonCyberFace(now, config.use24Hour, previewMode)
             ClockStyle.OUTLINE_WEEKDAY, ClockStyle.BOLD_WEEKDAY, ClockStyle.SOFT_DIGITS,
-            ClockStyle.SERIF_TIME, ClockStyle.SCRIPT_WEEKDAY -> ReferenceDigitalFace(config, now, previewMode)
+            ClockStyle.BUBBLE_TIME, ClockStyle.SCRIPT_WEEKDAY -> ReferenceDigitalFace(config, now, previewMode)
 
             ClockStyle.CLASSIC_SWISS -> AnalogClassicSwissFace(now, previewMode, config.transparentBackground)
             ClockStyle.MINIMAL_DOT -> AnalogMinimalDotFace(now)

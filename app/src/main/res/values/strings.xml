@@ -5,5 +5,5 @@
     <string name="set_default_home">Set as default launcher</string>
     <string name="default_home_active">BoringLauncher is your default launcher</string>
     <string name="accessibility_service_label">BoringLauncher Screen &amp; Gesture Actions</string>
-    <string name="accessibility_service_description">Used only for double-tap to lock screen (preserving fingerprint/face unlock) and swipe-down for notifications. BoringLauncher never reads screen content.</string>
+    <string name="accessibility_service_description">Used for double-tap to lock screen (preserving fingerprint/face unlock), swipe-down for notifications, and Focus app-limit lock windows. BoringLauncher never reads screen content.</string>
 </resources>

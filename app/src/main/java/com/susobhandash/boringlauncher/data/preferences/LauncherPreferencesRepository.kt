@@ -10,6 +10,10 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.susobhandash.boringlauncher.core.model.AppTimeLimitCodec
+import com.susobhandash.boringlauncher.core.model.AppTimeLimitRule
+import com.susobhandash.boringlauncher.core.model.AutoMinimalRule
+import com.susobhandash.boringlauncher.core.model.DailyChecklistItem
 import com.susobhandash.boringlauncher.core.model.DeviceFormFactor
 import com.susobhandash.boringlauncher.core.model.DeviceProfileDefaults
 import com.susobhandash.boringlauncher.core.model.DockBackgroundPreset
@@ -21,9 +25,11 @@ import com.susobhandash.boringlauncher.core.model.GridSpec
 import com.susobhandash.boringlauncher.core.model.IconShapePreset
 import com.susobhandash.boringlauncher.core.model.LauncherMode
 import com.susobhandash.boringlauncher.core.model.MinimalAppearance
+import com.susobhandash.boringlauncher.core.model.MinimalChecklistCodec
 import com.susobhandash.boringlauncher.core.model.MinimalDestination
 import com.susobhandash.boringlauncher.core.model.MinimalPreferences
 import com.susobhandash.boringlauncher.core.model.NeonAccentPreset
+import com.susobhandash.boringlauncher.core.model.PinHashHelper
 import com.susobhandash.boringlauncher.core.model.StopwatchState
 import com.susobhandash.boringlauncher.core.model.SurfaceStyle
 import com.susobhandash.boringlauncher.core.model.FocusSessionState
@@ -32,6 +38,7 @@ import com.susobhandash.boringlauncher.core.model.WallpaperScheduleMode
 import com.susobhandash.boringlauncher.core.model.WallpaperSourceMode
 import com.susobhandash.boringlauncher.core.model.WallpaperTarget
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private val Context.launcherDataStore: DataStore<Preferences> by preferencesDataStore(
@@ -86,7 +93,12 @@ data class LauncherPreferences(
     val shelfEnabled: Boolean = true,
     val shelfHiddenCardIds: Set<String> = emptySet(),
     val launcherMode: LauncherMode = LauncherMode.REGULAR,
-    val minimal: MinimalPreferences = MinimalPreferences()
+    val minimal: MinimalPreferences = MinimalPreferences(),
+    val autoMinimalRulesEnabled: Boolean = false,
+    val autoMinimalRules: List<AutoMinimalRule> = emptyList(),
+    val autoMinimalEnteredRuleId: String? = null,
+    val autoMinimalPausedSignature: String? = null,
+    val hasAppLockPin: Boolean = false
 ) {
     fun gridFor(formFactor: DeviceFormFactor): GridSpec = when (formFactor) {
         DeviceFormFactor.PHONE -> phoneGrid
@@ -178,7 +190,9 @@ class LauncherPreferencesRepository(private val context: Context) {
             calculatorAppKey = prefs[KEY_MINIMAL_CALCULATOR_APP]?.takeIf { it.isNotBlank() },
             volumeStream = minimalStream,
             stopwatch = StopwatchState.parse(prefs[KEY_MINIMAL_STOPWATCH_JSON]),
-            focus = FocusSessionState.parse(prefs[KEY_MINIMAL_FOCUS_JSON])
+            focus = FocusSessionState.parse(prefs[KEY_MINIMAL_FOCUS_JSON]),
+            dailyChecklist = MinimalChecklistCodec.decode(prefs[KEY_MINIMAL_CHECKLIST]),
+            appTimeLimits = AppTimeLimitCodec.decode(prefs[KEY_MINIMAL_APP_LIMITS])
         )
 
         LauncherPreferences(
@@ -231,7 +245,13 @@ class LauncherPreferencesRepository(private val context: Context) {
                 ?.toSet()
                 ?: emptySet(),
             launcherMode = launcherMode,
-            minimal = minimalPrefs
+            minimal = minimalPrefs,
+            autoMinimalRulesEnabled = prefs[KEY_AUTO_MINIMAL_ENABLED] ?: false,
+            autoMinimalRules = AutoMinimalRule.decodeList(prefs[KEY_AUTO_MINIMAL_RULES_JSON]),
+            autoMinimalEnteredRuleId = prefs[KEY_AUTO_MINIMAL_ENTERED_RULE]?.takeIf { it.isNotBlank() },
+            autoMinimalPausedSignature = prefs[KEY_AUTO_MINIMAL_PAUSED_SIG]?.takeIf { it.isNotBlank() },
+            hasAppLockPin = !prefs[KEY_APP_LOCK_PIN_HASH].isNullOrBlank() &&
+                !prefs[KEY_APP_LOCK_PIN_SALT].isNullOrBlank()
         )
     }
 
@@ -553,10 +573,140 @@ class LauncherPreferencesRepository(private val context: Context) {
         }
     }
 
-    suspend fun exitMinimalToRegular() {
+    suspend fun setMinimalDailyChecklist(items: List<DailyChecklistItem>) {
+        context.launcherDataStore.edit { prefs ->
+            val sanitized = items
+                .mapNotNull { item ->
+                    val trimmed = item.text.trim()
+                    if (trimmed.isEmpty()) null else item.copy(text = trimmed)
+                }
+                .take(MinimalChecklistCodec.MAX_ITEMS)
+            if (sanitized.isEmpty()) {
+                prefs.remove(KEY_MINIMAL_CHECKLIST)
+            } else {
+                prefs[KEY_MINIMAL_CHECKLIST] = MinimalChecklistCodec.encode(sanitized)
+            }
+        }
+    }
+
+    suspend fun setMinimalAppTimeLimits(rules: List<AppTimeLimitRule>) {
+        context.launcherDataStore.edit { prefs ->
+            val sanitized = AppTimeLimitCodec.sanitize(rules)
+            if (sanitized.isEmpty()) {
+                prefs.remove(KEY_MINIMAL_APP_LIMITS)
+            } else {
+                prefs[KEY_MINIMAL_APP_LIMITS] = AppTimeLimitCodec.encode(sanitized)
+            }
+        }
+    }
+
+    suspend fun upsertMinimalAppTimeLimit(packageName: String, dailyLimitMinutes: Int) {
+        val pkg = packageName.trim()
+        if (pkg.isEmpty()) return
+        context.launcherDataStore.edit { prefs ->
+            val current = AppTimeLimitCodec.decode(prefs[KEY_MINIMAL_APP_LIMITS]).toMutableList()
+            current.removeAll { it.packageName == pkg }
+            current.add(
+                AppTimeLimitRule(
+                    packageName = pkg,
+                    dailyLimitMinutes = dailyLimitMinutes.coerceIn(
+                        AppTimeLimitCodec.MIN_MINUTES,
+                        AppTimeLimitCodec.MAX_MINUTES
+                    )
+                )
+            )
+            prefs[KEY_MINIMAL_APP_LIMITS] = AppTimeLimitCodec.encode(current)
+        }
+    }
+
+    suspend fun removeMinimalAppTimeLimit(packageName: String) {
+        context.launcherDataStore.edit { prefs ->
+            val updated = AppTimeLimitCodec.decode(prefs[KEY_MINIMAL_APP_LIMITS])
+                .filterNot { it.packageName == packageName }
+            if (updated.isEmpty()) {
+                prefs.remove(KEY_MINIMAL_APP_LIMITS)
+            } else {
+                prefs[KEY_MINIMAL_APP_LIMITS] = AppTimeLimitCodec.encode(updated)
+            }
+        }
+    }
+
+    suspend fun setAppLockPin(pin: String): Boolean {
+        if (!PinHashHelper.isValidPinFormat(pin)) return false
+        val salt = PinHashHelper.generateSaltBase64()
+        val hash = PinHashHelper.hashPin(pin, salt)
+        context.launcherDataStore.edit { prefs ->
+            prefs[KEY_APP_LOCK_PIN_SALT] = salt
+            prefs[KEY_APP_LOCK_PIN_HASH] = hash
+        }
+        return true
+    }
+
+    suspend fun verifyAppLockPin(pin: String): Boolean {
+        val prefs = context.launcherDataStore.data.first()
+        return PinHashHelper.verifyPin(
+            pin = pin,
+            saltBase64 = prefs[KEY_APP_LOCK_PIN_SALT],
+            expectedHashBase64 = prefs[KEY_APP_LOCK_PIN_HASH]
+        )
+    }
+
+    suspend fun clearAppLockPin() {
+        context.launcherDataStore.edit { prefs ->
+            prefs.remove(KEY_APP_LOCK_PIN_SALT)
+            prefs.remove(KEY_APP_LOCK_PIN_HASH)
+        }
+    }
+
+    suspend fun exitMinimalToRegular(pausedRuleSignature: String? = null) {
         context.launcherDataStore.edit { prefs ->
             prefs[KEY_LAUNCHER_MODE] = LauncherMode.REGULAR.name
             prefs[KEY_MINIMAL_FOCUS_JSON] = FocusSessionState().toJson()
+            prefs.remove(KEY_AUTO_MINIMAL_ENTERED_RULE)
+            if (pausedRuleSignature.isNullOrBlank()) {
+                prefs.remove(KEY_AUTO_MINIMAL_PAUSED_SIG)
+            } else {
+                prefs[KEY_AUTO_MINIMAL_PAUSED_SIG] = pausedRuleSignature
+            }
+        }
+    }
+
+    suspend fun setAutoMinimalRulesEnabled(enabled: Boolean) {
+        context.launcherDataStore.edit { prefs ->
+            prefs[KEY_AUTO_MINIMAL_ENABLED] = enabled
+            if (!enabled) {
+                prefs.remove(KEY_AUTO_MINIMAL_ENTERED_RULE)
+                prefs.remove(KEY_AUTO_MINIMAL_PAUSED_SIG)
+            }
+        }
+    }
+
+    suspend fun setAutoMinimalRules(rules: List<AutoMinimalRule>) {
+        context.launcherDataStore.edit { prefs ->
+            prefs[KEY_AUTO_MINIMAL_RULES_JSON] = AutoMinimalRule.encodeList(rules)
+            prefs.remove(KEY_AUTO_MINIMAL_PAUSED_SIG)
+        }
+    }
+
+    suspend fun applyAutoMinimalRuleEnter(ruleId: String) {
+        context.launcherDataStore.edit { prefs ->
+            prefs[KEY_LAUNCHER_MODE] = LauncherMode.MINIMAL.name
+            prefs[KEY_AUTO_MINIMAL_ENTERED_RULE] = ruleId
+            prefs.remove(KEY_AUTO_MINIMAL_PAUSED_SIG)
+        }
+    }
+
+    suspend fun applyAutoMinimalRuleExit() {
+        context.launcherDataStore.edit { prefs ->
+            prefs[KEY_LAUNCHER_MODE] = LauncherMode.REGULAR.name
+            prefs.remove(KEY_AUTO_MINIMAL_ENTERED_RULE)
+            prefs.remove(KEY_AUTO_MINIMAL_PAUSED_SIG)
+        }
+    }
+
+    suspend fun clearAutoMinimalPausedSignature() {
+        context.launcherDataStore.edit { prefs ->
+            prefs.remove(KEY_AUTO_MINIMAL_PAUSED_SIG)
         }
     }
 
@@ -576,6 +726,95 @@ class LauncherPreferencesRepository(private val context: Context) {
                     prefs[KEY_TABLET_PAGES] = grid.pageCount
                 }
             }
+        }
+    }
+
+    /**
+     * Atomically replaces all DataStore preferences from a parsed backup snapshot.
+     */
+    suspend fun restoreFromBackup(restored: LauncherPreferences) {
+        context.launcherDataStore.edit { prefs ->
+            val existingPinHash = prefs[KEY_APP_LOCK_PIN_HASH]
+            val existingPinSalt = prefs[KEY_APP_LOCK_PIN_SALT]
+            prefs.clear()
+            if (!existingPinHash.isNullOrBlank() && !existingPinSalt.isNullOrBlank()) {
+                prefs[KEY_APP_LOCK_PIN_HASH] = existingPinHash
+                prefs[KEY_APP_LOCK_PIN_SALT] = existingPinSalt
+            }
+            prefs[KEY_REDUCED_EFFECTS] = restored.reducedEffects
+            prefs[KEY_COMPACT_DRAWER_LABELS] = restored.compactDrawerLabels
+            prefs[KEY_SURFACE_STYLE] = restored.surfaceStyle.name
+            prefs[KEY_PHONE_COLUMNS] = restored.phoneGrid.columns
+            prefs[KEY_PHONE_ROWS] = restored.phoneGrid.rows
+            prefs[KEY_PHONE_DOCK] = restored.phoneGrid.dockCapacity
+            prefs[KEY_PHONE_PAGES] = restored.phoneGrid.pageCount
+            prefs[KEY_TABLET_COLUMNS] = restored.tabletGrid.columns
+            prefs[KEY_TABLET_ROWS] = restored.tabletGrid.rows
+            prefs[KEY_TABLET_DOCK] = restored.tabletGrid.dockCapacity
+            prefs[KEY_TABLET_PAGES] = restored.tabletGrid.pageCount
+            prefs[KEY_DOUBLE_TAP_LOCK] = restored.doubleTapToLockEnabled
+            prefs[KEY_SWIPE_DOWN_NOTIFS] = restored.swipeDownNotificationsEnabled
+            restored.iconPackPackage?.let { prefs[KEY_ICON_PACK] = it }
+            prefs[KEY_SEPARATE_DRAWER_ICON_PACK] = restored.useSeparateDrawerIconPack
+            restored.drawerIconPackPackage?.let { prefs[KEY_DRAWER_ICON_PACK] = it }
+            prefs[KEY_THEMED_ICONS] = restored.themedIconsEnabled
+            prefs[KEY_ICON_SHAPE] = restored.iconShape.name
+            prefs[KEY_ICON_SCALE] = restored.iconScale.coerceIn(0.80f, 1.25f)
+            prefs[KEY_FONT_PRESET] = restored.fontPreset.name
+            restored.customFontName?.let { prefs[KEY_CUSTOM_FONT_NAME] = it }
+            prefs[KEY_FONT_SCALE] = restored.fontScale.coerceIn(0.85f, 1.25f)
+            prefs[KEY_SHOW_HOME_LABELS] = restored.showHomeLabels
+            prefs[KEY_WALLPAPER_ENABLED] = restored.wallpaperEngineEnabled
+            prefs[KEY_WALLPAPER_SOURCE_MODE] = restored.wallpaperSourceMode.name
+            restored.wallpaperFolderUri?.let { prefs[KEY_WALLPAPER_FOLDER_URI] = it }
+            restored.wallpaperFolderName?.let { prefs[KEY_WALLPAPER_FOLDER_NAME] = it }
+            restored.wallpaperMuzeiAuthority?.let { prefs[KEY_WALLPAPER_MUZEI_AUTH] = it }
+            restored.wallpaperMuzeiLabel?.let { prefs[KEY_WALLPAPER_MUZEI_LABEL] = it }
+            prefs[KEY_WALLPAPER_MODE] = restored.wallpaperScheduleMode.name
+            prefs[KEY_WALLPAPER_INTERVAL_HOURS] = restored.wallpaperIntervalHours.coerceIn(1, 24)
+            prefs[KEY_WALLPAPER_TARGET] = restored.wallpaperTarget.name
+            prefs[KEY_WALLPAPER_SCRIM] = restored.wallpaperScrimAlpha.coerceIn(0.0f, 0.55f)
+            prefs[KEY_WALLPAPER_BLUR_DP] = restored.wallpaperBlurDp.coerceIn(0.0f, 25.0f)
+            restored.wallpaperLastSlot?.let { prefs[KEY_WALLPAPER_LAST_SLOT] = it }
+            prefs[KEY_WALLPAPER_LAST_INDEX] = restored.wallpaperLastIndex
+            prefs[KEY_WALLPAPER_LAST_APPLIED_MS] = restored.wallpaperLastAppliedEpochMs
+            prefs[KEY_DOCK_ENABLED] = restored.dockEnabled
+            prefs[KEY_DOCK_STYLE] = restored.dockStyle.name
+            prefs[KEY_DOCK_BG] = restored.dockBackground.name
+            prefs[KEY_DOCK_OPACITY] = restored.dockOpacity.coerceIn(0.20f, 0.98f)
+            prefs[KEY_DOCK_CORNERS] = restored.dockCorners.name
+            prefs[KEY_DOCK_SHOW_LABELS] = restored.dockShowLabels
+            prefs[KEY_DRAWER_VIEW_MODE] = restored.drawerViewMode.name
+            prefs[KEY_DRAWER_LAST_CATEGORY_ID] = restored.lastDrawerCategoryId ?: -1L
+            prefs[KEY_DRAWER_CATEGORY_LABELS] = restored.showDrawerCategoryLabels
+            prefs[KEY_NEON_PRIMARY_ARGB] = restored.neonPrimaryArgb
+            prefs[KEY_SHELF_ENABLED] = restored.shelfEnabled
+            if (restored.shelfHiddenCardIds.isNotEmpty()) {
+                prefs[KEY_SHELF_HIDDEN_CARDS] = restored.shelfHiddenCardIds.joinToString(",")
+            }
+            prefs[KEY_LAUNCHER_MODE] = restored.launcherMode.name
+            prefs[KEY_MINIMAL_APPEARANCE] = restored.minimal.appearance.name
+            prefs[KEY_MINIMAL_ACTIVE_SCREEN] = restored.minimal.activeScreen.name
+            prefs[KEY_MINIMAL_ESSENTIALS_CAP] = if (restored.minimal.essentialsCapacity == 9) 9 else 6
+            prefs[KEY_MINIMAL_ESSENTIAL_SLOTS] = MinimalPreferences.encodeSlots(restored.minimal.essentialSlots)
+            restored.minimal.calculatorAppKey?.let { prefs[KEY_MINIMAL_CALCULATOR_APP] = it }
+            prefs[KEY_MINIMAL_VOLUME_STREAM] = restored.minimal.volumeStream.name
+            prefs[KEY_MINIMAL_STOPWATCH_JSON] = StopwatchState().toJson()
+            prefs[KEY_MINIMAL_FOCUS_JSON] = FocusSessionState().toJson()
+            val restoredChecklist = restored.minimal.dailyChecklist.take(MinimalChecklistCodec.MAX_ITEMS)
+            if (restoredChecklist.isEmpty()) {
+                prefs.remove(KEY_MINIMAL_CHECKLIST)
+            } else {
+                prefs[KEY_MINIMAL_CHECKLIST] = MinimalChecklistCodec.encode(restoredChecklist)
+            }
+            val restoredLimits = AppTimeLimitCodec.sanitize(restored.minimal.appTimeLimits)
+            if (restoredLimits.isEmpty()) {
+                prefs.remove(KEY_MINIMAL_APP_LIMITS)
+            } else {
+                prefs[KEY_MINIMAL_APP_LIMITS] = AppTimeLimitCodec.encode(restoredLimits)
+            }
+            prefs[KEY_AUTO_MINIMAL_ENABLED] = restored.autoMinimalRulesEnabled
+            prefs[KEY_AUTO_MINIMAL_RULES_JSON] = AutoMinimalRule.encodeList(restored.autoMinimalRules)
         }
     }
 
@@ -638,5 +877,13 @@ class LauncherPreferencesRepository(private val context: Context) {
         private val KEY_MINIMAL_VOLUME_STREAM = stringPreferencesKey("minimal_volume_stream")
         private val KEY_MINIMAL_STOPWATCH_JSON = stringPreferencesKey("minimal_stopwatch_json")
         private val KEY_MINIMAL_FOCUS_JSON = stringPreferencesKey("minimal_focus_json")
+        private val KEY_MINIMAL_CHECKLIST = stringPreferencesKey("minimal_daily_checklist")
+        private val KEY_MINIMAL_APP_LIMITS = stringPreferencesKey("minimal_app_limits")
+        private val KEY_APP_LOCK_PIN_HASH = stringPreferencesKey("app_lock_pin_hash")
+        private val KEY_APP_LOCK_PIN_SALT = stringPreferencesKey("app_lock_pin_salt")
+        private val KEY_AUTO_MINIMAL_ENABLED = booleanPreferencesKey("auto_minimal_enabled")
+        private val KEY_AUTO_MINIMAL_RULES_JSON = stringPreferencesKey("auto_minimal_rules_json")
+        private val KEY_AUTO_MINIMAL_ENTERED_RULE = stringPreferencesKey("auto_minimal_entered_rule")
+        private val KEY_AUTO_MINIMAL_PAUSED_SIG = stringPreferencesKey("auto_minimal_paused_sig")
     }
 }

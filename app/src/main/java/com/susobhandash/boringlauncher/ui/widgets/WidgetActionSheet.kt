@@ -22,16 +22,22 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AspectRatio
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.OpenWith
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -51,14 +57,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.susobhandash.boringlauncher.core.model.GridSpec
 import com.susobhandash.boringlauncher.data.db.BuiltinWidgetType
 import com.susobhandash.boringlauncher.data.db.HomePlacementEntity
+import com.susobhandash.boringlauncher.data.db.LauncherDao
 import com.susobhandash.boringlauncher.data.db.PlacementItemType
+import com.susobhandash.boringlauncher.data.db.WidgetStackItemEntity
+import com.susobhandash.boringlauncher.data.widgets.LauncherWidgetHost
 import com.susobhandash.boringlauncher.ui.components.ActionSheetQuickBar
 import com.susobhandash.boringlauncher.ui.components.QuickBarAction
+import com.susobhandash.boringlauncher.ui.theme.rememberBoringHaptics
 import com.susobhandash.boringlauncher.ui.theme.tactilePressScale
 
 /**
@@ -71,23 +83,40 @@ fun WidgetActionSheet(
     placement: HomePlacementEntity,
     activeGrid: GridSpec,
     title: String,
+    stackItems: List<WidgetStackItemEntity> = emptyList(),
+    widgetHost: LauncherWidgetHost? = null,
     onStartEdgeResize: () -> Unit,
     onResize: (newSpanCols: Int, newSpanRows: Int) -> Unit,
     onToggleTransparentBackground: (Boolean) -> Unit,
     onUpdateClockConfig: (ClockWidgetConfig) -> Unit,
     onUpdatePhotoSliderConfig: (PhotoSliderConfig) -> Unit,
+    onUpdateScreenTimeConfig: (ScreenTimeWidgetConfig) -> Unit = {},
+    onUpdateSearchConfig: (SearchWidgetConfig) -> Unit = {},
     onPickPhotoSliderFolder: () -> Unit,
     onEditScribble: () -> Unit,
+    onAddWidgetToStack: () -> Unit = {},
+    onMoveStackItem: (WidgetStackItemEntity, Int) -> Unit = { _, _ -> },
+    onRemoveStackItem: (WidgetStackItemEntity) -> Unit = {},
+    onPickStackPhotoFolder: (WidgetStackItemEntity) -> Unit = {},
+    onEditStackScribble: (Long) -> Unit = {},
     onStartMove: () -> Unit,
     onRemove: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val context = LocalContext.current
+    val haptics = rememberBoringHaptics()
     val isClock = placement.itemType == PlacementItemType.BUILTIN_WIDGET.name &&
         placement.builtinWidgetType == BuiltinWidgetType.CLOCK.name
     val isScribble = placement.itemType == PlacementItemType.BUILTIN_WIDGET.name &&
         placement.builtinWidgetType == BuiltinWidgetType.SCRIBBLE_PAD.name
     val isPhotoSlider = placement.itemType == PlacementItemType.BUILTIN_WIDGET.name &&
         placement.builtinWidgetType == BuiltinWidgetType.PHOTO_SLIDER.name
+    val isScreenTime = placement.itemType == PlacementItemType.BUILTIN_WIDGET.name &&
+        placement.builtinWidgetType == BuiltinWidgetType.SCREEN_TIME.name
+    val isSearch = placement.itemType == PlacementItemType.BUILTIN_WIDGET.name &&
+        placement.builtinWidgetType == BuiltinWidgetType.SEARCH.name
+    val isWidgetStack = placement.itemType == PlacementItemType.BUILTIN_WIDGET.name &&
+        placement.builtinWidgetType == BuiltinWidgetType.WIDGET_STACK.name
     val appearance = WidgetAppearanceConfig.parse(placement.widgetConfigJson)
 
     var showSizeSteppers by remember { mutableStateOf(false) }
@@ -101,6 +130,7 @@ fun WidgetActionSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -418,6 +448,174 @@ fun WidgetActionSheet(
                 }
             }
 
+            if (isScreenTime) {
+                val screenTimeConfig = ScreenTimeWidgetConfig.parse(placement.widgetConfigJson)
+                HorizontalDivider()
+                Text(
+                    text = "Daily Screen-Time Goal",
+                    style = MaterialTheme.typography.labelLarge
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    listOf(60, 120, 180, 240, 300).forEach { mins ->
+                        FilterChip(
+                            selected = screenTimeConfig.dailyGoalMinutes == mins,
+                            onClick = {
+                                onUpdateScreenTimeConfig(screenTimeConfig.copy(dailyGoalMinutes = mins))
+                            },
+                            label = { Text("${mins / 60}h") }
+                        )
+                    }
+                }
+            }
+
+            if (isSearch) {
+                val searchConfig = SearchWidgetConfig.parse(placement.widgetConfigJson)
+                HorizontalDivider()
+                Text(
+                    text = "Search Engine",
+                    style = MaterialTheme.typography.labelLarge
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    SearchEnginePreset.entries.forEach { preset ->
+                        FilterChip(
+                            selected = searchConfig.engine == preset,
+                            onClick = {
+                                haptics.tap()
+                                onUpdateSearchConfig(searchConfig.copy(engine = preset))
+                            },
+                            label = { Text(preset.displayName) }
+                        )
+                    }
+                }
+            }
+
+            if (isWidgetStack) {
+                HorizontalDivider()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Stacked Widgets (${stackItems.size})",
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                    Button(
+                        onClick = {
+                            onDismiss()
+                            onAddWidgetToStack()
+                        }
+                    ) {
+                        Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Add Widget")
+                    }
+                }
+                if (stackItems.isEmpty()) {
+                    Text(
+                        text = "Stack is empty. Add built-in or 3rd-party widgets to swipe between them.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        stackItems.forEachIndexed { idx, child ->
+                            val childLabel = if (child.itemType == PlacementItemType.APP_WIDGET.name) {
+                                widgetHost?.getAppWidgetInfo(child.appWidgetId)
+                                    ?.loadLabel(context.packageManager)
+                                    ?.toString()
+                                    ?.takeIf { it.isNotBlank() }
+                                    ?: child.packageName.substringAfterLast('.')
+                            } else {
+                                BuiltinWidgetType.entries
+                                    .firstOrNull { it.name == child.builtinWidgetType }
+                                    ?.displayName
+                                    ?: "Widget"
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = "${idx + 1}. $childLabel",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        if (child.itemType == PlacementItemType.BUILTIN_WIDGET.name &&
+                                            child.builtinWidgetType == BuiltinWidgetType.SCRIBBLE_PAD.name
+                                        ) {
+                                            IconButton(
+                                                onClick = {
+                                                    onDismiss()
+                                                    onEditStackScribble(LauncherDao.STACK_SCRIBBLE_ID_OFFSET - child.id)
+                                                },
+                                                modifier = Modifier.size(32.dp)
+                                            ) {
+                                                Icon(Icons.Outlined.EditNote, "Edit scribble", modifier = Modifier.size(18.dp))
+                                            }
+                                        }
+                                        if (child.itemType == PlacementItemType.BUILTIN_WIDGET.name &&
+                                            child.builtinWidgetType == BuiltinWidgetType.PHOTO_SLIDER.name
+                                        ) {
+                                            IconButton(
+                                                onClick = {
+                                                    onDismiss()
+                                                    onPickStackPhotoFolder(child)
+                                                },
+                                                modifier = Modifier.size(32.dp)
+                                            ) {
+                                                Icon(Icons.Outlined.PhotoLibrary, "Pick photo folder", modifier = Modifier.size(18.dp))
+                                            }
+                                        }
+                                        if (stackItems.size > 1) {
+                                            IconButton(
+                                                onClick = { onMoveStackItem(child, -1) },
+                                                enabled = idx > 0,
+                                                modifier = Modifier.size(32.dp)
+                                            ) {
+                                                Icon(Icons.Outlined.KeyboardArrowUp, "Move up", modifier = Modifier.size(18.dp))
+                                            }
+                                            IconButton(
+                                                onClick = { onMoveStackItem(child, 1) },
+                                                enabled = idx < stackItems.lastIndex,
+                                                modifier = Modifier.size(32.dp)
+                                            ) {
+                                                Icon(Icons.Outlined.KeyboardArrowDown, "Move down", modifier = Modifier.size(18.dp))
+                                            }
+                                        }
+                                        IconButton(
+                                            onClick = { onRemoveStackItem(child) },
+                                            modifier = Modifier.size(32.dp)
+                                        ) {
+                                            Icon(Icons.Outlined.Close, "Remove from stack", modifier = Modifier.size(16.dp))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             if (isScribble || isPhotoSlider) {
                 HorizontalDivider()
                 Surface(
@@ -426,7 +624,10 @@ fun WidgetActionSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
-                        .clickable { showSizeSteppers = !showSizeSteppers }
+                        .clickable {
+                            haptics.tap()
+                            showSizeSteppers = !showSizeSteppers
+                        }
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 11.dp),
@@ -452,6 +653,7 @@ fun WidgetActionSheet(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
                     .clickable {
+                        haptics.tap()
                         onToggleTransparentBackground(!appearance.transparentBackground)
                     }
                     .padding(horizontal = 4.dp, vertical = 4.dp),
@@ -473,7 +675,10 @@ fun WidgetActionSheet(
                 Spacer(modifier = Modifier.width(12.dp))
                 Switch(
                     checked = appearance.transparentBackground,
-                    onCheckedChange = onToggleTransparentBackground
+                    onCheckedChange = {
+                        haptics.tap()
+                        onToggleTransparentBackground(it)
+                    }
                 )
             }
 

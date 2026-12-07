@@ -1,0 +1,377 @@
+package com.susobhandash.boringlauncher.ui.widgets
+
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.ViewCarousel
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.susobhandash.boringlauncher.data.db.BuiltinWidgetType
+import com.susobhandash.boringlauncher.data.db.LauncherDao
+import com.susobhandash.boringlauncher.data.db.PlacementItemType
+import com.susobhandash.boringlauncher.data.db.ScribbleNoteEntity
+import com.susobhandash.boringlauncher.data.db.WidgetStackItemEntity
+import com.susobhandash.boringlauncher.data.media.MediaPlaybackSnapshot
+import com.susobhandash.boringlauncher.data.usage.UsageSummaryState
+import com.susobhandash.boringlauncher.data.widgets.LauncherWidgetHost
+import com.susobhandash.boringlauncher.ui.theme.BoringThemeTokens
+import com.susobhandash.boringlauncher.ui.theme.rememberBoringHaptics
+import kotlinx.coroutines.launch
+
+/**
+ * Swipeable Home container holding multiple built-in and/or 3rd-party Android widgets
+ * with bottom pagination dots and nested horizontal swipe isolation.
+ */
+@Composable
+fun WidgetStackCard(
+    stackPlacementId: Long,
+    spanCols: Int,
+    spanRows: Int,
+    stackItems: List<WidgetStackItemEntity>,
+    widgetHost: LauncherWidgetHost,
+    scribbleNotes: Map<Long, ScribbleNoteEntity>,
+    isTorchOn: Boolean,
+    torchAvailable: Boolean,
+    wallpaperSourceLabel: String?,
+    isWallpaperBusy: Boolean,
+    mediaSnapshot: MediaPlaybackSnapshot,
+    usageState: UsageSummaryState,
+    inMoveMode: Boolean,
+    isMoveSource: Boolean,
+    transparentBackground: Boolean,
+    onSelectMoveTarget: () -> Unit,
+    onOpenAddWidgetToStack: () -> Unit,
+    onOpenSystemClock: () -> Unit,
+    onToggleTorch: () -> Unit,
+    onOpenSystemSettings: () -> Unit,
+    onLockFromWidget: () -> Unit,
+    onEditScribble: (Long) -> Unit,
+    onPickPhotoSliderFolderForStackItem: (Long) -> Unit,
+    onNextWallpaper: () -> Unit,
+    onRequestNotificationAccess: () -> Unit,
+    onOpenMediaSessionApp: () -> Unit,
+    onTogglePlayPause: () -> Unit,
+    onSkipPrevious: () -> Unit,
+    onSkipNext: () -> Unit,
+    onRequestUsageAccess: () -> Unit,
+    onRefreshUsage: () -> Unit,
+    onSearchSubmit: (String, SearchEnginePreset) -> Unit = { _, _ -> },
+    onSearchEditingChanged: (Boolean, androidx.compose.ui.geometry.Rect?) -> Unit = { _, _ -> },
+    modifier: Modifier = Modifier
+) {
+    val tokens = BoringThemeTokens.surfaces
+    val quietEffects = BoringThemeTokens.reducedEffects
+    val haptics = rememberBoringHaptics()
+    val scope = rememberCoroutineScope()
+    val ink = if (transparentBackground) Color.White else tokens.contentOnOverlay
+    val mutedInk = if (transparentBackground) Color.White.copy(alpha = 0.78f) else tokens.mutedOnOverlay
+
+    ThemeWidgetSurface(
+        transparentBackground = transparentBackground,
+        isMoveSource = isMoveSource,
+        shape = RoundedCornerShape(24.dp),
+        modifier = modifier
+    ) {
+        if (stackItems.isEmpty()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clickable {
+                        haptics.tap()
+                        if (inMoveMode) {
+                            onSelectMoveTarget()
+                        } else {
+                            onOpenAddWidgetToStack()
+                        }
+                    }
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                    modifier = Modifier.size(38.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = if (inMoveMode) Icons.Outlined.ViewCarousel else Icons.Outlined.Add,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = "Widget Stack",
+                    style = MaterialTheme.typography.titleSmall.withOptionalWallpaperShadow(transparentBackground),
+                    color = ink,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
+                )
+                Text(
+                    text = "Tap to add widgets · Long-press to manage",
+                    style = MaterialTheme.typography.bodySmall.withOptionalWallpaperShadow(transparentBackground),
+                    color = mutedInk,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        } else {
+            val pagerState = rememberPagerState(pageCount = { stackItems.size })
+            LaunchedEffect(stackItems.size) {
+                if (pagerState.currentPage >= stackItems.size && stackItems.isNotEmpty()) {
+                    pagerState.scrollToPage(stackItems.lastIndex)
+                }
+            }
+            LaunchedEffect(pagerState) {
+                var lastPage = pagerState.settledPage
+                snapshotFlow { pagerState.settledPage }.collect { page ->
+                    if (page != lastPage) {
+                        lastPage = page
+                        haptics.tick()
+                    }
+                }
+            }
+
+            Column(modifier = Modifier.fillMaxSize()) {
+                HorizontalPager(
+                    state = pagerState,
+                    beyondViewportPageCount = 1,
+                    userScrollEnabled = !inMoveMode && stackItems.size > 1,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                ) { pageIdx ->
+                    val item = stackItems[pageIdx]
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(if (stackItems.size > 1) 4.dp else 0.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                    ) {
+                        if (item.itemType == PlacementItemType.APP_WIDGET.name) {
+                            HostedAppWidgetCard(
+                                appWidgetId = item.appWidgetId,
+                                widgetHost = widgetHost,
+                                inMoveMode = inMoveMode,
+                                isMoveSource = false,
+                                dragAndMenuEnabled = false,
+                                transparentBackground = transparentBackground ||
+                                    WidgetAppearanceConfig.parse(item.widgetConfigJson).transparentBackground,
+                                onMoveSelect = onSelectMoveTarget,
+                                onLongPress = {},
+                                onDragStart = { _, _ -> },
+                                onDragMove = { _, _ -> },
+                                onDragEnd = { _, _ -> },
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            val childType = BuiltinWidgetType.entries
+                                .firstOrNull { it.name == item.builtinWidgetType }
+                                ?: BuiltinWidgetType.CLOCK
+                            val childConfigJson = if (transparentBackground) {
+                                WidgetAppearanceConfig.withTransparentBackground(item.widgetConfigJson, true)
+                            } else {
+                                WidgetAppearanceConfig.withTransparentBackground(item.widgetConfigJson, false)
+                            }
+
+                            when (childType) {
+                                BuiltinWidgetType.CLOCK -> ClockWidgetCard(
+                                    config = ClockWidgetConfig.parse(childConfigJson),
+                                    isMoveSource = false,
+                                    onOpenSystemClock = {
+                                        if (inMoveMode) onSelectMoveTarget() else onOpenSystemClock()
+                                    },
+                                    onLongPress = {},
+                                    modifier = Modifier.fillMaxSize()
+                                )
+
+                                BuiltinWidgetType.SEARCH -> SearchWidgetCard(
+                                    config = SearchWidgetConfig.parse(childConfigJson),
+                                    isMoveSource = false,
+                                    inMoveMode = inMoveMode,
+                                    holdArmed = false,
+                                    onSelectMoveTarget = onSelectMoveTarget,
+                                    onSearchSubmit = onSearchSubmit,
+                                    onEditingChanged = onSearchEditingChanged,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+
+                                BuiltinWidgetType.QUICK_ACTIONS -> QuickActionsWidgetCard(
+                                    spanCols = spanCols,
+                                    spanRows = spanRows,
+                                    isTorchOn = isTorchOn,
+                                    torchAvailable = torchAvailable,
+                                    isMoveSource = false,
+                                    transparentBackground = transparentBackground,
+                                    onToggleTorch = {
+                                        if (inMoveMode) onSelectMoveTarget() else onToggleTorch()
+                                    },
+                                    onOpenSystemSettings = {
+                                        if (inMoveMode) onSelectMoveTarget() else onOpenSystemSettings()
+                                    },
+                                    onLockScreen = {
+                                        if (inMoveMode) onSelectMoveTarget() else onLockFromWidget()
+                                    },
+                                    onLongPress = {},
+                                    modifier = Modifier.fillMaxSize()
+                                )
+
+                                BuiltinWidgetType.SCRIBBLE_PAD -> {
+                                    val scribbleId = LauncherDao.STACK_SCRIBBLE_ID_OFFSET - item.id
+                                    ScribblePadWidgetCard(
+                                        content = scribbleNotes[scribbleId]?.content.orEmpty(),
+                                        updatedAtEpochMs = scribbleNotes[scribbleId]?.updatedAtEpochMs ?: 0L,
+                                        isMoveSource = false,
+                                        transparentBackground = transparentBackground,
+                                        onOpenEditor = {
+                                            if (inMoveMode) onSelectMoveTarget() else onEditScribble(scribbleId)
+                                        },
+                                        onLongPress = {},
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+
+                                BuiltinWidgetType.PHOTO_SLIDER -> PhotoSliderWidgetCard(
+                                    config = PhotoSliderConfig.parse(childConfigJson),
+                                    isMoveSource = false,
+                                    onChooseFolder = {
+                                        if (inMoveMode) {
+                                            onSelectMoveTarget()
+                                        } else {
+                                            onPickPhotoSliderFolderForStackItem(item.id)
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+
+                                BuiltinWidgetType.NEXT_WALLPAPER -> NextWallpaperWidgetCard(
+                                    sourceLabel = wallpaperSourceLabel,
+                                    isBusy = isWallpaperBusy,
+                                    isMoveSource = false,
+                                    transparentBackground = transparentBackground,
+                                    onNextWallpaper = {
+                                        if (inMoveMode) onSelectMoveTarget() else onNextWallpaper()
+                                    },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+
+                                BuiltinWidgetType.MEDIA_PLAYER -> MediaPlayerWidgetCard(
+                                    snapshot = mediaSnapshot,
+                                    isMoveSource = false,
+                                    transparentBackground = transparentBackground,
+                                    onRequestNotificationAccess = {
+                                        if (inMoveMode) onSelectMoveTarget() else onRequestNotificationAccess()
+                                    },
+                                    onOpenSessionApp = {
+                                        if (inMoveMode) onSelectMoveTarget() else onOpenMediaSessionApp()
+                                    },
+                                    onTogglePlayPause = {
+                                        if (inMoveMode) onSelectMoveTarget() else onTogglePlayPause()
+                                    },
+                                    onSkipPrevious = {
+                                        if (inMoveMode) onSelectMoveTarget() else onSkipPrevious()
+                                    },
+                                    onSkipNext = {
+                                        if (inMoveMode) onSelectMoveTarget() else onSkipNext()
+                                    },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+
+                                BuiltinWidgetType.SCREEN_TIME, BuiltinWidgetType.WIDGET_STACK -> ScreenTimeWidgetCard(
+                                    config = ScreenTimeWidgetConfig.parse(childConfigJson),
+                                    usageState = usageState,
+                                    isMoveSource = false,
+                                    onRequestUsageAccess = {
+                                        if (inMoveMode) onSelectMoveTarget() else onRequestUsageAccess()
+                                    },
+                                    onRefreshUsage = {
+                                        if (inMoveMode) onSelectMoveTarget() else onRefreshUsage()
+                                    },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (stackItems.size > 1) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 2.dp, bottom = 7.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        stackItems.forEachIndexed { idx, stackItem ->
+                            val isSelected = idx == pagerState.currentPage
+                            val dotWidth by animateDpAsState(
+                                targetValue = if (isSelected) 16.dp else 6.dp,
+                                animationSpec = tween(if (quietEffects) 0 else 180),
+                                label = "stackDotWidth_${stackItem.id}"
+                            )
+                            val dotColor = if (isSelected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                ink.copy(alpha = 0.34f)
+                            }
+                            val dotInteraction = remember(stackItem.id) { MutableInteractionSource() }
+                            Box(
+                                modifier = Modifier
+                                    .width(dotWidth)
+                                    .height(6.dp)
+                                    .clip(CircleShape)
+                                    .background(dotColor)
+                                    .clickable(
+                                        interactionSource = dotInteraction,
+                                        indication = null
+                                    ) {
+                                        scope.launch { pagerState.animateScrollToPage(idx) }
+                                    }
+                            )
+                            if (idx < stackItems.lastIndex) {
+                                Spacer(Modifier.width(5.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

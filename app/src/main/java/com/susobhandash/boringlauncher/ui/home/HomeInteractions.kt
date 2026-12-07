@@ -57,7 +57,9 @@ fun DraggablePlacementBox(
     enabled: Boolean,
     placementKey: Any,
     onHoldArmed: (Boolean) -> Unit = {},
-    onLongPress: () -> Unit,
+    onHoldStart: () -> Unit = {},
+    onHoldEndWithoutDrag: () -> Unit = {},
+    onLongPress: () -> Unit = {},
     onDragStart: (windowPos: Offset) -> Unit,
     onDragMove: (windowPos: Offset) -> Unit,
     onDragEnd: (windowPos: Offset) -> Unit,
@@ -69,6 +71,8 @@ fun DraggablePlacementBox(
     var coords by remember { mutableStateOf<LayoutCoordinates?>(null) }
 
     val latestHoldArmed by rememberUpdatedState(onHoldArmed)
+    val latestHoldStart by rememberUpdatedState(onHoldStart)
+    val latestHoldEndWithoutDrag by rememberUpdatedState(onHoldEndWithoutDrag)
     val latestLongPress by rememberUpdatedState(onLongPress)
     val latestDragStart by rememberUpdatedState(onDragStart)
     val latestDragMove by rememberUpdatedState(onDragMove)
@@ -81,7 +85,7 @@ fun DraggablePlacementBox(
             .pointerInput(enabled, placementKey) {
                 if (!enabled) return@pointerInput
                 val touchSlop = viewConfiguration.touchSlop
-                val dragStartSlop = (touchSlop * 0.45f).coerceAtLeast(4f)
+                val dragStartSlop = (touchSlop * 0.85f).coerceAtLeast(10f)
                 val longPressTimeout = viewConfiguration.longPressTimeoutMillis
 
                 awaitEachGesture {
@@ -110,6 +114,7 @@ fun DraggablePlacementBox(
 
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     latestHoldArmed(true)
+                    latestHoldStart()
                     var dragging = false
                     var completed = false
                     var lastPos = downPos
@@ -120,7 +125,7 @@ fun DraggablePlacementBox(
                             val event = awaitPointerEvent(PointerEventPass.Initial)
                             val change = event.changes.firstOrNull { it.id == pointerId }
                             if (change == null) {
-                                if (dragging) latestDragCancel()
+                                if (dragging) latestDragCancel() else latestHoldEndWithoutDrag()
                                 completed = true
                                 break
                             }
@@ -140,6 +145,7 @@ fun DraggablePlacementBox(
                                 if (dragging) {
                                     latestDragEnd(lastWinPos)
                                 } else {
+                                    latestHoldEndWithoutDrag()
                                     latestLongPress()
                                 }
                                 break
@@ -153,7 +159,9 @@ fun DraggablePlacementBox(
                             }
                         }
                     } finally {
-                        if (dragging && !completed) latestDragCancel()
+                        if (!completed) {
+                            if (dragging) latestDragCancel() else latestHoldEndWithoutDrag()
+                        }
                         latestHoldArmed(false)
                     }
                 }

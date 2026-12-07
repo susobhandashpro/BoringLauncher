@@ -1,6 +1,10 @@
 package com.susobhandash.boringlauncher.ui.minimal
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -26,17 +30,25 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -46,6 +58,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -57,20 +74,38 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.susobhandash.boringlauncher.core.model.AppTimeLimitRule
 import com.susobhandash.boringlauncher.core.model.FocusSessionState
+import com.susobhandash.boringlauncher.core.model.InstalledApp
 import com.susobhandash.boringlauncher.core.model.MinimalAppearance
 import com.susobhandash.boringlauncher.core.model.MinimalCalendarHelper
+import com.susobhandash.boringlauncher.data.apps.InstalledAppsRepository
+import com.susobhandash.boringlauncher.data.db.AppOverrideEntity
 import com.susobhandash.boringlauncher.data.notifications.ActiveNotificationItem
 import com.susobhandash.boringlauncher.data.usage.UsageSummaryState
+import com.susobhandash.boringlauncher.ui.components.AppLockPinUnlockDialog
 import com.susobhandash.boringlauncher.ui.theme.rememberBoringHaptics
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.random.Random
 
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * Brief celebratory summary displayed inside the Focus panel for 2 seconds when Focus ends.
+ */
+data class FocusCompletionSummary(
+    val plannedMinutes: Int,
+    val focusedSeconds: Int,
+    val finishedFullSession: Boolean
+)
+
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun MinimalFocusScreen(
     appearance: MinimalAppearance,
     usageState: UsageSummaryState,
     focusState: FocusSessionState,
     focusRemainingMs: Long,
+    focusCompletionSummary: FocusCompletionSummary?,
     notificationsRevealed: Boolean,
     notifications: List<ActiveNotificationItem>,
     hasNotificationAccess: Boolean,
@@ -86,6 +121,18 @@ fun MinimalFocusScreen(
     onRequestNotificationAccess: () -> Unit,
     onOpenNotification: (ActiveNotificationItem) -> Unit,
     onReturnToRegularLauncher: () -> Unit,
+    hasAppLockPin: Boolean,
+    appTimeLimits: List<AppTimeLimitRule>,
+    apps: List<InstalledApp>,
+    appsByKey: Map<String, InstalledApp>,
+    overrides: Map<String, AppOverrideEntity>,
+    appsRepository: InstalledAppsRepository,
+    isAppUnlockedWithBypass: (String) -> Boolean,
+    onUpsertAppLimit: (String, Int) -> Unit,
+    onRemoveAppLimit: (String) -> Unit,
+    onRevokeAppBypass: (String) -> Unit,
+    onVerifyPin: suspend (String) -> Boolean,
+    activeAutoRuleName: String? = null,
     modifier: Modifier = Modifier
 ) {
     val p = MinimalTokens.palette
@@ -295,133 +342,139 @@ fun MinimalFocusScreen(
                 }
 
                 val focusBlock: @Composable () -> Unit = {
-                    // Timed Focus panel
-                    MinimalPanel(cornerRadius = 24.dp, contentPadding = 16.dp) {
-                        if (!focusState.isActive) {
-                            Text(
-                                text = "Focus",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = p.ink,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = "Hides the other launcher screens and conceals notifications until the timer finishes or you end Focus.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = p.inkMuted
-                            )
+                    // Timed Focus panel (supports pre-Focus, active countdown, and 2s celebration burst)
+                    if (focusCompletionSummary != null) {
+                        FocusCompletedCelebrationPanel(summary = focusCompletionSummary)
+                    } else {
+                        MinimalPanel(cornerRadius = 24.dp, contentPadding = 16.dp) {
+                            if (!focusState.isActive) {
+                                Text(
+                                    text = "Focus",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = p.ink,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = "Hides the other launcher screens and conceals notifications until the timer finishes or you end Focus.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = p.inkMuted
+                                )
 
-                            FlowRow(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                val presets = listOf(15, 25, 45, 60)
-                                presets.forEach { mins ->
-                                    val selected = selectedMinutes == mins
+                                FlowRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    val presets = listOf(15, 25, 45, 60)
+                                    presets.forEach { mins ->
+                                        val selected = selectedMinutes == mins
+                                        FocusDurationChip(
+                                            label = "${mins}m",
+                                            selected = selected,
+                                            onClick = {
+                                                haptics.tap()
+                                                selectedMinutes = mins
+                                            }
+                                        )
+                                    }
+                                    val isCustom = selectedMinutes !in presets
                                     FocusDurationChip(
-                                        label = "${mins}m",
-                                        selected = selected,
+                                        label = if (isCustom) "${selectedMinutes}m" else "Custom",
+                                        selected = isCustom,
                                         onClick = {
                                             haptics.tap()
-                                            selectedMinutes = mins
+                                            showCustomDurationDialog = true
                                         }
                                     )
                                 }
-                                val isCustom = selectedMinutes !in presets
-                                FocusDurationChip(
-                                    label = if (isCustom) "${selectedMinutes}m" else "Custom",
-                                    selected = isCustom,
-                                    onClick = {
-                                        haptics.tap()
-                                        showCustomDurationDialog = true
-                                    }
-                                )
-                            }
 
-                            MinimalPillButton(
-                                label = "Start ${selectedMinutes}m Focus",
-                                accent = true,
-                                onClick = {
-                                    haptics.confirm()
-                                    onStartFocus(selectedMinutes)
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        } else {
-                            val totalDuration = focusState.durationMs.coerceAtLeast(1L)
-                            val progress = (focusRemainingMs.toFloat() / totalDuration.toFloat()).coerceIn(0f, 1f)
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
+                                MinimalPillButton(
+                                    label = "Start ${selectedMinutes}m Focus",
+                                    accent = true,
+                                    onClick = {
+                                        haptics.confirm()
+                                        onStartFocus(selectedMinutes)
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            } else {
+                                val totalDuration = focusState.durationMs.coerceAtLeast(1L)
+                                val progress = (focusRemainingMs.toFloat() / totalDuration.toFloat()).coerceIn(0f, 1f)
                                 Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(8.dp)
-                                            .clip(CircleShape)
-                                            .background(p.accent)
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(8.dp)
+                                                .clip(CircleShape)
+                                                .background(p.accent)
+                                        )
+                                        Text(
+                                            text = "Focus Active",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = p.ink,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
                                     Text(
-                                        text = "Focus Active",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = p.ink,
-                                        fontWeight = FontWeight.SemiBold
+                                        text = "Calls alert normally",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = p.inkMuted
                                     )
                                 }
+
                                 Text(
-                                    text = "Calls alert normally",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = p.inkMuted
+                                    text = MinimalCalendarHelper.formatCountdown(focusRemainingMs),
+                                    style = MaterialTheme.typography.displaySmall.copy(
+                                        fontSize = 44.sp,
+                                        fontFeatureSettings = "tnum"
+                                    ),
+                                    color = p.ink,
+                                    fontWeight = FontWeight.Bold
                                 )
-                            }
 
-                            Text(
-                                text = MinimalCalendarHelper.formatCountdown(focusRemainingMs),
-                                style = MaterialTheme.typography.displaySmall.copy(
-                                    fontSize = 44.sp,
-                                    fontFeatureSettings = "tnum"
-                                ),
-                                color = p.ink,
-                                fontWeight = FontWeight.Bold
-                            )
-
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(6.dp)
-                                    .clip(CircleShape)
-                                    .background(p.surfaceElevated)
-                            ) {
-                                Box(
+                                val reducedMotion = MinimalTokens.reducedMotion
+                                LinearWavyProgressIndicator(
+                                    progress = { progress },
+                                    color = p.accent,
+                                    trackColor = p.surfaceElevated,
+                                    amplitude = { currentProgress ->
+                                        if (reducedMotion || currentProgress <= 0f) 0f else 0.7f
+                                    },
+                                    wavelength = 28.dp,
+                                    waveSpeed = if (reducedMotion) 0.dp else 14.dp,
                                     modifier = Modifier
-                                        .fillMaxWidth(progress)
-                                        .height(6.dp)
-                                        .clip(CircleShape)
-                                        .background(p.accent)
+                                        .fillMaxWidth()
+                                        .height(14.dp)
+                                )
+
+                                MinimalPillButton(
+                                    label = "End Focus",
+                                    strong = true,
+                                    onClick = {
+                                        haptics.confirm()
+                                        onEndFocus()
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
                                 )
                             }
-
-                            MinimalPillButton(
-                                label = "End Focus",
-                                strong = true,
-                                onClick = {
-                                    haptics.confirm()
-                                    onEndFocus()
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            )
                         }
                     }
                 }
 
                 val concealedNotificationsBlock: @Composable () -> Unit = {
-                    // Concealed & gated Notifications section (only during Focus, per MM-06)
+                    // Borderless concealed & swipeable notification stack during Focus (MM-06 + Obs 4)
                     if (focusState.isActive) {
-                        MinimalPanel(cornerRadius = 24.dp, contentPadding = 16.dp) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -521,23 +574,143 @@ fun MinimalFocusScreen(
                                     hasAccess = hasNotificationAccess,
                                     listenerConnected = listenerConnected,
                                     onRequestAccess = onRequestNotificationAccess,
-                                    onOpenNotification = onOpenNotification,
-                                    maxStackHeightDp = 240
+                                    onOpenNotification = onOpenNotification
                                 )
                             }
+
+                            HorizontalDivider(
+                                color = p.border,
+                                thickness = 1.dp,
+                                modifier = Modifier.padding(top = 4.dp)
+                            )
                         }
                     }
                 }
 
-                // When Focus is active, keep Focus countdown + concealed notifications above the fold
-                // above the bottom Focusing pill; otherwise keep Usage above Focus as specified in MM-05.
-                if (focusState.isActive) {
+                var showAddLimitPicker by remember { mutableStateOf(false) }
+                var editingLimitPackage by remember { mutableStateOf<Pair<String, String>?>(null) }
+                var pendingUnlockForLimitEdit by remember { mutableStateOf<Pair<String, String>?>(null) }
+                var pendingUnlockForLimitRemove by remember { mutableStateOf<Pair<String, String>?>(null) }
+
+                val appLimitsBlock: @Composable () -> Unit = {
+                    val usageMap = when (usageState) {
+                        is UsageSummaryState.Ready -> usageState.entries.associate { it.packageName to it.foregroundMs }
+                        else -> emptyMap()
+                    }
+                    MinimalAppTimeLimitsCard(
+                        hasAppLockPin = hasAppLockPin,
+                        usageAccessGranted = usageState !is UsageSummaryState.PermissionRequired,
+                        limits = appTimeLimits,
+                        usageMap = usageMap,
+                        apps = apps,
+                        appsByKey = appsByKey,
+                        overrides = overrides,
+                        isAppUnlockedWithBypass = isAppUnlockedWithBypass,
+                        onRequestUsageAccess = onRequestUsageAccess,
+                        onRevokeBypass = onRevokeAppBypass,
+                        onAddLimitClick = { showAddLimitPicker = true },
+                        onEditLimitClick = { pkg, label, isLockedNow ->
+                            if (isLockedNow && hasAppLockPin) {
+                                pendingUnlockForLimitEdit = pkg to label
+                            } else {
+                                editingLimitPackage = pkg to label
+                            }
+                        },
+                        onRemoveLimitClick = { pkg, label, isLockedNow ->
+                            if (isLockedNow && hasAppLockPin) {
+                                pendingUnlockForLimitRemove = pkg to label
+                            } else {
+                                onRemoveAppLimit(pkg)
+                            }
+                        }
+                    )
+                }
+
+                // When Focus is active (or during the 2s completion burst), keep Focus panel first;
+                // otherwise keep Usage above Focus as specified in MM-05.
+                if (focusState.isActive || focusCompletionSummary != null) {
                     focusBlock()
                     concealedNotificationsBlock()
                     usageBlock()
+                    appLimitsBlock()
                 } else {
                     usageBlock()
+                    appLimitsBlock()
                     focusBlock()
+                }
+
+                if (showAddLimitPicker) {
+                    MinimalAppPickerDialog(
+                        title = "Limit App Usage",
+                        subtitle = "Choose an app to give a daily time allowance in Focus.",
+                        apps = apps,
+                        overrides = overrides,
+                        appsRepository = appsRepository,
+                        onSelectApp = { picked ->
+                            showAddLimitPicker = false
+                            val displayLabel = overrides[picked.appKey]?.customLabel ?: picked.label
+                            val currentlyLocked = hasAppLockPin && when (usageState) {
+                                is UsageSummaryState.Ready -> {
+                                    val rule = appTimeLimits.firstOrNull { it.packageName == picked.packageName }
+                                    val used = usageState.entries.firstOrNull { it.packageName == picked.packageName }?.foregroundMs ?: 0L
+                                    rule != null && used >= rule.dailyLimitMinutes * 60_000L && !isAppUnlockedWithBypass(picked.packageName)
+                                }
+                                else -> false
+                            }
+                            if (currentlyLocked) {
+                                pendingUnlockForLimitEdit = picked.packageName to displayLabel
+                            } else {
+                                editingLimitPackage = picked.packageName to displayLabel
+                            }
+                        },
+                        onDismiss = { showAddLimitPicker = false }
+                    )
+                }
+
+                editingLimitPackage?.let { (pkg, label) ->
+                    val existingMinutes = appTimeLimits.firstOrNull { it.packageName == pkg }?.dailyLimitMinutes
+                    AppLimitMinutesDialog(
+                        appLabel = label,
+                        initialMinutes = existingMinutes ?: 30,
+                        hasExistingRule = existingMinutes != null,
+                        onSave = { mins ->
+                            onUpsertAppLimit(pkg, mins)
+                            editingLimitPackage = null
+                        },
+                        onRemove = {
+                            onRemoveAppLimit(pkg)
+                            editingLimitPackage = null
+                        },
+                        onDismiss = { editingLimitPackage = null }
+                    )
+                }
+
+                pendingUnlockForLimitEdit?.let { (pkg, label) ->
+                    AppLockPinUnlockDialog(
+                        appLabel = label,
+                        subtitle = "Enter your Launcher App PIN to change or extend today's limit.",
+                        showGrantChoices = false,
+                        onVerifyPin = onVerifyPin,
+                        onUnlocked = {
+                            pendingUnlockForLimitEdit = null
+                            editingLimitPackage = pkg to label
+                        },
+                        onDismiss = { pendingUnlockForLimitEdit = null }
+                    )
+                }
+
+                pendingUnlockForLimitRemove?.let { (pkg, label) ->
+                    AppLockPinUnlockDialog(
+                        appLabel = label,
+                        subtitle = "Enter your Launcher App PIN to remove this active limit.",
+                        showGrantChoices = false,
+                        onVerifyPin = onVerifyPin,
+                        onUnlocked = {
+                            pendingUnlockForLimitRemove = null
+                            onRemoveAppLimit(pkg)
+                        },
+                        onDismiss = { pendingUnlockForLimitRemove = null }
+                    )
                 }
 
                 // 5. Return to Regular Launcher (always reachable, including during Focus)
@@ -549,7 +722,11 @@ fun MinimalFocusScreen(
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        text = "Restores your regular aesthetic, home pages, dock, folders, and categories. System volume and sound profile stay unchanged.",
+                        text = if (activeAutoRuleName != null) {
+                            "Triggered by Auto-Rule \"$activeAutoRuleName\". Exiting pauses this rule until the next window."
+                        } else {
+                            "Restores your regular aesthetic, home pages, dock, folders, and categories. System volume and sound profile stay unchanged."
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = p.inkMuted
                     )
@@ -562,6 +739,7 @@ fun MinimalFocusScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
+
             }
         }
     }
@@ -688,6 +866,486 @@ private fun CustomFocusMinutesDialog(
                             accent = true,
                             enabled = parsed != null,
                             onClick = { if (parsed != null) onConfirm(parsed) }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private data class ConfettiPiece(
+    val originRatioX: Float,
+    val angleRad: Float,
+    val speedFactor: Float,
+    val widthDp: Float,
+    val heightDp: Float,
+    val rotationDeg: Float,
+    val spinDeg: Float,
+    val isCircle: Boolean,
+    val colorSlot: Int
+)
+
+@Composable
+private fun FocusCompletedCelebrationPanel(
+    summary: FocusCompletionSummary
+) {
+    val p = MinimalTokens.palette
+    val reducedMotion = MinimalTokens.reducedMotion
+    val progress = remember(summary) { Animatable(if (reducedMotion) 0.35f else 0f) }
+
+    LaunchedEffect(summary, reducedMotion) {
+        if (reducedMotion) {
+            progress.snapTo(0.35f)
+        } else {
+            progress.snapTo(0f)
+            progress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 2000, easing = LinearEasing)
+            )
+        }
+    }
+
+    val pieces = remember {
+        val rng = Random(2026)
+        List(28) { idx ->
+            val angle = (-150f + rng.nextFloat() * 120f) * (Math.PI.toFloat() / 180f)
+            ConfettiPiece(
+                originRatioX = 0.22f + rng.nextFloat() * 0.56f,
+                angleRad = angle,
+                speedFactor = 0.45f + rng.nextFloat() * 0.75f,
+                widthDp = 4f + rng.nextFloat() * 5f,
+                heightDp = 4f + rng.nextFloat() * 4f,
+                rotationDeg = rng.nextFloat() * 360f,
+                spinDeg = -220f + rng.nextFloat() * 440f,
+                isCircle = idx % 3 == 0,
+                colorSlot = idx % 5
+            )
+        }
+    }
+
+    val colors = remember(p) {
+        listOf(
+            p.accent,
+            Color(0xFFF5B700),
+            Color(0xFF3EB489),
+            p.ink,
+            Color(0xFFFF8A65)
+        )
+    }
+
+    val subtitle = when {
+        summary.finishedFullSession -> "${summary.plannedMinutes}m session finished · nice work"
+        summary.focusedSeconds >= 60 -> "${summary.focusedSeconds / 60}m focused · session wrapped up"
+        else -> "Session wrapped up cleanly"
+    }
+
+    MinimalPanel(cornerRadius = 24.dp, contentPadding = 0.dp) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Canvas(modifier = Modifier.matchParentSize()) {
+                val t = progress.value.coerceIn(0f, 1f)
+                val alpha = when {
+                    reducedMotion -> 0.55f
+                    t < 0.72f -> 0.92f
+                    else -> (((1f - t) / 0.28f).coerceIn(0f, 1f)) * 0.92f
+                }
+                val startY = size.height * 0.34f
+                val maxTravelX = size.width * 0.42f
+                val gravityDrop = size.height * 0.52f
+
+                pieces.forEach { piece ->
+                    val originX = size.width * piece.originRatioX
+                    val distance = t * piece.speedFactor * maxTravelX
+                    val x = originX + cos(piece.angleRad) * distance
+                    val y = startY + sin(piece.angleRad) * distance * 0.65f + (t * t) * gravityDrop * (0.7f + piece.speedFactor * 0.4f)
+                    if (x < -20f || x > size.width + 20f || y < -20f || y > size.height + 20f) {
+                        return@forEach
+                    }
+                    val color = colors[piece.colorSlot].copy(alpha = alpha)
+                    val w = piece.widthDp.dp.toPx()
+                    val h = piece.heightDp.dp.toPx()
+                    if (piece.isCircle) {
+                        drawCircle(
+                            color = color,
+                            radius = w * 0.5f,
+                            center = Offset(x, y)
+                        )
+                    } else {
+                        val deg = piece.rotationDeg + piece.spinDeg * t
+                        rotate(degrees = deg, pivot = Offset(x, y)) {
+                            drawRoundRect(
+                                color = color,
+                                topLeft = Offset(x - w / 2f, y - h / 2f),
+                                size = Size(w, h),
+                                cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
+                            )
+                        }
+                    }
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(p.accent.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.CheckCircle,
+                        contentDescription = null,
+                        tint = p.accent,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+                Text(
+                    text = "Focus Complete",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = p.ink,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = p.inkMuted
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MinimalAppTimeLimitsCard(
+    hasAppLockPin: Boolean,
+    usageAccessGranted: Boolean,
+    limits: List<com.susobhandash.boringlauncher.core.model.AppTimeLimitRule>,
+    usageMap: Map<String, Long>,
+    apps: List<com.susobhandash.boringlauncher.core.model.InstalledApp>,
+    appsByKey: Map<String, com.susobhandash.boringlauncher.core.model.InstalledApp>,
+    overrides: Map<String, com.susobhandash.boringlauncher.data.db.AppOverrideEntity>,
+    isAppUnlockedWithBypass: (String) -> Boolean,
+    onRequestUsageAccess: () -> Unit,
+    onRevokeBypass: (String) -> Unit,
+    onAddLimitClick: () -> Unit,
+    onEditLimitClick: (packageName: String, label: String, isLockedNow: Boolean) -> Unit,
+    onRemoveLimitClick: (packageName: String, label: String, isLockedNow: Boolean) -> Unit
+) {
+    val p = MinimalTokens.palette
+    val haptics = rememberBoringHaptics()
+    val context = androidx.compose.ui.platform.LocalContext.current
+
+    MinimalPanel(cornerRadius = 24.dp, contentPadding = 16.dp) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "App Time Limits",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = p.ink,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = "Lock apps behind your Launcher PIN once they hit their daily limit",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = p.inkMuted
+                )
+            }
+            Spacer(modifier = Modifier.width(10.dp))
+            MinimalPillButton(
+                label = "+ Limit",
+                strong = true,
+                onClick = {
+                    haptics.tap()
+                    onAddLimitClick()
+                }
+            )
+        }
+
+        if (!usageAccessGranted) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = p.surfaceElevated,
+                border = BorderStroke(1.dp, p.border),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable(onClick = onRequestUsageAccess)
+            ) {
+                Text(
+                    text = "Usage Access is needed to measure daily app time. Tap to enable.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = p.ink,
+                    modifier = Modifier.padding(12.dp)
+                )
+            }
+        }
+
+        if (!hasAppLockPin) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = p.surfaceElevated,
+                border = BorderStroke(1.dp, p.border),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "Set a Launcher App Lock PIN in Regular Settings → App Lock PIN before reached apps will lock.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = p.inkMuted,
+                    modifier = Modifier.padding(12.dp)
+                )
+            }
+        }
+
+        if (limits.isEmpty()) {
+            Text(
+                text = "No daily app limits configured yet.",
+                style = MaterialTheme.typography.bodySmall,
+                color = p.inkMuted
+            )
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                limits.forEach { rule ->
+                    val matchingApp = apps.firstOrNull { !it.isPrivateProfile && it.packageName == rule.packageName }
+                        ?: apps.firstOrNull { it.packageName == rule.packageName }
+                    val label = matchingApp?.let { app ->
+                        overrides[app.appKey]?.customLabel ?: app.label
+                    } ?: runCatching {
+                        val info = context.packageManager.getApplicationInfo(rule.packageName, 0)
+                        context.packageManager.getApplicationLabel(info).toString()
+                    }.getOrDefault(rule.packageName)
+
+                    val usedMs = usageMap[rule.packageName] ?: 0L
+                    val limitMs = rule.dailyLimitMinutes.coerceAtLeast(1) * 60_000L
+                    val ratio = (usedMs.toFloat() / limitMs.toFloat()).coerceIn(0f, 1f)
+                    val reached = usedMs >= limitMs
+                    val bypassed = isAppUnlockedWithBypass(rule.packageName)
+                    val statusText = when {
+                        reached && hasAppLockPin && bypassed -> "PIN unlocked · ${MinimalCalendarHelper.formatUsageDuration(usedMs)} / ${rule.dailyLimitMinutes}m"
+                        reached && hasAppLockPin -> "Locked · ${MinimalCalendarHelper.formatUsageDuration(usedMs)} / ${rule.dailyLimitMinutes}m"
+                        reached -> "Limit reached · ${rule.dailyLimitMinutes}m / day (no PIN set)"
+                        else -> "${MinimalCalendarHelper.formatUsageDuration(usedMs)} of ${rule.dailyLimitMinutes}m today"
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = p.surfaceElevated,
+                        border = BorderStroke(
+                            width = 1.dp,
+                            color = if (reached && hasAppLockPin && !bypassed) p.accent else p.border
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable {
+                                haptics.tap()
+                                onEditLimitClick(rule.packageName, label, reached && !bypassed)
+                            }
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    modifier = Modifier.weight(1f),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    if (reached && hasAppLockPin) {
+                                        Icon(
+                                            imageVector = if (bypassed) Icons.Outlined.LockOpen else Icons.Outlined.Lock,
+                                            contentDescription = if (bypassed) "Unlocked" else "Locked",
+                                            tint = if (bypassed) p.inkMuted else p.accent,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = p.ink,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    if (reached && hasAppLockPin && bypassed) {
+                                        MinimalPillButton(
+                                            label = "Relock",
+                                            onClick = {
+                                                haptics.tap()
+                                                onRevokeBypass(rule.packageName)
+                                            }
+                                        )
+                                    }
+                                    Icon(
+                                        imageVector = Icons.Outlined.Close,
+                                        contentDescription = "Remove limit",
+                                        tint = p.inkMuted,
+                                        modifier = Modifier
+                                            .size(20.dp)
+                                            .clickable {
+                                                haptics.tap()
+                                                onRemoveLimitClick(rule.packageName, label, reached && !bypassed)
+                                            }
+                                    )
+                                }
+                            }
+                            Text(
+                                text = statusText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (reached && hasAppLockPin && !bypassed) p.accent else p.inkMuted
+                            )
+                            androidx.compose.material3.LinearProgressIndicator(
+                                progress = { ratio },
+                                color = if (reached && hasAppLockPin && !bypassed) p.accent else p.ink,
+                                trackColor = p.border,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(5.dp)
+                                    .clip(RoundedCornerShape(999.dp))
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppLimitMinutesDialog(
+    appLabel: String,
+    initialMinutes: Int,
+    hasExistingRule: Boolean,
+    onSave: (Int) -> Unit,
+    onRemove: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val p = MinimalTokens.palette
+    val haptics = rememberBoringHaptics()
+    var minutesInput by remember(initialMinutes) {
+        mutableStateOf(initialMinutes.coerceIn(1, 720).toString())
+    }
+    val parsedMinutes = minutesInput.toIntOrNull()?.takeIf { it in 1..720 }
+    val presets = listOf(5, 15, 30, 45, 60, 120)
+
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = p.surface,
+                border = BorderStroke(1.dp, p.border),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 400.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = appLabel,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = p.ink,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "Choose a daily allowance in minutes (1–720).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = p.inkMuted
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        presets.forEach { preset ->
+                            val selected = parsedMinutes == preset
+                            MinimalPillButton(
+                                label = if (preset >= 60) "${preset / 60}h" else "${preset}m",
+                                strong = selected,
+                                onClick = {
+                                    haptics.tap()
+                                    minutesInput = preset.toString()
+                                }
+                            )
+                        }
+                    }
+                    androidx.compose.material3.OutlinedTextField(
+                        value = minutesInput,
+                        onValueChange = { raw ->
+                            if (raw.length <= 3 && raw.all { it in '0'..'9' }) {
+                                minutesInput = raw
+                            }
+                        },
+                        singleLine = true,
+                        label = { Text("Minutes per day") },
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                            keyboardType = androidx.compose.ui.text.input.KeyboardType.Number
+                        ),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (hasExistingRule) {
+                            MinimalPillButton(
+                                label = "Remove",
+                                destructive = true,
+                                onClick = {
+                                    haptics.tick()
+                                    onRemove()
+                                }
+                            )
+                        }
+                        Spacer(modifier = Modifier.weight(1f))
+                        MinimalPillButton(
+                            label = "Cancel",
+                            onClick = {
+                                haptics.tap()
+                                onDismiss()
+                            }
+                        )
+                        MinimalPillButton(
+                            label = "Save",
+                            strong = true,
+                            enabled = parsedMinutes != null,
+                            onClick = {
+                                parsedMinutes?.let {
+                                    haptics.confirm()
+                                    onSave(it)
+                                }
+                            }
                         )
                     }
                 }

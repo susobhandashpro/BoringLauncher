@@ -2,6 +2,8 @@ package com.susobhandash.boringlauncher.system
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.provider.AlarmClock
 import android.provider.CalendarContract
 import android.provider.Settings
@@ -71,12 +73,19 @@ object MinimalSystemActions {
         context: Context,
         preferredAppKey: String?,
         apps: List<InstalledApp>,
-        appsRepository: InstalledAppsRepository
+        appsRepository: InstalledAppsRepository,
+        onLaunchApp: ((InstalledApp) -> Unit)? = null
     ): Boolean {
         if (!preferredAppKey.isNullOrBlank()) {
             val chosen = apps.firstOrNull { it.appKey == preferredAppKey }
-            if (chosen != null && appsRepository.launchApp(chosen)) {
-                return true
+            if (chosen != null) {
+                if (onLaunchApp != null) {
+                    onLaunchApp(chosen)
+                    return true
+                }
+                if (appsRepository.launchApp(chosen)) {
+                    return true
+                }
             }
         }
         val selectorIntent = Intent.makeMainSelectorActivity(
@@ -84,6 +93,20 @@ object MinimalSystemActions {
             Intent.CATEGORY_APP_CALCULATOR
         ).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        if (onLaunchApp != null) {
+            val resolvedPkg = runCatching {
+                context.packageManager.resolveActivity(selectorIntent, PackageManager.MATCH_DEFAULT_ONLY)
+                    ?.activityInfo
+                    ?.packageName
+            }.getOrNull()
+            val matchingApp = resolvedPkg?.let { pkg ->
+                apps.firstOrNull { !it.isPrivateProfile && it.packageName == pkg }
+            }
+            if (matchingApp != null) {
+                onLaunchApp(matchingApp)
+                return true
+            }
         }
         if (runCatching { context.startActivity(selectorIntent); true }.getOrDefault(false)) {
             return true
@@ -94,6 +117,49 @@ object MinimalSystemActions {
                     app.label.equals("Calculator", ignoreCase = true)
                 )
         }
-        return guessed != null && appsRepository.launchApp(guessed)
+        if (guessed != null) {
+            if (onLaunchApp != null) {
+                onLaunchApp(guessed)
+                return true
+            }
+            return appsRepository.launchApp(guessed)
+        }
+        return false
+    }
+
+    fun openDefaultBrowserSearch(
+        context: Context,
+        query: String,
+        searchUrlPrefix: String = "https://www.google.com/search?q="
+    ): Boolean {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return false
+        val encoded = Uri.encode(trimmed)
+        val searchUri = Uri.parse("$searchUrlPrefix$encoded")
+
+        val probeIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com")).apply {
+            addCategory(Intent.CATEGORY_BROWSABLE)
+        }
+        val resolved = runCatching {
+            context.packageManager.resolveActivity(probeIntent, PackageManager.MATCH_DEFAULT_ONLY)
+        }.getOrNull()
+        val browserPkg = resolved?.activityInfo?.packageName
+            ?.takeIf { it.isNotBlank() && it != "android" && it != context.packageName }
+
+        val targetedIntent = Intent(Intent.ACTION_VIEW, searchUri).apply {
+            addCategory(Intent.CATEGORY_BROWSABLE)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (browserPkg != null) {
+                setPackage(browserPkg)
+            }
+        }
+        if (runCatching { context.startActivity(targetedIntent); true }.getOrDefault(false)) {
+            return true
+        }
+        val fallbackIntent = Intent(Intent.ACTION_VIEW, searchUri).apply {
+            addCategory(Intent.CATEGORY_BROWSABLE)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return runCatching { context.startActivity(fallbackIntent); true }.getOrDefault(false)
     }
 }

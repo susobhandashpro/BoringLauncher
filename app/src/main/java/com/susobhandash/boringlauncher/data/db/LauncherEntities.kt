@@ -20,7 +20,8 @@ enum class PlacementItemType {
     APP,
     FOLDER,
     APP_WIDGET,
-    BUILTIN_WIDGET
+    BUILTIN_WIDGET,
+    SHORTCUT
 }
 
 /**
@@ -36,6 +37,12 @@ enum class BuiltinWidgetType(
         displayName = "Clock",
         description = "Digital or analog clock synced with launcher font and surface",
         defaultSpanCols = 2,
+        defaultSpanRows = 1
+    ),
+    SEARCH(
+        displayName = "Search",
+        description = "Theme-synced web search bar opening your default browser",
+        defaultSpanCols = 4,
         defaultSpanRows = 1
     ),
     QUICK_ACTIONS(
@@ -54,6 +61,30 @@ enum class BuiltinWidgetType(
         displayName = "Photo Slider",
         description = "Resizable photo frame cycling a local folder with custom transitions",
         defaultSpanCols = 3,
+        defaultSpanRows = 2
+    ),
+    NEXT_WALLPAPER(
+        displayName = "Next Wallpaper",
+        description = "Tap to immediately switch to the next configured wallpaper",
+        defaultSpanCols = 2,
+        defaultSpanRows = 1
+    ),
+    MEDIA_PLAYER(
+        displayName = "Media Player",
+        description = "Now playing track info with Play/Pause and Skip controls",
+        defaultSpanCols = 3,
+        defaultSpanRows = 1
+    ),
+    SCREEN_TIME(
+        displayName = "Screen-Time Budget",
+        description = "Today's foreground usage across all apps vs your daily target",
+        defaultSpanCols = 3,
+        defaultSpanRows = 2
+    ),
+    WIDGET_STACK(
+        displayName = "Widget Stack",
+        description = "Swipeable container holding built-in & 3rd-party widgets",
+        defaultSpanCols = 4,
         defaultSpanRows = 2
     )
 }
@@ -157,4 +188,20 @@ data class AppOverrideEntity(
     val customIconPack: String? = null,
     val customIconDrawable: String? = null,
     val customLabel: String? = null
+)
+
+/**
+ * Ordered child widget hosted inside a [BuiltinWidgetType.WIDGET_STACK] home container.
+ */
+@Entity(tableName = "widget_stack_items")
+data class WidgetStackItemEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val stackPlacementId: Long,
+    val sortOrder: Int,
+    val itemType: String,
+    val packageName: String = "",
+    val activityName: String = "",
+    val appWidgetId: Int = -1,
+    val builtinWidgetType: String? = null,
+    val widgetConfigJson: String? = null
 )

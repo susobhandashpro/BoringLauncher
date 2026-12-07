@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Monochrome foreground for Android 13+ Material You Themed Icons & Pixel Icon Generator -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M37,36 L60,36 Q63,36 62.5,38.5 A10.15,10.15 0 0,0 62.5,49.5 Q63,52 60,52 L37,52 A8,8 0 0,1 37,36 Z" />
+
+    <path
+        android:fillColor="#CCFFFFFF"
+        android:pathData="M71,36 A8,8 0 1,1 71,52 A8,8 0 1,1 71,36 Z" />
+
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M37,56 L71,56 A8,8 0 0,1 71,72 L37,72 A8,8 0 0,1 37,56 Z" />
+</vector>

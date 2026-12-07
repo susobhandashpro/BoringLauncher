@@ -1,0 +1,147 @@
+name: On-Demand Release Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_variant:
+        description: "APK variant to assemble"
+        required: true
+        default: "release"
+        type: choice
+        options:
+          - release
+          - debug
+          - both
+      run_tests:
+        description: "Run JVM unit tests before building"
+        required: true
+        default: true
+        type: boolean
+      publish_draft_release:
+        description: "Create a draft GitHub Release with APK attached"
+        required: true
+        default: false
+        type: boolean
+      release_tag:
+        description: "Git tag if publishing a draft release (e.g. v0.4.0; leave blank to auto-derive from build.gradle.kts)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build BoringLauncher (${{ inputs.build_variant }})
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Make Gradle wrapper executable
+        run: chmod +x gradlew
+
+      - name: Extract app version metadata
+        id: version
+        run: |
+          VERSION_NAME=$(grep -E 'versionName\s*=' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
+          VERSION_CODE=$(grep -E 'versionCode\s*=' app/build.gradle.kts | head -n1 | sed -E 's/[^0-9]*([0-9]+).*/\1/')
+          TAG="${{ inputs.release_tag }}"
+          if [ -z "$TAG" ]; then
+            TAG="v${VERSION_NAME}-build${VERSION_CODE}"
+          fi
+          echo "name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Decode optional release signing keystore
+        id: signing
+        run: |
+          if [ -n "${{ secrets.KEYSTORE_BASE64 }}" ]; then
+            echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 --decode > "${{ runner.temp }}/release-keystore.jks"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+            echo "keystore_path=${{ runner.temp }}/release-keystore.jks" >> "$GITHUB_OUTPUT"
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "keystore_path=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run unit tests
+        if: inputs.run_tests
+        run: ./gradlew testDebugUnitTest --no-daemon --console=plain
+
+      - name: Build Debug APK
+        if: inputs.build_variant == 'debug' || inputs.build_variant == 'both'
+        run: ./gradlew :app:assembleDebug --no-daemon --console=plain
+
+      - name: Build Release APK
+        if: inputs.build_variant == 'release' || inputs.build_variant == 'both'
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ steps.signing.outputs.keystore_path }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: ./gradlew :app:assembleRelease --no-daemon --console=plain
+
+      - name: Package & checksum APKs
+        id: package
+        run: |
+          mkdir -p dist
+          if [ -f app/build/outputs/apk/release/app-release.apk ]; then
+            OUT="dist/BoringLauncher-${{ steps.version.outputs.tag }}-release.apk"
+            cp app/build/outputs/apk/release/app-release.apk "$OUT"
+            sha256sum "$OUT" > "${OUT}.sha256"
+          elif [ -f app/build/outputs/apk/release/app-release-unsigned.apk ]; then
+            OUT="dist/BoringLauncher-${{ steps.version.outputs.tag }}-release-unsigned.apk"
+            cp app/build/outputs/apk/release/app-release-unsigned.apk "$OUT"
+            sha256sum "$OUT" > "${OUT}.sha256"
+          fi
+          if [ -f app/build/outputs/apk/debug/app-debug.apk ]; then
+            OUT_DBG="dist/BoringLauncher-${{ steps.version.outputs.tag }}-debug.apk"
+            cp app/build/outputs/apk/debug/app-debug.apk "$OUT_DBG"
+            sha256sum "$OUT_DBG" > "${OUT_DBG}.sha256"
+          fi
+          ls -lh dist/
+
+      - name: Write build summary
+        run: |
+          {
+            echo "### BoringLauncher Build Summary"
+            echo "- **Version:** \`v${{ steps.version.outputs.name }}\` (Build \`${{ steps.version.outputs.code }}\`)"
+            echo "- **Variant:** \`${{ inputs.build_variant }}\`"
+            echo "- **Release Signing:** \`${{ steps.signing.outputs.signed }}\`"
+            echo "- **Tests Run:** \`${{ inputs.run_tests }}\`"
+            echo ""
+            echo "#### Checksums"
+            echo '```'
+            cat dist/*.sha256
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload APK artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: BoringLauncher-${{ steps.version.outputs.tag }}-${{ inputs.build_variant }}
+          path: dist/*
+          retention-days: 30
+
+      - name: Create draft GitHub Release
+        if: inputs.publish_draft_release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: BoringLauncher ${{ steps.version.outputs.tag }}
+          draft: true
+          generate_release_notes: true
+          files: dist/*

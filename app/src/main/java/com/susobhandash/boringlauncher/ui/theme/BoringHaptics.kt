@@ -16,6 +16,14 @@ class BoringHaptics(private val view: View) {
         runCatching { view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }
     }
 
+    fun segmentTick() {
+        runCatching { view.performHapticFeedback(HapticFeedbackConstants.SEGMENT_TICK) }
+    }
+
+    fun dragTick() {
+        runCatching { view.performHapticFeedback(HapticFeedbackConstants.SEGMENT_FREQUENT_TICK) }
+    }
+
     fun tap() {
         runCatching { view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK) }
     }

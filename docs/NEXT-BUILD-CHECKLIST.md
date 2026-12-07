@@ -4,6 +4,104 @@ Living backlog for upcoming builds. Add items here as you test on your device, a
 
 ---
 
+## Build 9 (`v0.6.0` / Build `9`) — Implemented *(2026-12-07 — Debug Build Only; Pending Manual Device Check)*
+
+> **Scope & Boundaries:** Offline-only (`INTERNET` and Location permissions remain absent). Delivery scope completed for this pass is source implementation + documentation + `:app:assembleDebug` only (`73,952,476` bytes, SHA-256 `27F32DA9CAF0B8B6AA343E1AD7C0992E4EA269ABB3E85E1C0FAEBB941CC72E4D`; automated unit tests, ADB install, and phone runtime verification were intentionally omitted per delivery instructions).
+
+- [x] **1. Theme-Synced Web Search Widget (`BuiltinWidgetType.SEARCH`, `BuiltinWidgets.kt`, `MinimalSystemActions.kt`, `AndroidManifest.xml`, `WidgetActionSheet.kt`, `HomeShellScreen.kt`):**
+  - Added built-in `Search` widget synced with active surface aesthetic (`Minimalist`, `Material`, `Fluid Expressive`, `Frosted`, `Neon`, and `Transparent Background`), configurable search engine preset, idle tap-to-edit (preventing text-selection/long-press conflicts), and IME overlap shift.
+  - Pressing the search icon or keyboard Enter/Search opens the device's **default browser** (`ACTION_VIEW` + `CATEGORY_BROWSABLE` resolved against `https://example.com` with `<queries>` visibility) with the typed query searched.
+- [x] **2. Browser "Add to Home Screen / Shortcut Link" Support (`PinShortcutActivity.kt`, `AndroidManifest.xml`, `InstalledAppsRepository.kt`, `LauncherWorkspaceRepository.kt`, `ShortcutComponents.kt`, `HomeShellScreen.kt`):**
+  - Handled `android.content.pm.action.CONFIRM_PIN_SHORTCUT` (`LauncherApps.PinItemRequest`) via translucent confirmation dialog so browsers (Chrome, Firefox, Edge, Brave, etc.) can pin shortcuts directly onto BoringLauncher's Home grid.
+  - Added `PlacementItemType.SHORTCUT` support across Home grid, Dock, drag-and-drop (swapping cleanly without spurious app-folder collisions), Move, Rename, Remove, disk icon caching (`shortcut_icons/`), and JSON Backup/Restore.
+- [x] **3. Focus Mode Per-App Time Limits & Launcher App Lock PIN (`MinimalModels.kt`, `LauncherPreferencesRepository.kt`, `AppLockManager.kt`, `LauncherSettingsSheet.kt`, `MinimalFocusScreen.kt`, `MinimalShell.kt`, `MainActivity.kt`, `BoringAccessibilityService.kt`, `AppLockGateActivity.kt`):**
+  - Added a shared 4–8 digit numeric Launcher **App Lock PIN** (`PinHashHelper` salted SHA-256 hash stored locally; independent from device lock PIN) managed in Regular Launcher Settings (`LauncherSettingsSheet`).
+  - Added per-app daily time limits inside Minimal Mode Screen 4 (`MinimalFocusScreen`) + central launch gating (`requestGatedLaunch`) across Regular Home, Dock, Shelf, Drawer, Folders, Shortcuts, Notifications, and Minimal Mode, plus opt-in `BoringAccessibilityService` `typeWindowStateChanged` protection (`AppLockGateActivity`) for Recents/notification opens and foreground overruns with `"This visit"`, `"15 min"`, and `"Today"` unlock passes.
+- [x] **4. Digital Wellbeing App-Time Parity Investigation & Aggregator Fix (`UsageStatsRepository.kt`):**
+  - Fixed 4 divergence root causes in `UsageStatsAggregator` / `UsageStatsRepository`: added 12-hour pre-midnight lookback (`PRE_MIDNIGHT_LOOKBACK_MS`), closed intervals on `SCREEN_NON_INTERACTIVE` / `KEYGUARD_SHOWN` / `DEVICE_SHUTDOWN` / `DEVICE_STARTUP`, merged concurrent overlapping component intervals per package (`resumedComponentsByPkg` + `pkgOpenSince`), and tracked excluded launcher/SystemUI packages before closing ongoing sessions.
+  - Documented remaining Android OS boundaries: privileged system cross-profile visibility (Work / Private Space) and long-term internal storage reserved for Digital Wellbeing, plus minute-floor formatting display.
+- [x] **5. Screen-Time Widget Shows All Apps (`BuiltinWidgets.kt`, `LauncherEntities.kt`):**
+  - Upgraded `ScreenTimeWidgetCard` (non-Focused Home Screen-Time widget) to display a scrollable list of **all** used apps with proportional bars and durations matching Focus Mode, plus an expandable full-list dialog when tapped.
+- [x] **6. Immediate Hold Options on Folders, Icons & Widgets in Home & Dock (`HomeInteractions.kt`, `HomeShellScreen.kt`, `HostedAppWidgetCard.kt`, `ShortcutComponents.kt`):**
+  - Updated `DraggablePlacementBox` and `HostedAppWidgetCard` so holding an app, shortcut, folder, or widget on Home or Dock immediately triggers an anchored quick-options overlay (`PlacementQuickActionOverlay`) at long-press without waiting for finger release, while seamlessly dismissing the overlay and starting drag-and-drop if the user slides past `dragStartSlop`.
+- [x] **7. Home Bottom Pagination Dots Vertical Alignment (`HomeShellScreen.kt`):**
+  - Centered `PageIndicatorRow` inside a matching `48.dp` `Alignment.Center` container vertically aligned with the `48.dp` app drawer up-arrow pill button.
+- [x] **8. Replace Serif Time with Pixel-Style Bubble Time Clock & Upgrade Bold Day (`ClockWidgetFaces.kt`, `ReferenceClockFaces.kt`):**
+  - Replaced `SERIF_TIME` with `BUBBLE_TIME` (`Bubble Time`, mapping saved `SERIF_TIME` configurations cleanly) featuring multi-layered inflated contours, alternating theme container fills, and specular highlights in stacked 2×2 or wide layouts.
+  - Upgraded `BOLD_WEEKDAY` (`Bold Day`) with extra-heavy rounded stroke thickening (`weight 950`), playful tilted/bounced letterforms, oversized tilted accent dot, and crisp time/date readout.
+- [ ] Manual on-device verification of `v0.6.0` Build `9` (`app/build/outputs/apk/debug/app-debug.apk`) on Android 14+ hardware (default-browser search, browser `Add to home screen`, per-app PIN locks, Usage Access parity check, all-apps Screen-Time scroll, immediate Home/Dock hold quick-actions + drag handoff, pagination dot alignment, and `Bubble Time` / `Bold Day` clock faces).
+
+---
+
+## Build 8 (`v0.5.0` / Build `8`) — Implemented *(2026-12-06 — Pending Manual Device Check)*
+
+### 1. Adaptive Launcher Icon (`Capsule Stack & B-Dot`) & App Name
+- [x] **Native Adaptive + Monochrome Vector Icon (`res/mipmap-anydpi-v26/ic_launcher*.xml`, `res/drawable/ic_launcher_*.xml`, `AndroidManifest.xml`):**
+  - Implemented **Concept 3 (`Capsule Stack & B-Dot`)** in vector drawables (`#111113` matte charcoal background, `#F5F2EA` stacked notched capsule bars, and `#FF6B35` accent dot within the adaptive safe zone).
+  - Provided `<monochrome>` layer (`ic_launcher_monochrome.xml`) for Android 14+ Material You Themed Icons and Pixel Icon Generator support.
+  - Wired `android:icon="@mipmap/ic_launcher"` and `android:roundIcon="@mipmap/ic_launcher_round"` on `<application>` in `AndroidManifest.xml`; retained app display name **`BoringLauncher`** in `strings.xml`.
+
+### 2. Minimal Mode Screen 1 (`MinimalClockSoundScreen`) Refinement
+- [x] **Matched Dial & Switcher Alignment + Enlarged Dial (`MinimalClockSoundScreen.kt`):**
+  - Moved the horizontal `Media | Ring` switcher directly above the Dial column so both share exact column width (`Modifier.weight(1f)`), enlarged the rotary volume dial (`232.dp` portrait / `196.dp` compact), and centered Screen 1 vertical spacing above the bottom dock.
+- [x] **Unified Sliding-Thumb Segmented Controls (`MinimalTheme.kt`, `MinimalClockSoundScreen.kt`, `MinimalEssentialsScreen.kt`):**
+  - Upgraded `MinimalSegmentedToggle` (Horizontal: `Media | Ring`, `6 | 9`) and added `MinimalVerticalSegmentedToggle` (Vertical: `Ring | Vibrate | Silent`) using a shared spring-animated active pill inside `p.surfaceElevated` tracks (snapping cleanly under Reduced Motion).
+
+### 3. Minimal Mode Screen 2 (`MinimalEssentialsScreen`) Balance & Tools
+- [x] **4-Tile Utility Row Including Biometric-Safe Lock Screen (`MinimalEssentialsScreen.kt`, `MinimalShell.kt`):**
+  - Expanded `UtilityToolsRow` into 4 equal tiles (**`Torch | Settings | Calculator | Lock`**) invoking `LauncherSystemActions.lockScreen()` with a Snackbar shortcut to Accessibility Settings when the gesture service is off.
+- [x] **Synced Quick Scratchpad & Daily Top-3 Checklist (`MinimalEssentialsScreen.kt`, `MinimalModels.kt`, `LauncherPreferencesRepository.kt`, `LauncherBackupManager.kt`):**
+  - Added a compact **Quick Scratchpad** card synced with Room `scribble_notes` (`SHELF_NOTE_PLACEMENT_ID = -100L`) and a **Daily Top-3 Checklist** card (`DailyChecklistItem` / `MinimalChecklistCodec`, JSON backup/restore compatible) balanced below `Stopwatch` in portrait and across both columns on tablet.
+
+### 4. Minimal Mode Screen 4 (`MinimalFocusScreen`) Declutter
+- [x] **Remove Export/Import Backup Card from Screen 4 (`MinimalFocusScreen.kt`, `MinimalShell.kt`, `MainActivity.kt`):**
+  - Removed the `Backup & Restore` panel and callbacks from `MinimalFocusScreen` / `MinimalShell`, keeping unified `.json` Backup/Restore solely in Regular Settings (`LauncherSettingsSheet`).
+
+### 5. Tactile Haptics Audit Sweep
+- [x] **System-Consistent Haptics (`BoringHaptics.kt`, `MinimalClockSoundScreen.kt`, `MinimalEssentialsScreen.kt`, `MinimalAppsScreen.kt`, `MinimalComponents.kt`, `AppDrawerOverlay.kt`, `WidgetStackCard.kt`, `HomeShellScreen.kt`, `LauncherSettingsSheet.kt`, `AutoMinimalRulesSection.kt`, `WidgetActionSheet.kt`):**
+  - Added `segmentTick()` (`SEGMENT_TICK`) and `dragTick()` (`SEGMENT_FREQUENT_TICK`) helpers in `BoringHaptics.kt`.
+  - Wired `dragTick()` on A–Z first-letter section boundary crossings in both `MinimalAppsScreen` and `AppDrawerOverlay`, `tick()` on Widget Stack / Home / Drawer category page settles and settings steppers, `segmentTick()` on Dial steps (with `confirm()` at `0%`/`100%` bounds), Notification card flips, `Media|Ring`/`Ring|Vibrate|Silent`/`6|9`/Drawer mode toggles, and `tap()` across clock, calendar chips, buttons, switches, chips, and accordions.
+
+### 6. Build Verification & Pre-Open-Source Checklist
+- [x] **Standing Docs & Release CI Setup:** Root [AGENTS.md](../../AGENTS.md), [PROJECT.md](../../PROJECT.md), open-source [README.md](../../README.md), optional signing config in `app/build.gradle.kts`, and on-demand [release.yml](../../.github/workflows/release.yml) added.
+- [x] **Automated Unit Tests (`testDebugUnitTest`):** `29/29` unit tests passed across `12` test suites (`0` failures, `0` skipped), including `MinimalChecklistCodec` round-trip and cap tests in `MinimalModelsTest.kt`.
+- [ ] Manual device verification of `v0.5.0` Build `8` (`app-debug.apk`) on Pixel/Android 14+ hardware (including Pixel Themed Icon / adaptive icon check, haptics feel, and Screen 1/2/4 checks).
+
+---
+
+## Planned Next Build (`v0.4.0` / Build `7`) — Finalized Scope *(Implemented 2026-12-06 — Pending Manual Device Check)*
+
+> **Privacy boundary locked:** Keep BoringLauncher **100% offline/network-free** (`INTERNET` and Location permissions remain omitted; Weather widget intentionally excluded).
+
+### 1. Shelf & Focus Refinements (Reqs 1, 2, 4, 5)
+- [x] **Shelf 3rd-Party Widget Size Management (`LeftShelfPage.kt`, `HomeShellScreen.kt`, `LauncherWorkspaceRepository.kt`, `HostedAppWidgetCard.kt`):**
+  - Fixed the broken Shelf resize path (`HomeShellScreen.kt` previously passed `container = PlacementContainer.HOME.name` into `resizeHomePlacement()`, causing `HomePlacementSolver.canPlaceWithSpan` against Home grid bounds to fail silently).
+  - Added dedicated `resizeShelfWidgetRows(...)` height management (`S / M / L / XL` size pill cycling `96 / 156 / 228 / 316 dp`) and rounded clipping for oversized widgets.
+- [x] **Shelf 3rd-Party Widget Reordering & Persistence (`LeftShelfPage.kt`, `LauncherWorkspaceRepository.kt`, `LauncherDao.kt`):**
+  - Separated size vs. sequence cleanly: added Up/Down move buttons and atomic `reorderShelfPlacements` persistence in Room `home_placements` (`container = 'SHELF'`).
+- [x] **Expressive Material 3 Wavy Progress Bar in Focus Mode (`MinimalFocusScreen.kt`):**
+  - Replaced the flat Focus remaining-time bar with Material 3 Expressive `LinearWavyProgressIndicator`, flattening (`amplitude = { 0f }`) under Reduced Motion.
+- [x] **Immersive Status Bar Hiding During Focus Mode (`MinimalShell.kt`, `MainActivity.kt`):**
+  - Hides `WindowInsetsCompat.Type.statusBars()` with `BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE` while active Focus runs, restoring automatically on Focus end or exit.
+
+### 2. New Pre-Shipped Built-In Widgets (Local, Private & Theme-Synced)
+- [x] **Next Wallpaper Tile (`BuiltinWidgetType.NEXT_WALLPAPER`):**
+  - Theme-synced tile invoking `wallpaperEngine.applyNextWallpaper(forceAdvance = true)` on click for Local SAF folders and Muzei/Backdrops.
+- [x] **Media Now-Playing Bar (`BuiltinWidgetType.MEDIA_PLAYER`):**
+  - Local `MediaPlaybackController` (`MediaSessionManager` reusing Notification Listener access) showing track/artist + Play/Pause/Prev/Next controls.
+- [x] **Screen-Time Budget Pill (`BuiltinWidgetType.SCREEN_TIME`):**
+  - Reuses `UsageStatsRepository` to show today's foreground duration against customizable daily goal chips (`1h`–`5h`).
+
+### 3. Smart Auto-Rules (Zero-Server, Zero-Location Context Switching)
+- [x] **Minimal Mode Auto-Rules Engine (`SmartAutoRules.kt`, `LauncherPreferencesRepository.kt`, `AutoMinimalRulesSection.kt`, `MainActivity.kt`):**
+  - Time & weekday schedules + Charging / Bedtime triggers, quick presets, custom rule editor, auto-enter & optional auto-return, and sticky manual override until the next window/trigger.
+
+### 4. Swipeable Widget Stack Container (Built-In + 3rd-Party Widgets)
+- [x] **Widget Stack Container (`WidgetStackCard.kt`, `LauncherEntities.kt`, `BoringDatabase.kt` v7 `MIGRATION_6_7`, `WidgetActionSheet.kt`, `HomeShellScreen.kt`):**
+  - Resizable Home container (`HorizontalPager` + bottom pagination dots) stacking both Built-in widgets and 3rd-party `AppWidgetHostView`s, with Stack management in `WidgetActionSheet` (`Add`, `Move Up/Down`, `Remove`, nested scribble/photo folder config, `appWidgetId` cleanup) and full `LauncherBackupManager` export/import support.
+
+---
+
 ## Immediate Testing / Next Build Candidates (Device Verification & Quick Wins)
 - [ ] On-device smoke test of Debug APK (`app-debug.apk`) on Android 14+ Phone & Tablet (or emulator)
   - [ ] Verify Frosted live backdrop blur + Folder hero open/close animation feel smooth at 120Hz
@@ -20,9 +118,9 @@ Living backlog for upcoming builds. Add items here as you test on your device, a
   - [ ] Opt-in listener service + permission setup flow in Settings
   - [ ] Notification dots / unread badges on Home, Dock, Folder, and Drawer icons
   - [ ] **Notification Stack Built-In Widget:** Live active + persisted notification history card on Home; tap launches target app/notification action; supports Transparent Background
-- [ ] **Portable Export / Import Backup:**
-  - [ ] Versioned JSON export via SAF (`CREATE_DOCUMENT`) covering Phone & Tablet grids, Dock config, Folders/items, Categories, App overrides, Scribble notes, and Theme/Wallpaper preferences
-  - [ ] JSON import (`OPEN_DOCUMENT`) with validation & graceful handling for uninstalled apps
+- [x] **Portable Export / Import Backup:** *(Implemented in `v0.3.1` Build `6` — `LauncherBackupManager`)*
+  - [x] Versioned JSON export via SAF (`CREATE_DOCUMENT`) covering Phone & Tablet grids, Dock config, Folders/items, Categories, App overrides, Scribble notes, custom fonts, Minimal Mode preferences, and Theme/Wallpaper preferences
+  - [x] JSON import (`OPEN_DOCUMENT`) with confirmation dialog, ID remapping, validation & graceful handling for uninstalled apps and non-portable 3rd-party OS widgets
   - [ ] Optional quick local layout snapshots (save/restore snapshot before experimenting)
 - [ ] **Advanced Optional Polish:**
   - [ ] Optional Biometric Gate (`BiometricPrompt`) for opening the **Hidden Apps** view

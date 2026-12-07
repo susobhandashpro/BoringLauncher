@@ -9,13 +9,21 @@ import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
 import android.content.pm.LauncherActivityInfo
 import android.content.pm.LauncherApps
+import android.content.pm.ShortcutInfo
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.os.Process
 import android.os.UserHandle
 import android.os.UserManager
+import android.provider.Settings
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import java.io.File
+import java.io.FileOutputStream
+import java.security.MessageDigest
 import com.susobhandash.boringlauncher.core.model.AppCategoryMapper
 import com.susobhandash.boringlauncher.core.model.AppKey
 import com.susobhandash.boringlauncher.core.model.AppShortcutItem
@@ -123,6 +131,15 @@ class InstalledAppsRepository(
             replacing: Boolean
         ) {
             scope.launch { refreshApps() }
+        }
+
+        override fun onShortcutsChanged(
+            packageName: String,
+            shortcuts: MutableList<ShortcutInfo>,
+            user: UserHandle
+        ) {
+            val serial = userManager?.getSerialNumberForUser(user) ?: 0L
+            invalidateShortcutIcons(packageName, serial)
         }
     }
 
@@ -342,6 +359,134 @@ class InstalledAppsRepository(
             service.startShortcut(shortcut.packageName, shortcut.id, null, null, user)
             true
         }.getOrDefault(false)
+    }
+
+    fun getUserSerial(user: UserHandle): Long = userManager?.getSerialNumberForUser(user) ?: 0L
+
+    fun launchPinnedShortcut(packageName: String, shortcutId: String, userSerial: Long): Boolean {
+        val service = launcherApps ?: return false
+        val user = userManager?.getUserForSerialNumber(userSerial) ?: Process.myUserHandle()
+        return runCatching {
+            service.startShortcut(packageName, shortcutId, null, null, user)
+            true
+        }.getOrDefault(false)
+    }
+
+    fun openPackageAppInfo(packageName: String) {
+        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = Uri.parse("package:$packageName")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(intent) }
+    }
+
+    suspend fun cachePinnedShortcutIcon(info: ShortcutInfo, userSerial: Long): ImageBitmap? =
+        withContext(Dispatchers.IO) {
+            val service = launcherApps ?: return@withContext null
+            val dpi = context.resources.displayMetrics.densityDpi
+            val drawable = runCatching {
+                service.getShortcutBadgedIconDrawable(info, dpi)
+                    ?: service.getShortcutIconDrawable(info, dpi)
+            }.getOrNull() ?: return@withContext null
+            val bmp = iconPackManager.drawableToBitmap(drawable, targetSizePx = 192)
+            saveShortcutBitmapToDisk(info.`package`, info.id, userSerial, bmp)
+            val image = bmp.asImageBitmap()
+            iconCache[shortcutCacheKey(info.`package`, info.id, userSerial)] = image
+            image
+        }
+
+    suspend fun getPinnedShortcutIcon(
+        packageName: String,
+        shortcutId: String,
+        userSerial: Long
+    ): ImageBitmap? {
+        val key = shortcutCacheKey(packageName, shortcutId, userSerial)
+        iconCache[key]?.let { return it }
+
+        return withContext(Dispatchers.IO) {
+            val service = launcherApps
+            val user = userManager?.getUserForSerialNumber(userSerial) ?: Process.myUserHandle()
+            if (service != null) {
+                val query = LauncherApps.ShortcutQuery().apply {
+                    setPackage(packageName)
+                    setShortcutIds(listOf(shortcutId))
+                    setQueryFlags(
+                        LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED or
+                            LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC or
+                            LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST
+                    )
+                }
+                val info = runCatching { service.getShortcuts(query, user) }.getOrNull()?.firstOrNull()
+                if (info != null) {
+                    val dpi = context.resources.displayMetrics.densityDpi
+                    val drawable = runCatching {
+                        service.getShortcutBadgedIconDrawable(info, dpi)
+                            ?: service.getShortcutIconDrawable(info, dpi)
+                    }.getOrNull()
+                    if (drawable != null) {
+                        val bmp = iconPackManager.drawableToBitmap(drawable, targetSizePx = 192)
+                        saveShortcutBitmapToDisk(packageName, shortcutId, userSerial, bmp)
+                        val image = bmp.asImageBitmap()
+                        iconCache[key] = image
+                        return@withContext image
+                    }
+                }
+            }
+
+            val diskBmp = loadShortcutBitmapFromDisk(packageName, shortcutId, userSerial)
+            if (diskBmp != null) {
+                val image = diskBmp.asImageBitmap()
+                iconCache[key] = image
+                return@withContext image
+            }
+
+            val fallbackDrawable = runCatching {
+                context.packageManager.getApplicationIcon(packageName)
+            }.getOrNull() ?: return@withContext null
+            val image = iconPackManager.drawableToBitmap(fallbackDrawable, targetSizePx = 192).asImageBitmap()
+            iconCache[key] = image
+            image
+        }
+    }
+
+    private fun shortcutCacheKey(packageName: String, shortcutId: String, userSerial: Long): String =
+        "shortcut:$userSerial:$packageName/$shortcutId"
+
+    private fun shortcutDiskFile(packageName: String, shortcutId: String, userSerial: Long): File {
+        val dir = File(context.filesDir, "shortcut_icons").apply { mkdirs() }
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest("$userSerial:$packageName/$shortcutId".toByteArray(Charsets.UTF_8))
+        val hex = digest.joinToString("") { "%02x".format(it) }.take(32)
+        return File(dir, "$hex.png")
+    }
+
+    private fun saveShortcutBitmapToDisk(
+        packageName: String,
+        shortcutId: String,
+        userSerial: Long,
+        bitmap: Bitmap
+    ) {
+        runCatching {
+            val file = shortcutDiskFile(packageName, shortcutId, userSerial)
+            FileOutputStream(file).use { out ->
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+            }
+        }
+    }
+
+    private fun loadShortcutBitmapFromDisk(
+        packageName: String,
+        shortcutId: String,
+        userSerial: Long
+    ): Bitmap? {
+        val file = shortcutDiskFile(packageName, shortcutId, userSerial)
+        if (!file.exists()) return null
+        return runCatching { BitmapFactory.decodeFile(file.absolutePath) }.getOrNull()
+    }
+
+    private fun invalidateShortcutIcons(packageName: String, userSerial: Long) {
+        val prefix = "shortcut:$userSerial:$packageName/"
+        iconCache.keys.filter { it.startsWith(prefix) }.forEach { iconCache.remove(it) }
     }
 
     fun openAppInfo(app: InstalledApp) {

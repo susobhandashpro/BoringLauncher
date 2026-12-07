@@ -2,9 +2,12 @@ package com.susobhandash.boringlauncher.core.model
 
 import java.net.URLDecoder
 import java.net.URLEncoder
+import java.security.MessageDigest
+import java.security.SecureRandom
 import java.time.LocalDate
 import java.time.format.TextStyle
 import java.time.temporal.WeekFields
+import java.util.Base64
 import java.util.Locale
 
 /**
@@ -235,6 +238,129 @@ data class FocusSessionState(
 /**
  * Independent Minimal Mode configuration isolated from Regular surface style & grid placements.
  */
+data class DailyChecklistItem(
+    val id: String,
+    val text: String,
+    val done: Boolean = false
+)
+
+object MinimalChecklistCodec {
+    const val MAX_ITEMS = 3
+
+    fun encode(items: List<DailyChecklistItem>): String =
+        items.take(MAX_ITEMS).joinToString("\n") { item ->
+            val safeId = java.net.URLEncoder.encode(item.id, "UTF-8")
+            val safeText = java.net.URLEncoder.encode(item.text.trim(), "UTF-8")
+            val flag = if (item.done) "1" else "0"
+            "$safeId|$flag|$safeText"
+        }
+
+    fun decode(raw: String?): List<DailyChecklistItem> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return raw.lineSequence()
+            .filter { it.isNotBlank() }
+            .mapNotNull { line ->
+                val parts = line.split("|", limit = 3)
+                if (parts.size < 3) return@mapNotNull null
+                val id = runCatching { java.net.URLDecoder.decode(parts[0], "UTF-8") }
+                    .getOrNull()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                val done = parts[1] == "1"
+                val text = runCatching { java.net.URLDecoder.decode(parts[2], "UTF-8") }
+                    .getOrNull()?.trim()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                DailyChecklistItem(id = id, text = text, done = done)
+            }
+            .take(MAX_ITEMS)
+            .toList()
+    }
+}
+
+/**
+ * Per-app daily time limit enforced in Focus mode and locked via the Launcher PIN.
+ */
+data class AppTimeLimitRule(
+    val packageName: String,
+    val dailyLimitMinutes: Int
+)
+
+object AppTimeLimitCodec {
+    const val MIN_MINUTES = 1
+    const val MAX_MINUTES = 720
+
+    fun sanitize(rules: List<AppTimeLimitRule>): List<AppTimeLimitRule> {
+        val deduped = LinkedHashMap<String, AppTimeLimitRule>()
+        for (rule in rules) {
+            val pkg = rule.packageName.trim()
+            if (pkg.isEmpty()) continue
+            deduped[pkg] = AppTimeLimitRule(
+                packageName = pkg,
+                dailyLimitMinutes = rule.dailyLimitMinutes.coerceIn(MIN_MINUTES, MAX_MINUTES)
+            )
+        }
+        return deduped.values.toList()
+    }
+
+    fun encode(rules: List<AppTimeLimitRule>): String =
+        sanitize(rules).joinToString("\n") { rule ->
+            val safePkg = URLEncoder.encode(rule.packageName, "UTF-8")
+            "$safePkg|${rule.dailyLimitMinutes}"
+        }
+
+    fun decode(raw: String?): List<AppTimeLimitRule> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return sanitize(
+            raw.lineSequence()
+                .filter { it.isNotBlank() }
+                .mapNotNull { line ->
+                    val parts = line.split('|', limit = 2)
+                    if (parts.size < 2) return@mapNotNull null
+                    val pkg = runCatching { URLDecoder.decode(parts[0], "UTF-8") }
+                        .getOrNull()?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                    val mins = parts[1].trim().toIntOrNull() ?: return@mapNotNull null
+                    AppTimeLimitRule(pkg, mins.coerceIn(MIN_MINUTES, MAX_MINUTES))
+                }
+                .toList()
+        )
+    }
+}
+
+/**
+ * Pure-JDK salted SHA-256 PIN hashing helper so the Launcher App Lock PIN is never stored in plaintext.
+ */
+object PinHashHelper {
+    private const val ITERATIONS = 10_000
+    private val random = SecureRandom()
+
+    fun isValidPinFormat(pin: String): Boolean =
+        pin.length in 4..8 && pin.all { it in '0'..'9' }
+
+    fun generateSaltBase64(): String {
+        val bytes = ByteArray(16)
+        random.nextBytes(bytes)
+        return Base64.getEncoder().encodeToString(bytes)
+    }
+
+    fun hashPin(pin: String, saltBase64: String): String {
+        val salt = runCatching { Base64.getDecoder().decode(saltBase64) }.getOrNull() ?: ByteArray(0)
+        val digest = MessageDigest.getInstance("SHA-256")
+        var current = salt + pin.toByteArray(Charsets.UTF_8)
+        repeat(ITERATIONS) {
+            digest.reset()
+            digest.update(salt)
+            current = digest.digest(current)
+        }
+        return Base64.getEncoder().encodeToString(current)
+    }
+
+    fun verifyPin(pin: String, saltBase64: String?, expectedHashBase64: String?): Boolean {
+        if (!isValidPinFormat(pin) || saltBase64.isNullOrBlank() || expectedHashBase64.isNullOrBlank()) {
+            return false
+        }
+        val actual = hashPin(pin, saltBase64).toByteArray(Charsets.UTF_8)
+        val expected = expectedHashBase64.toByteArray(Charsets.UTF_8)
+        return MessageDigest.isEqual(actual, expected)
+    }
+}
+
 data class MinimalPreferences(
     val appearance: MinimalAppearance = MinimalAppearance.DARK,
     val activeScreen: MinimalDestination = MinimalDestination.CLOCK_SOUND,
@@ -243,7 +369,9 @@ data class MinimalPreferences(
     val calculatorAppKey: String? = null,
     val volumeStream: VolumeStreamTarget = VolumeStreamTarget.MEDIA,
     val stopwatch: StopwatchState = StopwatchState(),
-    val focus: FocusSessionState = FocusSessionState()
+    val focus: FocusSessionState = FocusSessionState(),
+    val dailyChecklist: List<DailyChecklistItem> = emptyList(),
+    val appTimeLimits: List<AppTimeLimitRule> = emptyList()
 ) {
     fun normalizedCapacity(): Int = if (essentialsCapacity == 9) 9 else 6
 

@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -34,10 +35,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.BatteryStd
-import androidx.compose.material.icons.outlined.Remove
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -53,14 +51,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -121,51 +120,55 @@ fun MinimalClockSoundScreen(
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val wideLayout = maxWidth >= 700.dp
+        val compactHeight = maxHeight < 680.dp
+        val topPadding = if (compactHeight) 12.dp else 28.dp
+        val minVerticalSpace = (maxHeight - bottomContentPadding - topPadding).coerceAtLeast(0.dp)
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = bottomContentPadding),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
+                .padding(start = 20.dp, end = 20.dp, top = topPadding, bottom = bottomContentPadding),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = if (wideLayout) 980.dp else 540.dp),
-                verticalArrangement = Arrangement.spacedBy(20.dp)
-            ) {
-                val clockBlock: @Composable () -> Unit = {
-                    ClockAndWeekHeader(
-                        now = now,
-                        is24Hour = is24Hour,
-                        locale = locale,
-                        batteryPct = batteryPct,
-                        weekDays = weekDays,
-                        onOpenClock = {
-                            haptics.tap()
-                            onOpenSystemClock()
-                        },
-                        onSelectDay = { cell ->
-                            haptics.tap()
-                            onOpenCalendarDate(cell.date)
-                        }
-                    )
-                }
+            val clockBlock: @Composable () -> Unit = {
+                ClockAndWeekHeader(
+                    now = now,
+                    is24Hour = is24Hour,
+                    locale = locale,
+                    batteryPct = batteryPct,
+                    weekDays = weekDays,
+                    onOpenClock = {
+                        haptics.tap()
+                        onOpenSystemClock()
+                    },
+                    onSelectDay = { cell ->
+                        haptics.tap()
+                        onOpenCalendarDate(cell.date)
+                    }
+                )
+            }
 
-                val soundBlock: @Composable () -> Unit = {
-                    SoundInstrumentSection(
-                        selectedStream = selectedStream,
-                        soundSnapshot = soundSnapshot,
-                        onSelectStream = onSelectStream,
-                        onSetStreamVolume = onSetStreamVolume,
-                        onAdjustStreamBy = onAdjustStreamBy,
-                        onSelectRingerMode = onSelectRingerMode,
-                        onOpenPolicyAccess = onOpenPolicyAccess
-                    )
-                }
+            val soundBlock: @Composable () -> Unit = {
+                SoundInstrumentSection(
+                    selectedStream = selectedStream,
+                    soundSnapshot = soundSnapshot,
+                    dialSizeDp = if (compactHeight) 196.dp else 232.dp,
+                    onSelectStream = onSelectStream,
+                    onSetStreamVolume = onSetStreamVolume,
+                    onAdjustStreamBy = onAdjustStreamBy,
+                    onSelectRingerMode = onSelectRingerMode,
+                    onOpenPolicyAccess = onOpenPolicyAccess
+                )
+            }
 
-                if (wideLayout) {
+            if (wideLayout) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 980.dp)
+                        .heightIn(min = minVerticalSpace),
+                    verticalArrangement = Arrangement.Center
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(24.dp),
@@ -174,11 +177,61 @@ fun MinimalClockSoundScreen(
                         Box(modifier = Modifier.weight(1f)) { clockBlock() }
                         Box(modifier = Modifier.weight(1f)) { soundBlock() }
                     }
-                } else {
-                    clockBlock()
-                    soundBlock()
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 540.dp)
+                ) {
+                    PortraitClockSoundLayout(
+                        minTotalHeight = minVerticalSpace,
+                        minGap = 28.dp,
+                        header = clockBlock,
+                        soundSection = soundBlock
+                    )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun PortraitClockSoundLayout(
+    minTotalHeight: Dp,
+    minGap: Dp,
+    header: @Composable () -> Unit,
+    soundSection: @Composable () -> Unit
+) {
+    Layout(
+        content = {
+            Box(contentAlignment = Alignment.TopCenter) { header() }
+            Box(contentAlignment = Alignment.Center) { soundSection() }
+        },
+        modifier = Modifier.fillMaxWidth()
+    ) { measurables, constraints ->
+        val loose = constraints.copy(minHeight = 0)
+        val headerPlaceable = measurables[0].measure(loose)
+        val soundPlaceable = measurables[1].measure(loose)
+        val minGapPx = minGap.roundToPx()
+        val minTotalPx = minTotalHeight.roundToPx()
+        val totalHeight = maxOf(
+            minTotalPx,
+            headerPlaceable.height + minGapPx + soundPlaceable.height
+        )
+        val bottomRegion = (totalHeight - headerPlaceable.height).coerceAtLeast(0)
+        val soundOffsetInBottom = ((bottomRegion - soundPlaceable.height) / 2).coerceAtLeast(minGapPx)
+        val soundY = headerPlaceable.height + soundOffsetInBottom
+
+        layout(constraints.maxWidth, totalHeight) {
+            headerPlaceable.placeRelative(
+                x = ((constraints.maxWidth - headerPlaceable.width) / 2).coerceAtLeast(0),
+                y = 0
+            )
+            soundPlaceable.placeRelative(
+                x = ((constraints.maxWidth - soundPlaceable.width) / 2).coerceAtLeast(0),
+                y = soundY
+            )
         }
     }
 }
@@ -291,57 +344,67 @@ private fun ClockAndWeekHeader(
             )
         }
 
-        Row(
+        Box(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            contentAlignment = Alignment.Center
         ) {
-            weekDays.forEach { cell ->
-                val dayInteraction = remember { MutableInteractionSource() }
-                val dateDesc = remember(cell.date, cell.isToday) {
-                    val formatted = cell.date.format(DateTimeFormatter.ofPattern("EEEE d MMMM"))
-                    if (cell.isToday) "Today, $formatted" else formatted
-                }
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
-                        .minimalPressScale(dayInteraction, pressedScale = 0.93f)
-                        .semantics {
-                            contentDescription = dateDesc
-                            selected = cell.isToday
-                        }
-                        .clickable(
-                            interactionSource = dayInteraction,
-                            indication = null,
-                            onClick = { onSelectDay(cell) }
-                        )
-                        .padding(vertical = 2.dp)
-                ) {
-                    Text(
-                        text = cell.weekdayLetter,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (cell.isToday) p.ink else p.inkMuted,
-                        fontWeight = if (cell.isToday) FontWeight.Bold else FontWeight.Medium
-                    )
-                    Surface(
-                        shape = CircleShape,
-                        color = if (cell.isToday) p.surfaceSelected else p.surface,
-                        border = BorderStroke(
-                            width = 1.dp,
-                            color = if (cell.isToday) p.surfaceSelected else p.border
-                        ),
-                        modifier = Modifier.size(40.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(
-                                text = cell.dayOfMonth.toString(),
-                                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-                                color = if (cell.isToday) p.onSurfaceSelected else p.ink,
-                                fontWeight = if (cell.isToday) FontWeight.Bold else FontWeight.Medium
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth(0.66f)
+                    .widthIn(min = 240.dp, max = 286.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                weekDays.forEach { cell ->
+                    val dayInteraction = remember { MutableInteractionSource() }
+                    val dateDesc = remember(cell.date, cell.isToday) {
+                        val formatted = cell.date.format(DateTimeFormatter.ofPattern("EEEE d MMMM"))
+                        if (cell.isToday) "Today, $formatted" else formatted
+                    }
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(5.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .minimalPressScale(dayInteraction, pressedScale = 0.93f)
+                            .semantics {
+                                contentDescription = dateDesc
+                                selected = cell.isToday
+                            }
+                            .clickable(
+                                interactionSource = dayInteraction,
+                                indication = null,
+                                onClick = { onSelectDay(cell) }
                             )
+                            .padding(vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = cell.weekdayLetter,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                            color = if (cell.isToday) p.ink else p.inkMuted,
+                            fontWeight = if (cell.isToday) FontWeight.Bold else FontWeight.Medium
+                        )
+                        Surface(
+                            shape = CircleShape,
+                            color = if (cell.isToday) p.surfaceSelected else p.surfaceElevated,
+                            border = BorderStroke(
+                                width = 1.dp,
+                                color = if (cell.isToday) p.surfaceSelected else p.border.copy(alpha = 0.7f)
+                            ),
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = cell.dayOfMonth.toString(),
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontSize = 12.sp,
+                                        fontFeatureSettings = "tnum"
+                                    ),
+                                    color = if (cell.isToday) p.onSurfaceSelected else p.ink,
+                                    fontWeight = if (cell.isToday) FontWeight.Bold else FontWeight.Medium
+                                )
+                            }
                         }
                     }
                 }
@@ -354,6 +417,7 @@ private fun ClockAndWeekHeader(
 private fun SoundInstrumentSection(
     selectedStream: VolumeStreamTarget,
     soundSnapshot: MinimalSoundSnapshot,
+    dialSizeDp: androidx.compose.ui.unit.Dp,
     onSelectStream: (VolumeStreamTarget) -> Unit,
     onSetStreamVolume: (VolumeStreamTarget, Int) -> Unit,
     onAdjustStreamBy: (VolumeStreamTarget, Int) -> Unit,
@@ -363,50 +427,89 @@ private fun SoundInstrumentSection(
     val p = MinimalTokens.palette
     val haptics = rememberBoringHaptics()
 
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val stacked = maxWidth < 330.dp
+            val stacked = maxWidth < 310.dp
             if (stacked) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
                     RingerModeSegmentColumn(
                         snapshot = soundSnapshot,
                         onSelectMode = {
-                            haptics.tap()
+                            haptics.segmentTick()
                             onSelectRingerMode(it)
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(176.dp)
+                    )
+                    MinimalSegmentedToggle(
+                        options = listOf(
+                            VolumeStreamTarget.MEDIA to "Media",
+                            VolumeStreamTarget.RING to "Ring"
+                        ),
+                        selected = selectedStream,
+                        onSelect = {
+                            haptics.segmentTick()
+                            onSelectStream(it)
                         },
                         modifier = Modifier.fillMaxWidth()
                     )
                     VolumeDialPanel(
                         selectedStream = selectedStream,
                         snapshot = soundSnapshot,
-                        onSelectStream = onSelectStream,
                         onSetStreamVolume = onSetStreamVolume,
                         onAdjustStreamBy = onAdjustStreamBy,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(dialSizeDp)
                     )
                 }
             } else {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.Bottom
                 ) {
                     RingerModeSegmentColumn(
                         snapshot = soundSnapshot,
                         onSelectMode = {
-                            haptics.tap()
+                            haptics.segmentTick()
                             onSelectRingerMode(it)
                         },
-                        modifier = Modifier.width(106.dp)
+                        modifier = Modifier
+                            .width(104.dp)
+                            .height(dialSizeDp)
                     )
-                    VolumeDialPanel(
-                        selectedStream = selectedStream,
-                        snapshot = soundSnapshot,
-                        onSelectStream = onSelectStream,
-                        onSetStreamVolume = onSetStreamVolume,
-                        onAdjustStreamBy = onAdjustStreamBy,
-                        modifier = Modifier.weight(1f)
-                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        MinimalSegmentedToggle(
+                            options = listOf(
+                                VolumeStreamTarget.MEDIA to "Media",
+                                VolumeStreamTarget.RING to "Ring"
+                            ),
+                            selected = selectedStream,
+                            onSelect = {
+                                haptics.segmentTick()
+                                onSelectStream(it)
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        VolumeDialPanel(
+                            selectedStream = selectedStream,
+                            snapshot = soundSnapshot,
+                            onSetStreamVolume = onSetStreamVolume,
+                            onAdjustStreamBy = onAdjustStreamBy,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(dialSizeDp)
+                        )
+                    }
                 }
             }
         }
@@ -429,7 +532,10 @@ private fun SoundInstrumentSection(
                         MinimalPillButton(
                             label = "Policy Access",
                             accent = true,
-                            onClick = onOpenPolicyAccess
+                            onClick = {
+                                haptics.tap()
+                                onOpenPolicyAccess()
+                            }
                         )
                     }
                 }
@@ -444,90 +550,28 @@ private fun RingerModeSegmentColumn(
     onSelectMode: (MinimalRingerMode) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val p = MinimalTokens.palette
-    Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = p.surface,
-        border = BorderStroke(1.dp, p.border),
-        modifier = modifier
-    ) {
-        Column(modifier = Modifier.padding(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            MinimalRingerMode.entries.forEachIndexed { idx, mode ->
-                val isSelected = snapshot.ringerMode == mode
-                val vibrateMissing = mode == MinimalRingerMode.VIBRATE && !snapshot.hasVibrator
-                val interaction = remember { MutableInteractionSource() }
-                val bg by animateColorAsState(
-                    targetValue = if (isSelected) p.surfaceSelected else p.surfaceElevated.copy(alpha = 0.55f),
-                    animationSpec = tween(if (MinimalTokens.reducedMotion) 0 else 150),
-                    label = "ringerSegBg"
-                )
-                val fg = when {
-                    vibrateMissing -> p.inkMuted.copy(alpha = 0.48f)
-                    isSelected -> p.onSurfaceSelected
-                    else -> p.ink
-                }
-
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = bg,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 56.dp)
-                        .minimalPressScale(interaction, pressedScale = 0.95f)
-                        .clip(RoundedCornerShape(16.dp))
-                        .semantics {
-                            contentDescription = if (vibrateMissing) {
-                                "${mode.label}, unavailable on this device"
-                            } else {
-                                mode.label
-                            }
-                        }
-                        .selectable(
-                            selected = isSelected,
-                            role = Role.RadioButton,
-                            interactionSource = interaction,
-                            indication = null,
-                            onClick = { onSelectMode(mode) }
-                        )
-                ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Text(
-                            text = mode.label,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = fg,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            maxLines = 1
-                        )
-                        if (vibrateMissing) {
-                            Text(
-                                text = "Unavailable",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = fg,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                }
-                if (idx < MinimalRingerMode.entries.lastIndex && !isSelected) {
-                    HorizontalDivider(
-                        color = Color.Transparent,
-                        thickness = 0.dp
-                    )
-                }
-            }
+    val options = remember(snapshot.hasVibrator) {
+        MinimalRingerMode.entries.map { mode ->
+            val vibrateMissing = mode == MinimalRingerMode.VIBRATE && !snapshot.hasVibrator
+            MinimalSegmentOption(
+                value = mode,
+                label = mode.label,
+                subLabel = if (vibrateMissing) "Unavailable" else null
+            )
         }
     }
+    MinimalVerticalSegmentedToggle(
+        options = options,
+        selected = snapshot.ringerMode,
+        onSelect = onSelectMode,
+        modifier = modifier
+    )
 }
 
 @Composable
 private fun VolumeDialPanel(
     selectedStream: VolumeStreamTarget,
     snapshot: MinimalSoundSnapshot,
-    onSelectStream: (VolumeStreamTarget) -> Unit,
     onSetStreamVolume: (VolumeStreamTarget, Int) -> Unit,
     onAdjustStreamBy: (VolumeStreamTarget, Int) -> Unit,
     modifier: Modifier = Modifier
@@ -542,59 +586,34 @@ private fun VolumeDialPanel(
     val fraction = ((currentVol - minVol).toFloat() / span.toFloat()).coerceIn(0f, 1f)
     val percent = (fraction * 100f).roundToInt()
 
-    MinimalPanel(
+    var lastHapticStep by remember(selectedStream) { mutableIntStateOf(currentVol) }
+
+    Box(
         modifier = modifier,
-        cornerRadius = 24.dp,
-        contentPadding = 14.dp
+        contentAlignment = Alignment.Center
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            MinimalSegmentedToggle(
-                options = listOf(
-                    VolumeStreamTarget.MEDIA to "Media",
-                    VolumeStreamTarget.RING to "Ring"
-                ),
-                selected = selectedStream,
-                onSelect = {
-                    haptics.tap()
-                    onSelectStream(it)
-                },
-                modifier = Modifier.weight(1f)
-            )
-            Spacer(Modifier.width(10.dp))
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    text = if (muted) "Muted" else "$percent%",
-                    style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
-                    color = if (muted) p.accent else p.ink,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "$currentVol / $maxVol",
-                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                    color = p.inkMuted
-                )
-            }
-        }
-
-        var lastHapticStep by remember(selectedStream) { mutableIntStateOf(currentVol) }
-
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 4.dp),
+                .fillMaxHeight()
+                .aspectRatio(1f),
             contentAlignment = Alignment.Center
         ) {
             Canvas(
                 modifier = Modifier
-                    .size(168.dp)
-                    .aspectRatio(1f)
+                    .fillMaxSize()
                     .semantics {
                         contentDescription = "${selectedStream.label} volume dial, $currentVol of $maxVol" +
-                            if (muted) ", muted" else ""
+                            if (muted) ", muted" else ", $percent percent"
+                        customActions = listOf(
+                            CustomAccessibilityAction("Increase ${selectedStream.label} volume") {
+                                onAdjustStreamBy(selectedStream, +1)
+                                true
+                            },
+                            CustomAccessibilityAction("Decrease ${selectedStream.label} volume") {
+                                onAdjustStreamBy(selectedStream, -1)
+                                true
+                            }
+                        )
                     }
                     .pointerInput(selectedStream, minVol, maxVol) {
                         fun levelFromOffset(pos: Offset): Int {
@@ -619,7 +638,11 @@ private fun VolumeDialPanel(
                             val initial = levelFromOffset(down.position)
                             if (initial != lastHapticStep) {
                                 lastHapticStep = initial
-                                haptics.tick()
+                                if (initial == minVol || initial == maxVol) {
+                                    haptics.confirm()
+                                } else {
+                                    haptics.segmentTick()
+                                }
                                 onSetStreamVolume(selectedStream, initial)
                             }
                             while (true) {
@@ -633,15 +656,19 @@ private fun VolumeDialPanel(
                                 val next = levelFromOffset(change.position)
                                 if (next != lastHapticStep) {
                                     lastHapticStep = next
-                                    haptics.tick()
+                                    if (next == minVol || next == maxVol) {
+                                        haptics.confirm()
+                                    } else {
+                                        haptics.segmentTick()
+                                    }
                                     onSetStreamVolume(selectedStream, next)
                                 }
                             }
                         }
                     }
             ) {
-                val outerR = size.minDimension * 0.47f
-                val discR = size.minDimension * 0.37f
+                val outerR = size.minDimension * 0.48f
+                val discR = size.minDimension * 0.38f
                 val tickCount = 27
                 for (i in 0..tickCount) {
                     val t = i / tickCount.toFloat()
@@ -657,13 +684,13 @@ private fun VolumeDialPanel(
                         color = if (tickActive) p.ink else p.border,
                         start = start,
                         end = end,
-                        strokeWidth = if (tickActive) 2.2.dp.toPx() else 1.4.dp.toPx(),
+                        strokeWidth = if (tickActive) 2.dp.toPx() else 1.3.dp.toPx(),
                         cap = StrokeCap.Round
                     )
                 }
 
                 drawCircle(
-                    color = p.surfaceElevated,
+                    color = if (p.isDark) p.surfaceElevated else p.surface,
                     radius = discR,
                     center = center
                 )
@@ -687,68 +714,20 @@ private fun VolumeDialPanel(
                     center = markerCenter
                 )
             }
-        }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Surface(
-                shape = CircleShape,
-                color = p.surfaceElevated,
-                border = BorderStroke(1.dp, p.border),
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .semantics(mergeDescendants = true) {
-                        contentDescription = "Decrease ${selectedStream.label} volume"
-                    }
-                    .clickable(enabled = currentVol > minVol) {
-                        haptics.tick()
-                        onAdjustStreamBy(selectedStream, -1)
-                    }
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Outlined.Remove,
-                        contentDescription = null,
-                        tint = if (currentVol > minVol) p.ink else p.inkMuted.copy(alpha = 0.4f),
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
-
+            // Subtle visible volume readout tucked into the open bottom arc gap
             Text(
-                text = if (muted) "${selectedStream.label} Muted" else "${selectedStream.label} Volume",
-                style = MaterialTheme.typography.labelLarge,
-                color = p.inkMuted
-            )
-
-            Surface(
-                shape = CircleShape,
-                color = p.surfaceElevated,
-                border = BorderStroke(1.dp, p.border),
+                text = if (muted) "Muted" else "$percent%",
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontFeatureSettings = "tnum",
+                    fontSize = 11.sp
+                ),
+                color = if (muted) p.accent else p.inkMuted,
+                fontWeight = FontWeight.SemiBold,
                 modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .semantics(mergeDescendants = true) {
-                        contentDescription = "Increase ${selectedStream.label} volume"
-                    }
-                    .clickable(enabled = currentVol < maxVol) {
-                        haptics.tick()
-                        onAdjustStreamBy(selectedStream, +1)
-                    }
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Outlined.Add,
-                        contentDescription = null,
-                        tint = if (currentVol < maxVol) p.ink else p.inkMuted.copy(alpha = 0.4f),
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 2.dp)
+            )
         }
     }
 }

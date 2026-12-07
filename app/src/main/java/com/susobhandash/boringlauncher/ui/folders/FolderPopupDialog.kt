@@ -99,6 +99,9 @@ import com.susobhandash.boringlauncher.ui.theme.BoringThemeTokens
 import com.susobhandash.boringlauncher.ui.theme.FrostedGlassBackdropLayer
 import com.susobhandash.boringlauncher.ui.theme.ThemedActionPill
 import com.susobhandash.boringlauncher.ui.theme.ThemedLauncherDialog
+import com.susobhandash.boringlauncher.ui.theme.overlayFilterChipBorder
+import com.susobhandash.boringlauncher.ui.theme.overlayFilterChipColors
+import com.susobhandash.boringlauncher.ui.theme.rememberBoringHaptics
 import com.susobhandash.boringlauncher.ui.theme.rememberExpressivePressShape
 import com.susobhandash.boringlauncher.ui.theme.rememberSurfaceBrushes
 import com.susobhandash.boringlauncher.ui.theme.tactilePressScale
@@ -143,6 +146,7 @@ fun FolderPopupDialog(
     onDismiss: () -> Unit
 ) {
     val tokens = BoringThemeTokens.surfaces
+    val haptics = rememberBoringHaptics()
     val scope = rememberCoroutineScope()
     var showCustomize by remember(folder.id, startInCustomizeMode) {
         mutableStateOf(startInCustomizeMode)
@@ -387,15 +391,19 @@ fun FolderPopupDialog(
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 FolderShapePreset.entries.forEach { shapeOption ->
+                                    val selected = shapeOption == shapePreset
                                     FilterChip(
-                                        selected = shapeOption == shapePreset,
+                                        selected = selected,
                                         onClick = {
+                                            haptics.segmentTick()
                                             onUpdateFolder(
                                                 null, null, null, null, null, null,
                                                 shapeOption, null, null
                                             )
                                         },
-                                        label = { Text(shapeOption.displayName) }
+                                        label = { Text(shapeOption.displayName) },
+                                        colors = overlayFilterChipColors(popupInk),
+                                        border = overlayFilterChipBorder(selected = selected, ink = popupInk)
                                     )
                                 }
                             }
@@ -411,9 +419,11 @@ fun FolderPopupDialog(
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 FolderBackgroundPreset.entries.forEach { bgOption ->
+                                    val selected = bgOption == bgPreset
                                     FilterChip(
-                                        selected = bgOption == bgPreset,
+                                        selected = selected,
                                         onClick = {
+                                            haptics.segmentTick()
                                             val defaultSwatch = if (bgOption == FolderBackgroundPreset.CUSTOM_COLOR && folder.customBgColorArgb == null) {
                                                 FolderColorSwatches.all.first().argb
                                             } else {
@@ -424,7 +434,9 @@ fun FolderPopupDialog(
                                                 null, bgOption, defaultSwatch
                                             )
                                         },
-                                        label = { Text(bgOption.displayName) }
+                                        label = { Text(bgOption.displayName) },
+                                        colors = overlayFilterChipColors(popupInk),
+                                        border = overlayFilterChipBorder(selected = selected, ink = popupInk)
                                     )
                                 }
                             }
@@ -447,6 +459,7 @@ fun FolderPopupDialog(
                                                     shape = CircleShape
                                                 )
                                                 .clickable {
+                                                    haptics.tap()
                                                     onUpdateFolder(
                                                         null, null, null, null, null, null,
                                                         null, FolderBackgroundPreset.CUSTOM_COLOR, swatch.argb
@@ -457,7 +470,7 @@ fun FolderPopupDialog(
                                 }
                             }
 
-                            HorizontalDivider()
+                            HorizontalDivider(color = popupInk.copy(alpha = 0.16f))
                             Text(
                                 text = "Popup Grid Size",
                                 style = MaterialTheme.typography.labelLarge,
@@ -471,6 +484,7 @@ fun FolderPopupDialog(
                                 max = 5,
                                 inkColor = popupInk,
                                 onChange = {
+                                    haptics.tick()
                                     onUpdateFolder(null, null, null, null, it, null, null, null, null)
                                 }
                             )
@@ -481,12 +495,13 @@ fun FolderPopupDialog(
                                 max = 5,
                                 inkColor = popupInk,
                                 onChange = {
+                                    haptics.tick()
                                     onUpdateFolder(null, null, null, null, null, it, null, null, null)
                                 }
                             )
 
                             if (isHomeFolder) {
-                                HorizontalDivider()
+                                HorizontalDivider(color = popupInk.copy(alpha = 0.16f))
                                 Text(
                                     text = "Home Screen Footprint",
                                     style = MaterialTheme.typography.labelLarge,
@@ -499,7 +514,10 @@ fun FolderPopupDialog(
                                     min = 1,
                                     max = activeHomeGrid.columns.coerceAtMost(4),
                                     inkColor = popupInk,
-                                    onChange = { onResizeHomeFootprint(it, placement.spanRows) }
+                                    onChange = {
+                                        haptics.tick()
+                                        onResizeHomeFootprint(it, placement.spanRows)
+                                    }
                                 )
                                 FolderStepper(
                                     label = "Height (cells)",
@@ -507,11 +525,14 @@ fun FolderPopupDialog(
                                     min = 1,
                                     max = activeHomeGrid.rows.coerceAtMost(4),
                                     inkColor = popupInk,
-                                    onChange = { onResizeHomeFootprint(placement.spanCols, it) }
+                                    onChange = {
+                                        haptics.tick()
+                                        onResizeHomeFootprint(placement.spanCols, it)
+                                    }
                                 )
                             }
 
-                            HorizontalDivider()
+                            HorizontalDivider(color = popupInk.copy(alpha = 0.16f))
                             Text(
                                 text = "Cover Style",
                                 style = MaterialTheme.typography.labelLarge,
@@ -523,12 +544,16 @@ fun FolderPopupDialog(
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 FolderCoverStyle.entries.forEach { style ->
+                                    val selected = style == coverStyle
                                     FilterChip(
-                                        selected = style == coverStyle,
+                                        selected = selected,
                                         onClick = {
+                                            haptics.segmentTick()
                                             onUpdateFolder(null, style, null, null, null, null, null, null, null)
                                         },
-                                        label = { Text(style.displayName) }
+                                        label = { Text(style.displayName) },
+                                        colors = overlayFilterChipColors(popupInk),
+                                        border = overlayFilterChipBorder(selected = selected, ink = popupInk)
                                     )
                                 }
                             }
@@ -556,6 +581,7 @@ fun FolderPopupDialog(
                                                 .size(44.dp)
                                                 .clip(RoundedCornerShape(14.dp))
                                                 .clickable {
+                                                    haptics.tap()
                                                     onUpdateFolder(
                                                         null,
                                                         FolderCoverStyle.GLYPH,
@@ -590,9 +616,11 @@ fun FolderPopupDialog(
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     resolvedItems.forEach { (_, app) ->
+                                        val selected = folder.customCoverAppKey == app.appKey
                                         FilterChip(
-                                            selected = folder.customCoverAppKey == app.appKey,
+                                            selected = selected,
                                             onClick = {
+                                                haptics.segmentTick()
                                                 onUpdateFolder(
                                                     null,
                                                     FolderCoverStyle.CUSTOM_ICON,
@@ -601,7 +629,9 @@ fun FolderPopupDialog(
                                                     null, null, null, null, null
                                                 )
                                             },
-                                            label = { Text(app.label, maxLines = 1) }
+                                            label = { Text(app.label, maxLines = 1) },
+                                            colors = overlayFilterChipColors(popupInk),
+                                            border = overlayFilterChipBorder(selected = selected, ink = popupInk)
                                         )
                                     }
                                 }

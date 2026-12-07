@@ -1,0 +1,274 @@
+package com.susobhandash.boringlauncher
+
+import android.content.pm.LauncherApps
+import android.content.pm.PackageManager
+import android.os.Bundle
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import com.susobhandash.boringlauncher.core.model.DeviceProfileDefaults
+import com.susobhandash.boringlauncher.data.preferences.LauncherPreferences
+import com.susobhandash.boringlauncher.ui.theme.BoringTheme
+import com.susobhandash.boringlauncher.ui.theme.BoringThemeTokens
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+
+/**
+ * Handles system Pin Shortcut confirmation requests (e.g., Chrome/Firefox "Add to Home screen").
+ */
+class PinShortcutActivity : ComponentActivity() {
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+
+        val launcherApps = getSystemService(LauncherApps::class.java)
+        val pinRequest = runCatching { launcherApps?.getPinItemRequest(intent) }.getOrNull()
+        val shortcutInfo = pinRequest?.shortcutInfo
+        if (pinRequest == null ||
+            !pinRequest.isValid ||
+            pinRequest.requestType != LauncherApps.PinItemRequest.REQUEST_TYPE_SHORTCUT ||
+            shortcutInfo == null
+        ) {
+            finish()
+            return
+        }
+
+        val app = application as BoringApplication
+        val appsRepository = app.installedAppsRepository
+        val workspaceRepository = app.workspaceRepository
+        val userSerial = appsRepository.getUserSerial(shortcutInfo.userHandle)
+        val initialLabel = shortcutInfo.shortLabel?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+            ?: shortcutInfo.longLabel?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+            ?: shortcutInfo.`package`
+
+        val previewBitmap = runCatching {
+            val dpi = resources.displayMetrics.densityDpi
+            val drawable = launcherApps?.getShortcutBadgedIconDrawable(shortcutInfo, dpi)
+                ?: launcherApps?.getShortcutIconDrawable(shortcutInfo, dpi)
+            drawable?.let { appsRepository.iconPackManager.drawableToBitmap(it, 192).asImageBitmap() }
+        }.getOrNull()
+
+        val hostAppLabel = runCatching {
+            val info = packageManager.getApplicationInfo(
+                shortcutInfo.`package`,
+                PackageManager.ApplicationInfoFlags.of(0)
+            )
+            packageManager.getApplicationLabel(info).toString().trim()
+        }.getOrNull()?.takeIf { it.isNotEmpty() } ?: shortcutInfo.`package`
+
+        setContent {
+            val preferences by app.preferencesRepository.preferences.collectAsStateWithLifecycle(
+                initialValue = LauncherPreferences()
+            )
+            var labelDraft by remember { mutableStateOf(initialLabel) }
+            var saving by remember { mutableStateOf(false) }
+
+            BackHandler(enabled = !saving) {
+                finish()
+            }
+
+            BoringTheme(
+                surfaceStyle = preferences.surfaceStyle,
+                reducedEffects = preferences.reducedEffects,
+                neonPrimaryArgb = preferences.neonPrimaryArgb,
+                iconShapePreset = preferences.iconShape
+            ) {
+                val visuals = BoringThemeTokens.visuals
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.48f))
+                        .imePadding()
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = { if (!saving) finish() }
+                        )
+                        .padding(horizontal = 24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(26.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        tonalElevation = 8.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = 400.dp)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = {}
+                            )
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(22.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Text(
+                                text = "Add to Home Screen",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.SemiBold
+                            )
+
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Surface(
+                                    shape = visuals.iconShape,
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    modifier = Modifier.size(52.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        if (previewBitmap != null) {
+                                            Image(
+                                                bitmap = previewBitmap,
+                                                contentDescription = initialLabel,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize().clip(visuals.iconShape)
+                                            )
+                                        } else {
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(26.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = initialLabel,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "Shortcut from $hostAppLabel",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+
+                            OutlinedTextField(
+                                value = labelDraft,
+                                onValueChange = { labelDraft = it },
+                                singleLine = true,
+                                label = { Text("Label") },
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End
+                            ) {
+                                OutlinedButton(
+                                    enabled = !saving,
+                                    onClick = { finish() }
+                                ) {
+                                    Text("Cancel")
+                                }
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Button(
+                                    enabled = !saving && labelDraft.isNotBlank(),
+                                    onClick = {
+                                        saving = true
+                                        val finalLabel = labelDraft.trim().ifEmpty { initialLabel }
+                                        lifecycleScope.launch {
+                                            val latestPrefs = app.preferencesRepository.preferences.first()
+                                            val formFactor = DeviceProfileDefaults.resolveFormFactor(
+                                                resources.configuration.smallestScreenWidthDp
+                                            )
+                                            val grid = latestPrefs.gridFor(formFactor)
+                                            appsRepository.cachePinnedShortcutIcon(shortcutInfo, userSerial)
+                                            val placed = workspaceRepository.addPinnedShortcutToHome(
+                                                packageName = shortcutInfo.`package`,
+                                                shortcutId = shortcutInfo.id,
+                                                userSerial = userSerial,
+                                                label = finalLabel,
+                                                formFactor = formFactor,
+                                                grid = grid,
+                                                preferredPage = 0
+                                            )
+                                            if (placed) {
+                                                runCatching { pinRequest.accept() }
+                                                Toast.makeText(
+                                                    this@PinShortcutActivity,
+                                                    "Added \"$finalLabel\" to Home",
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                                finish()
+                                            } else {
+                                                saving = false
+                                                Toast.makeText(
+                                                    this@PinShortcutActivity,
+                                                    "Home grid is full — free a slot or add a page",
+                                                    Toast.LENGTH_LONG
+                                                ).show()
+                                            }
+                                        }
+                                    }
+                                ) {
+                                    Text(if (saving) "Adding…" else "Add to Home")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

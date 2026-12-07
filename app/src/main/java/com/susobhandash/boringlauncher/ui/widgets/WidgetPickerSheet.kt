@@ -32,8 +32,12 @@ import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.HourglassBottom
+import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.ViewCarousel
+import androidx.compose.material.icons.outlined.Wallpaper
 import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -77,6 +81,7 @@ fun WidgetPickerSheet(
     activeGrid: GridSpec,
     widgetHost: LauncherWidgetHost,
     includeBuiltins: Boolean = true,
+    excludeStackContainer: Boolean = false,
     onSelectBuiltinWidget: (BuiltinWidgetType) -> Unit,
     onSelectAppWidget: (WidgetProviderEntry) -> Unit,
     onDismiss: () -> Unit
@@ -96,16 +101,21 @@ fun WidgetPickerSheet(
     val trimmedQuery = searchQuery.trim()
     val isSearching = trimmedQuery.isNotEmpty()
 
-    val filteredBuiltins = remember(trimmedQuery, includeBuiltins) {
+    val filteredBuiltins = remember(trimmedQuery, includeBuiltins, excludeStackContainer) {
         if (!includeBuiltins) {
             emptyList()
-        } else if (trimmedQuery.isEmpty()) {
-            BuiltinWidgetType.entries
         } else {
-            BuiltinWidgetType.entries.filter { type ->
-                type.displayName.contains(trimmedQuery, ignoreCase = true) ||
-                    type.description.contains(trimmedQuery, ignoreCase = true) ||
-                    "BoringLauncher".contains(trimmedQuery, ignoreCase = true)
+            val allowed = BuiltinWidgetType.entries.filter { type ->
+                !excludeStackContainer || type != BuiltinWidgetType.WIDGET_STACK
+            }
+            if (trimmedQuery.isEmpty()) {
+                allowed
+            } else {
+                allowed.filter { type ->
+                    type.displayName.contains(trimmedQuery, ignoreCase = true) ||
+                        type.description.contains(trimmedQuery, ignoreCase = true) ||
+                        "BoringLauncher".contains(trimmedQuery, ignoreCase = true)
+                }
             }
         }
     }
@@ -194,9 +204,14 @@ fun WidgetPickerSheet(
                             filteredBuiltins.forEach { type ->
                                 val icon = when (type) {
                                     BuiltinWidgetType.CLOCK -> Icons.Outlined.AccessTime
+                                    BuiltinWidgetType.SEARCH -> Icons.Outlined.Search
                                     BuiltinWidgetType.QUICK_ACTIONS -> Icons.Outlined.Bolt
                                     BuiltinWidgetType.SCRIBBLE_PAD -> Icons.Outlined.EditNote
                                     BuiltinWidgetType.PHOTO_SLIDER -> Icons.Outlined.PhotoLibrary
+                                    BuiltinWidgetType.NEXT_WALLPAPER -> Icons.Outlined.Wallpaper
+                                    BuiltinWidgetType.MEDIA_PLAYER -> Icons.Outlined.MusicNote
+                                    BuiltinWidgetType.SCREEN_TIME -> Icons.Outlined.HourglassBottom
+                                    BuiltinWidgetType.WIDGET_STACK -> Icons.Outlined.ViewCarousel
                                 }
                                 Surface(
                                     shape = RoundedCornerShape(16.dp),

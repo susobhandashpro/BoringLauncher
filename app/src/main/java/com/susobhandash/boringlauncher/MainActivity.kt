@@ -1,7 +1,12 @@
 package com.susobhandash.boringlauncher
 
 import android.app.role.RoleManager
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.net.Uri
+import android.os.BatteryManager
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.Toast
@@ -10,12 +15,21 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.susobhandash.boringlauncher.core.model.DeviceFormFactor
@@ -23,6 +37,7 @@ import com.susobhandash.boringlauncher.core.model.DrawerViewMode
 import com.susobhandash.boringlauncher.core.model.FontFamilyPreset
 import com.susobhandash.boringlauncher.core.model.GridSpec
 import com.susobhandash.boringlauncher.core.model.LauncherMode
+import com.susobhandash.boringlauncher.core.model.SmartAutoRuleEvaluator
 import com.susobhandash.boringlauncher.data.preferences.CustomFontStorage
 import com.susobhandash.boringlauncher.data.preferences.LauncherPreferences
 import com.susobhandash.boringlauncher.data.widgets.WidgetProviderEntry
@@ -31,7 +46,12 @@ import com.susobhandash.boringlauncher.ui.home.HomeShellScreen
 import com.susobhandash.boringlauncher.ui.minimal.MinimalShell
 import com.susobhandash.boringlauncher.ui.minimal.MinimalTheme
 import com.susobhandash.boringlauncher.ui.theme.BoringTheme
+import java.text.SimpleDateFormat
+import java.time.LocalDateTime
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -41,7 +61,8 @@ private data class PendingWidgetRequest(
     val formFactor: DeviceFormFactor,
     val grid: GridSpec,
     val preferredPage: Int,
-    val targetShelf: Boolean = false
+    val targetShelf: Boolean = false,
+    val targetStackPlacementId: Long? = null
 )
 
 /**
@@ -66,7 +87,10 @@ class MainActivity : ComponentActivity() {
         val wallpaperEngine = app.wallpaperEngine
         val usageStatsRepository = app.usageStatsRepository
         val minimalSoundController = app.minimalSoundController
+        val mediaPlaybackController = app.mediaPlaybackController
+        val backupManager = app.backupManager
         val roleManager = getSystemService(RoleManager::class.java)
+        val batteryManager = getSystemService(BatteryManager::class.java)
 
         handleApplyThemeIntent(intent)
         requestHighRefreshRate()
@@ -100,12 +124,200 @@ class MainActivity : ComponentActivity() {
             var isAccessibilityEnabled by remember {
                 mutableStateOf(LauncherSystemActions.isAccessibilityEnabled(this@MainActivity))
             }
+            var pendingRestoreUri by remember { mutableStateOf<Uri?>(null) }
+
+            val exportBackupLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.CreateDocument("application/json")
+            ) { uri ->
+                if (uri != null) {
+                    scope.launch {
+                        backupManager.exportToUri(uri).onSuccess { report ->
+                            Toast.makeText(
+                                this@MainActivity,
+                                "Backup exported (${report.placementCount} items, ${report.categoryCount} categories)",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }.onFailure { err ->
+                            Toast.makeText(
+                                this@MainActivity,
+                                err.message ?: "Failed to export backup",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }
+                }
+            }
+
+            val importBackupLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.OpenDocument()
+            ) { uri ->
+                if (uri != null) {
+                    pendingRestoreUri = uri
+                }
+            }
+
+            fun launchExportBackup() {
+                val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
+                exportBackupLauncher.launch("boring-launcher-backup-$stamp.json")
+            }
+
+            fun launchImportBackup() {
+                importBackupLauncher.launch(
+                    arrayOf("application/json", "text/plain", "application/octet-stream")
+                )
+            }
+
+            fun confirmRestoreBackup(uri: Uri) {
+                pendingRestoreUri = null
+                scope.launch {
+                    backupManager.importFromUri(uri).onSuccess { report ->
+                        customFontFamily = withContext(Dispatchers.IO) {
+                            CustomFontStorage.loadCustomFontFamily(this@MainActivity)
+                        }
+                        appsRepository.refreshApps()
+                        val notes = buildList {
+                            add("${report.placementCount} items")
+                            add("${report.categoryCount} categories")
+                            if (report.skippedAppWidgets > 0) {
+                                add("${report.skippedAppWidgets} widgets skipped")
+                            }
+                            if (report.skippedMissingApps > 0) {
+                                add("${report.skippedMissingApps} uninstalled apps skipped")
+                            }
+                        }.joinToString(" · ")
+                        Toast.makeText(
+                            this@MainActivity,
+                            "Backup restored ($notes)",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }.onFailure { err ->
+                        Toast.makeText(
+                            this@MainActivity,
+                            err.message ?: "Invalid or incompatible backup file",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
+            }
 
             val triggerValue = resumeCheckTrigger.value
             LaunchedEffect(triggerValue) {
                 isDefaultHome = roleManager?.isRoleHeld(RoleManager.ROLE_HOME) == true
                 isAccessibilityEnabled = LauncherSystemActions.isAccessibilityEnabled(this@MainActivity)
+                mediaPlaybackController.refresh()
                 appsRepository.refreshApps()
+            }
+
+            DisposableEffect(mediaPlaybackController) {
+                mediaPlaybackController.startObserving()
+                onDispose { mediaPlaybackController.stopObserving() }
+            }
+
+            // Smart Auto-Rules local observer (time tick + charging state, zero location permissions).
+            var isDeviceCharging by remember {
+                mutableStateOf(batteryManager?.isCharging == true)
+            }
+            var chargingSessionId by remember {
+                mutableLongStateOf(if (batteryManager?.isCharging == true) 1L else 0L)
+            }
+            var autoRuleTick by remember { mutableIntStateOf(0) }
+
+            DisposableEffect(Unit) {
+                val filter = IntentFilter().apply {
+                    addAction(Intent.ACTION_POWER_CONNECTED)
+                    addAction(Intent.ACTION_POWER_DISCONNECTED)
+                    addAction(Intent.ACTION_TIME_TICK)
+                }
+                val receiver = object : BroadcastReceiver() {
+                    override fun onReceive(ctx: Context?, intent: Intent?) {
+                        when (intent?.action) {
+                            Intent.ACTION_POWER_CONNECTED -> {
+                                isDeviceCharging = true
+                                chargingSessionId += 1L
+                                autoRuleTick += 1
+                            }
+                            Intent.ACTION_POWER_DISCONNECTED -> {
+                                isDeviceCharging = false
+                                autoRuleTick += 1
+                            }
+                            Intent.ACTION_TIME_TICK -> {
+                                isDeviceCharging = batteryManager?.isCharging == true
+                                autoRuleTick += 1
+                            }
+                        }
+                    }
+                }
+                ContextCompat.registerReceiver(
+                    this@MainActivity,
+                    receiver,
+                    filter,
+                    ContextCompat.RECEIVER_NOT_EXPORTED
+                )
+                onDispose {
+                    runCatching { unregisterReceiver(receiver) }
+                }
+            }
+
+            LaunchedEffect(preferences.autoMinimalRulesEnabled) {
+                if (!preferences.autoMinimalRulesEnabled) return@LaunchedEffect
+                while (true) {
+                    delay(30_000L)
+                    isDeviceCharging = batteryManager?.isCharging == true
+                    autoRuleTick += 1
+                }
+            }
+
+            val currentAutoRuleMatch = remember(
+                autoRuleTick,
+                triggerValue,
+                isDeviceCharging,
+                chargingSessionId,
+                preferences.autoMinimalRulesEnabled,
+                preferences.autoMinimalRules
+            ) {
+                if (!preferences.autoMinimalRulesEnabled) {
+                    null
+                } else {
+                    SmartAutoRuleEvaluator.findActiveMatch(
+                        rules = preferences.autoMinimalRules,
+                        now = LocalDateTime.now(),
+                        isCharging = isDeviceCharging,
+                        chargingSessionId = chargingSessionId
+                    )
+                }
+            }
+
+            LaunchedEffect(
+                currentAutoRuleMatch,
+                preferences.launcherMode,
+                preferences.autoMinimalRulesEnabled,
+                preferences.autoMinimalEnteredRuleId,
+                preferences.autoMinimalPausedSignature,
+                preferences.minimal.focus.isActive
+            ) {
+                if (!preferences.autoMinimalRulesEnabled) return@LaunchedEffect
+                val match = currentAutoRuleMatch
+                if (match != null) {
+                    if (preferences.launcherMode == LauncherMode.REGULAR &&
+                        preferences.autoMinimalPausedSignature != match.windowSignature
+                    ) {
+                        preferencesRepository.applyAutoMinimalRuleEnter(match.rule.id)
+                    }
+                } else {
+                    if (preferences.autoMinimalPausedSignature != null) {
+                        preferencesRepository.clearAutoMinimalPausedSignature()
+                    }
+                    val enteredId = preferences.autoMinimalEnteredRuleId
+                    if (preferences.launcherMode == LauncherMode.MINIMAL &&
+                        enteredId != null &&
+                        !preferences.minimal.focus.isActive
+                    ) {
+                        val rule = preferences.autoMinimalRules.firstOrNull { it.id == enteredId }
+                        if (rule == null || rule.exitOnEnd) {
+                            preferencesRepository.applyAutoMinimalRuleExit()
+                        }
+                    }
+                }
             }
 
             val roleRequestLauncher = rememberLauncherForActivityResult(
@@ -185,6 +397,51 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            val lockManager = (application as BoringApplication).appLockManager
+            var pendingPinPrompt by remember { mutableStateOf<PendingPinPrompt?>(null) }
+
+            fun executePendingUnlockAction(action: PendingPinAction) {
+                when (action) {
+                    is PendingPinAction.LaunchApp -> {
+                        if (!appsRepository.launchApp(action.app)) {
+                            Toast.makeText(this@MainActivity, "Could not open ${action.app.label}", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    is PendingPinAction.LaunchPinnedShortcut -> {
+                        if (!appsRepository.launchPinnedShortcut(action.packageName, action.shortcutId, action.userSerial)) {
+                            Toast.makeText(this@MainActivity, "Shortcut unavailable", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    is PendingPinAction.LaunchAppShortcut -> {
+                        if (!appsRepository.launchShortcut(action.shortcut)) {
+                            Toast.makeText(this@MainActivity, "Shortcut unavailable", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    is PendingPinAction.LaunchNotification -> {
+                        if (!com.susobhandash.boringlauncher.data.notifications.ShelfNotificationTracker.launchNotification(action.item)) {
+                            Toast.makeText(this@MainActivity, "Notification action expired or unavailable", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            }
+
+            fun requestGatedLaunch(packageName: String, label: String, action: PendingPinAction) {
+                scope.launch {
+                    when (val status = lockManager.checkPackageLockState(packageName)) {
+                        is com.susobhandash.boringlauncher.data.usage.AppLockStatus.Locked -> {
+                            pendingPinPrompt = PendingPinPrompt(
+                                packageName = packageName,
+                                appLabel = label,
+                                usedMs = status.usedMs,
+                                limitMs = status.limitMs,
+                                action = action
+                            )
+                        }
+                        else -> executePendingUnlockAction(action)
+                    }
+                }
+            }
+
             if (preferences.launcherMode == LauncherMode.MINIMAL) {
                 MinimalTheme(
                     appearance = preferences.minimal.appearance,
@@ -200,6 +457,7 @@ class MainActivity : ComponentActivity() {
                         torchController = torchController,
                         usageStatsRepository = usageStatsRepository,
                         soundController = minimalSoundController,
+                        appLockManager = lockManager,
                         resumeTick = triggerValue,
                         onSelectAppearance = { appMode ->
                             scope.launch { preferencesRepository.setMinimalAppearance(appMode) }
@@ -225,8 +483,34 @@ class MainActivity : ComponentActivity() {
                         onUpdateFocus = { focus ->
                             scope.launch { preferencesRepository.setMinimalFocus(focus) }
                         },
+                        onUpdateChecklist = { items ->
+                            scope.launch { preferencesRepository.setMinimalDailyChecklist(items) }
+                        },
+                        onUpsertAppLimit = { pkg, mins ->
+                            scope.launch { preferencesRepository.upsertMinimalAppTimeLimit(pkg, mins) }
+                        },
+                        onRemoveAppLimit = { pkg ->
+                            scope.launch {
+                                preferencesRepository.removeMinimalAppTimeLimit(pkg)
+                                lockManager.revokeBypass(pkg)
+                            }
+                        },
+                        onVerifyAppLockPin = { pin -> lockManager.verifyPin(pin) },
+                        onLaunchApp = { appItem ->
+                            requestGatedLaunch(appItem.packageName, appItem.label, PendingPinAction.LaunchApp(appItem))
+                        },
+                        onLaunchAppShortcut = { shortcut ->
+                            requestGatedLaunch(shortcut.packageName, shortcut.shortLabel, PendingPinAction.LaunchAppShortcut(shortcut))
+                        },
+                        onOpenNotification = { item ->
+                            requestGatedLaunch(item.packageName, item.appName, PendingPinAction.LaunchNotification(item))
+                        },
                         onReturnToRegularLauncher = {
-                            scope.launch { preferencesRepository.exitMinimalToRegular() }
+                            scope.launch {
+                                preferencesRepository.exitMinimalToRegular(
+                                    pausedRuleSignature = currentAutoRuleMatch?.windowSignature
+                                )
+                            }
                         },
                         onRequestDefaultHome = {
                             if (roleManager != null &&
@@ -241,6 +525,36 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     )
+
+                    pendingRestoreUri?.let { uri ->
+                        RestoreBackupConfirmDialog(
+                            onConfirm = { confirmRestoreBackup(uri) },
+                            onDismiss = { pendingRestoreUri = null }
+                        )
+                    }
+
+                    pendingPinPrompt?.let { prompt ->
+                        com.susobhandash.boringlauncher.ui.components.AppLockPinUnlockDialog(
+                            appLabel = prompt.appLabel,
+                            usedMs = prompt.usedMs,
+                            limitMs = prompt.limitMs,
+                            onVerifyPin = { pin -> lockManager.verifyPin(pin) },
+                            onUnlocked = { mode ->
+                                when (mode) {
+                                    com.susobhandash.boringlauncher.ui.components.UnlockGrantMode.ONCE ->
+                                        lockManager.grantSingleVisitBypass(prompt.packageName)
+                                    com.susobhandash.boringlauncher.ui.components.UnlockGrantMode.FIFTEEN_MIN ->
+                                        lockManager.grantTimedBypass(prompt.packageName, 15)
+                                    com.susobhandash.boringlauncher.ui.components.UnlockGrantMode.TODAY ->
+                                        lockManager.grantTodayBypass(prompt.packageName)
+                                }
+                                val act = prompt.action
+                                pendingPinPrompt = null
+                                executePendingUnlockAction(act)
+                            },
+                            onDismiss = { pendingPinPrompt = null }
+                        )
+                    }
                 }
             } else {
                 BoringTheme(
@@ -268,6 +582,9 @@ class MainActivity : ComponentActivity() {
                         widgetHost = widgetHost,
                         torchController = torchController,
                         wallpaperEngine = wallpaperEngine,
+                        usageStatsRepository = usageStatsRepository,
+                        mediaPlaybackController = mediaPlaybackController,
+                        resumeTick = triggerValue,
                         isDefaultHome = isDefaultHome,
                         isAccessibilityEnabled = isAccessibilityEnabled,
                         onSelectSurfaceStyle = { style ->
@@ -402,7 +719,7 @@ class MainActivity : ComponentActivity() {
                         onSetSwipeDownNotifications = { enabled ->
                             scope.launch { preferencesRepository.setSwipeDownNotifications(enabled) }
                         },
-                        onRequestAddAppWidget = { entry, formFactor, grid, preferredPage, targetShelf ->
+                        onRequestAddAppWidget = { entry, formFactor, grid, preferredPage, targetShelf, targetStackId ->
                             val widgetId = widgetHost.allocateAppWidgetId()
                             val request = PendingWidgetRequest(
                                 appWidgetId = widgetId,
@@ -410,7 +727,8 @@ class MainActivity : ComponentActivity() {
                                 formFactor = formFactor,
                                 grid = grid,
                                 preferredPage = preferredPage,
-                                targetShelf = targetShelf
+                                targetShelf = targetShelf,
+                                targetStackPlacementId = targetStackId
                             )
                             if (widgetHost.tryBindWidget(widgetId, entry.info)) {
                                 proceedAfterWidgetBind(request)
@@ -439,8 +757,58 @@ class MainActivity : ComponentActivity() {
                         },
                         onEnterMinimalMode = {
                             scope.launch { preferencesRepository.setLauncherMode(LauncherMode.MINIMAL) }
-                        }
+                        },
+                        onSetAutoMinimalEnabled = { enabled ->
+                            scope.launch { preferencesRepository.setAutoMinimalRulesEnabled(enabled) }
+                        },
+                        onUpdateAutoMinimalRules = { rules ->
+                            scope.launch { preferencesRepository.setAutoMinimalRules(rules) }
+                        },
+                        onLaunchApp = { appItem ->
+                            requestGatedLaunch(appItem.packageName, appItem.label, PendingPinAction.LaunchApp(appItem))
+                        },
+                        onLaunchPinnedShortcut = { pkg, shortcutId, userSerial ->
+                            requestGatedLaunch(pkg, pkg, PendingPinAction.LaunchPinnedShortcut(pkg, shortcutId, userSerial))
+                        },
+                        onLaunchAppShortcut = { shortcut ->
+                            requestGatedLaunch(shortcut.packageName, shortcut.shortLabel, PendingPinAction.LaunchAppShortcut(shortcut))
+                        },
+                        onVerifyAppLockPin = { pin -> lockManager.verifyPin(pin) },
+                        onSetAppLockPin = { newPin -> preferencesRepository.setAppLockPin(newPin) },
+                        onClearAppLockPin = { preferencesRepository.clearAppLockPin() },
+                        onExportBackup = { launchExportBackup() },
+                        onImportBackup = { launchImportBackup() }
                     )
+
+                    pendingRestoreUri?.let { uri ->
+                        RestoreBackupConfirmDialog(
+                            onConfirm = { confirmRestoreBackup(uri) },
+                            onDismiss = { pendingRestoreUri = null }
+                        )
+                    }
+
+                    pendingPinPrompt?.let { prompt ->
+                        com.susobhandash.boringlauncher.ui.components.AppLockPinUnlockDialog(
+                            appLabel = prompt.appLabel,
+                            usedMs = prompt.usedMs,
+                            limitMs = prompt.limitMs,
+                            onVerifyPin = { pin -> lockManager.verifyPin(pin) },
+                            onUnlocked = { mode ->
+                                when (mode) {
+                                    com.susobhandash.boringlauncher.ui.components.UnlockGrantMode.ONCE ->
+                                        lockManager.grantSingleVisitBypass(prompt.packageName)
+                                    com.susobhandash.boringlauncher.ui.components.UnlockGrantMode.FIFTEEN_MIN ->
+                                        lockManager.grantTimedBypass(prompt.packageName, 15)
+                                    com.susobhandash.boringlauncher.ui.components.UnlockGrantMode.TODAY ->
+                                        lockManager.grantTodayBypass(prompt.packageName)
+                                }
+                                val act = prompt.action
+                                pendingPinPrompt = null
+                                executePendingUnlockAction(act)
+                            },
+                            onDismiss = { pendingPinPrompt = null }
+                        )
+                    }
                 }
             }
         }
@@ -458,6 +826,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        (application as BoringApplication).appLockManager.onLauncherResumed()
         requestHighRefreshRate()
         resumeCheckTrigger.value += 1
     }
@@ -550,7 +919,15 @@ class MainActivity : ComponentActivity() {
     private fun commitAppWidgetPlacement(request: PendingWidgetRequest) {
         val app = application as BoringApplication
         lifecycleScope.launch {
-            val placed = if (request.targetShelf) {
+            val placed = if (request.targetStackPlacementId != null) {
+                app.workspaceRepository.addAppWidgetToWidgetStack(
+                    stackPlacementId = request.targetStackPlacementId,
+                    appWidgetId = request.appWidgetId,
+                    providerPackage = request.entry.info.provider.packageName,
+                    providerClass = request.entry.info.provider.className
+                )
+                true
+            } else if (request.targetShelf) {
                 app.workspaceRepository.addShelfAppWidget(
                     appWidgetId = request.appWidgetId,
                     providerPackage = request.entry.info.provider.packageName,
@@ -591,4 +968,49 @@ class MainActivity : ComponentActivity() {
             "ginlemon.smartlauncher.setGSLTHEME"
         )
     }
+}
+
+private sealed interface PendingPinAction {
+    data class LaunchApp(val app: com.susobhandash.boringlauncher.core.model.InstalledApp) : PendingPinAction
+    data class LaunchPinnedShortcut(
+        val packageName: String,
+        val shortcutId: String,
+        val userSerial: Long
+    ) : PendingPinAction
+    data class LaunchAppShortcut(val shortcut: com.susobhandash.boringlauncher.core.model.AppShortcutItem) : PendingPinAction
+    data class LaunchNotification(val item: com.susobhandash.boringlauncher.data.notifications.ActiveNotificationItem) : PendingPinAction
+}
+
+private data class PendingPinPrompt(
+    val packageName: String,
+    val appLabel: String,
+    val usedMs: Long,
+    val limitMs: Long,
+    val action: PendingPinAction
+)
+
+@Composable
+private fun RestoreBackupConfirmDialog(
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Restore Backup?") },
+        text = {
+            Text(
+                "This replaces your current launcher settings, Phone & Tablet workspace layout, dock, folders, drawer categories, app overrides, scribble notes, and Minimal Mode setup with the selected backup."
+            )
+        },
+        confirmButton = {
+            Button(onClick = onConfirm) {
+                Text("Restore")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    )
 }

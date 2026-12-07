@@ -44,6 +44,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.layout.offset
@@ -61,8 +62,14 @@ import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.AspectRatio
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
+import androidx.compose.material.icons.outlined.OpenWith
+import androidx.compose.material.icons.outlined.RemoveCircleOutline
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -110,6 +117,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.susobhandash.boringlauncher.core.model.AppKey
+import com.susobhandash.boringlauncher.core.model.AppShortcutItem
+import com.susobhandash.boringlauncher.core.model.AutoMinimalRule
 import com.susobhandash.boringlauncher.core.model.DeviceFormFactor
 import com.susobhandash.boringlauncher.core.model.DeviceProfileDefaults
 import com.susobhandash.boringlauncher.core.model.DockBackgroundPreset
@@ -133,7 +142,12 @@ import com.susobhandash.boringlauncher.data.db.HomePlacementEntity
 import com.susobhandash.boringlauncher.data.db.PlacementContainer
 import com.susobhandash.boringlauncher.data.db.PlacementItemType
 import com.susobhandash.boringlauncher.data.db.ScribbleNoteEntity
+import com.susobhandash.boringlauncher.data.db.WidgetStackItemEntity
+import com.susobhandash.boringlauncher.data.media.MediaPlaybackController
+import com.susobhandash.boringlauncher.data.media.MediaPlaybackSnapshot
 import com.susobhandash.boringlauncher.data.preferences.LauncherPreferences
+import com.susobhandash.boringlauncher.data.usage.UsageStatsRepository
+import com.susobhandash.boringlauncher.data.usage.UsageSummaryState
 import com.susobhandash.boringlauncher.data.wallpaper.WallpaperEngine
 import com.susobhandash.boringlauncher.data.widgets.LauncherWidgetHost
 import com.susobhandash.boringlauncher.data.widgets.WidgetProviderEntry
@@ -143,6 +157,10 @@ import com.susobhandash.boringlauncher.system.MinimalSystemActions
 import com.susobhandash.boringlauncher.system.TorchController
 import com.susobhandash.boringlauncher.ui.components.AppActionSheet
 import com.susobhandash.boringlauncher.ui.components.AppIconTile
+import com.susobhandash.boringlauncher.ui.components.PlacementQuickActionOverlay
+import com.susobhandash.boringlauncher.ui.components.QuickOverlayAction
+import com.susobhandash.boringlauncher.ui.components.ShortcutActionSheet
+import com.susobhandash.boringlauncher.ui.components.ShortcutIconTile
 import com.susobhandash.boringlauncher.ui.drawer.AppDrawerOverlay
 import com.susobhandash.boringlauncher.ui.folders.FolderActionSheet
 import com.susobhandash.boringlauncher.ui.folders.FolderPopupDialog
@@ -161,14 +179,21 @@ import com.susobhandash.boringlauncher.ui.theme.tactilePressScale
 import com.susobhandash.boringlauncher.ui.widgets.ClockWidgetCard
 import com.susobhandash.boringlauncher.ui.widgets.ClockWidgetConfig
 import com.susobhandash.boringlauncher.ui.widgets.HostedAppWidgetCard
+import com.susobhandash.boringlauncher.ui.widgets.MediaPlayerWidgetCard
+import com.susobhandash.boringlauncher.ui.widgets.NextWallpaperWidgetCard
 import com.susobhandash.boringlauncher.ui.widgets.PhotoSliderConfig
 import com.susobhandash.boringlauncher.ui.widgets.PhotoSliderWidgetCard
 import com.susobhandash.boringlauncher.ui.widgets.QuickActionsWidgetCard
+import com.susobhandash.boringlauncher.ui.widgets.ScreenTimeWidgetCard
+import com.susobhandash.boringlauncher.ui.widgets.ScreenTimeWidgetConfig
+import com.susobhandash.boringlauncher.ui.widgets.SearchWidgetCard
+import com.susobhandash.boringlauncher.ui.widgets.SearchWidgetConfig
 import com.susobhandash.boringlauncher.ui.widgets.ScribbleEditorDialog
 import com.susobhandash.boringlauncher.ui.widgets.ScribblePadWidgetCard
 import com.susobhandash.boringlauncher.ui.widgets.WidgetActionSheet
 import com.susobhandash.boringlauncher.ui.widgets.WidgetAppearanceConfig
 import com.susobhandash.boringlauncher.ui.widgets.WidgetPickerSheet
+import com.susobhandash.boringlauncher.ui.widgets.WidgetStackCard
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
@@ -192,6 +217,42 @@ private data class FolderActionTarget(
     val folder: FolderEntity,
     val placement: HomePlacementEntity
 )
+
+private sealed interface QuickHoldTarget {
+    val placement: HomePlacementEntity
+    val isFingerStillDown: Boolean
+    fun withFingerDown(stillDown: Boolean): QuickHoldTarget
+
+    data class AppTarget(
+        val app: InstalledApp,
+        override val placement: HomePlacementEntity,
+        override val isFingerStillDown: Boolean
+    ) : QuickHoldTarget {
+        override fun withFingerDown(stillDown: Boolean) = copy(isFingerStillDown = stillDown)
+    }
+
+    data class FolderTarget(
+        val folder: FolderEntity,
+        override val placement: HomePlacementEntity,
+        override val isFingerStillDown: Boolean
+    ) : QuickHoldTarget {
+        override fun withFingerDown(stillDown: Boolean) = copy(isFingerStillDown = stillDown)
+    }
+
+    data class WidgetTarget(
+        override val placement: HomePlacementEntity,
+        override val isFingerStillDown: Boolean
+    ) : QuickHoldTarget {
+        override fun withFingerDown(stillDown: Boolean) = copy(isFingerStillDown = stillDown)
+    }
+
+    data class ShortcutTarget(
+        override val placement: HomePlacementEntity,
+        override val isFingerStillDown: Boolean
+    ) : QuickHoldTarget {
+        override fun withFingerDown(stillDown: Boolean) = copy(isFingerStillDown = stillDown)
+    }
+}
 
 private data class PendingMoveCollision(
     val moving: HomePlacementEntity?,
@@ -223,6 +284,8 @@ private data class DragSession(
             is DragSource.Placed -> source.placement.itemType == PlacementItemType.APP.name
             is DragSource.DrawerApp -> true
         }
+    val isShortcut: Boolean
+        get() = source is DragSource.Placed && source.placement.itemType == PlacementItemType.SHORTCUT.name
     val placementIdOrNull: Long?
         get() = (source as? DragSource.Placed)?.placement?.id
     val appKeyOrNull: String?
@@ -253,6 +316,9 @@ fun HomeShellScreen(
     widgetHost: LauncherWidgetHost,
     torchController: TorchController,
     wallpaperEngine: WallpaperEngine,
+    usageStatsRepository: UsageStatsRepository,
+    mediaPlaybackController: MediaPlaybackController,
+    resumeTick: Int,
     isDefaultHome: Boolean,
     isAccessibilityEnabled: Boolean,
     onSelectSurfaceStyle: (SurfaceStyle) -> Unit,
@@ -293,11 +359,21 @@ fun HomeShellScreen(
     onUpdateGrid: (DeviceFormFactor, GridSpec) -> Unit,
     onSetDoubleTapToLock: (Boolean) -> Unit,
     onSetSwipeDownNotifications: (Boolean) -> Unit,
-    onRequestAddAppWidget: (WidgetProviderEntry, DeviceFormFactor, GridSpec, Int, Boolean) -> Unit,
+    onRequestAddAppWidget: (WidgetProviderEntry, DeviceFormFactor, GridSpec, Int, Boolean, Long?) -> Unit,
     onOpenAccessibilitySettings: () -> Unit,
     onRequestDefaultHome: () -> Unit,
     onOpenHomeSettings: () -> Unit,
-    onEnterMinimalMode: () -> Unit
+    onEnterMinimalMode: () -> Unit,
+    onSetAutoMinimalEnabled: (Boolean) -> Unit,
+    onUpdateAutoMinimalRules: (List<AutoMinimalRule>) -> Unit,
+    onLaunchApp: (InstalledApp) -> Unit,
+    onLaunchPinnedShortcut: (String, String, Long) -> Unit,
+    onLaunchAppShortcut: (AppShortcutItem) -> Unit,
+    onVerifyAppLockPin: suspend (String) -> Boolean,
+    onSetAppLockPin: suspend (String) -> Boolean,
+    onClearAppLockPin: suspend () -> Unit,
+    onExportBackup: () -> Unit,
+    onImportBackup: () -> Unit
 ) {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
@@ -328,18 +404,30 @@ fun HomeShellScreen(
         .collectAsStateWithLifecycle(initialValue = emptyMap())
     val scribbleNotes by workspaceRepository.observeScribbleNotesMap()
         .collectAsStateWithLifecycle(initialValue = emptyMap())
+    val widgetStackItemsMap by workspaceRepository.observeWidgetStackItemsMap()
+        .collectAsStateWithLifecycle(initialValue = emptyMap())
     val isTorchOn by torchController.isTorchOn.collectAsStateWithLifecycle()
+    val mediaSnapshot by mediaPlaybackController.state.collectAsStateWithLifecycle()
 
     var showSettings by remember { mutableStateOf(false) }
     var showWidgetPicker by remember { mutableStateOf(false) }
     var widgetPickerForShelf by remember { mutableStateOf(false) }
+    var pendingWidgetStackTargetId by remember { mutableStateOf<Long?>(null) }
     var showDrawer by remember { mutableStateOf(false) }
     var pendingPhotoSliderPlacementId by remember { mutableStateOf<Long?>(null) }
+    var pendingStackPhotoItemId by remember { mutableStateOf<Long?>(null) }
+    var isWallpaperSwitchBusy by remember { mutableStateOf(false) }
+    var homeUsageState by remember { mutableStateOf<UsageSummaryState>(UsageSummaryState.PermissionRequired) }
     var showAccessibilityPrompt by remember { mutableStateOf(false) }
     var selectedTarget by remember { mutableStateOf<SelectedAppTarget?>(null) }
     var openFolderState by remember { mutableStateOf<OpenFolderState?>(null) }
     var folderActionTarget by remember { mutableStateOf<FolderActionTarget?>(null) }
     var widgetActionTarget by remember { mutableStateOf<HomePlacementEntity?>(null) }
+    var shortcutActionTarget by remember { mutableStateOf<HomePlacementEntity?>(null) }
+    var quickHoldOverlay by remember { mutableStateOf<QuickHoldTarget?>(null) }
+    var rootOverlayBounds by remember { mutableStateOf<Rect?>(null) }
+    var activeSearchBounds by remember { mutableStateOf<Rect?>(null) }
+    val placementBoundsMap = remember { mutableStateMapOf<Long, Rect>() }
     var editingScribblePlacementId by remember { mutableStateOf<Long?>(null) }
     var movingPlacement by remember { mutableStateOf<HomePlacementEntity?>(null) }
     var resizingPlacementId by remember { mutableStateOf<Long?>(null) }
@@ -375,12 +463,26 @@ fun HomeShellScreen(
     val quietEffects = BoringThemeTokens.reducedEffects
     val density = LocalDensity.current
 
+    LaunchedEffect(pagerState) {
+        var lastSettledPage = pagerState.settledPage
+        snapshotFlow { pagerState.settledPage }.collect { page ->
+            if (page != lastSettledPage) {
+                lastSettledPage = page
+                if (dragSession == null) {
+                    haptics.tick()
+                }
+            }
+        }
+    }
+
     val photoSliderFolderLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
     ) { treeUri ->
-        val targetId = pendingPhotoSliderPlacementId
+        val targetPlacementId = pendingPhotoSliderPlacementId
+        val targetStackItemId = pendingStackPhotoItemId
         pendingPhotoSliderPlacementId = null
-        if (treeUri != null && targetId != null) {
+        pendingStackPhotoItemId = null
+        if (treeUri != null && (targetPlacementId != null || targetStackItemId != null)) {
             runCatching {
                 context.contentResolver.takePersistableUriPermission(
                     treeUri,
@@ -389,13 +491,68 @@ fun HomeShellScreen(
             }
             scope.launch {
                 val folderName = wallpaperEngine.resolveFolderDisplayName(treeUri)
-                val existingJson = placements.firstOrNull { it.id == targetId }?.widgetConfigJson
-                val updated = PhotoSliderConfig.parse(existingJson).copy(
-                    folderUri = treeUri.toString(),
-                    folderName = folderName
-                )
-                workspaceRepository.updateWidgetConfig(targetId, updated.toJson())
+                if (targetPlacementId != null) {
+                    val existingJson = placements.firstOrNull { it.id == targetPlacementId }?.widgetConfigJson
+                    val updated = PhotoSliderConfig.parse(existingJson).copy(
+                        folderUri = treeUri.toString(),
+                        folderName = folderName
+                    )
+                    workspaceRepository.updateWidgetConfig(targetPlacementId, updated.toJson())
+                } else if (targetStackItemId != null) {
+                    val existingJson = widgetStackItemsMap.values.flatten()
+                        .firstOrNull { it.id == targetStackItemId }
+                        ?.widgetConfigJson
+                    val updated = PhotoSliderConfig.parse(existingJson).copy(
+                        folderUri = treeUri.toString(),
+                        folderName = folderName
+                    )
+                    workspaceRepository.updateWidgetStackItemConfig(targetStackItemId, updated.toJson())
+                }
             }
+        }
+    }
+
+    val hasScreenTimeWidget = remember(placements, widgetStackItemsMap) {
+        placements.any {
+            it.itemType == PlacementItemType.BUILTIN_WIDGET.name &&
+                it.builtinWidgetType == BuiltinWidgetType.SCREEN_TIME.name
+        } || widgetStackItemsMap.values.flatten().any {
+            it.itemType == PlacementItemType.BUILTIN_WIDGET.name &&
+                it.builtinWidgetType == BuiltinWidgetType.SCREEN_TIME.name
+        }
+    }
+    LaunchedEffect(hasScreenTimeWidget, apps.size, resumeTick) {
+        if (hasScreenTimeWidget) {
+            homeUsageState = usageStatsRepository.loadTodayUsage(apps.any { it.userSerial != 0L })
+        }
+    }
+
+    val triggerNextWallpaperAction: () -> Unit = {
+        if (!isWallpaperSwitchBusy) {
+            scope.launch {
+                isWallpaperSwitchBusy = true
+                val result = wallpaperEngine.applyNextWallpaper(forceAdvance = true)
+                isWallpaperSwitchBusy = false
+                result.onSuccess { msg ->
+                    snackbarHostState.showSnackbar(msg)
+                }.onFailure { err ->
+                    snackbarHostState.showSnackbar(
+                        err.message ?: "Configure a wallpaper folder or provider in Settings"
+                    )
+                }
+            }
+        }
+    }
+    val wallpaperSourceLabel = remember(
+        preferences.wallpaperSourceMode,
+        preferences.wallpaperFolderName,
+        preferences.wallpaperMuzeiLabel
+    ) {
+        when (preferences.wallpaperSourceMode) {
+            com.susobhandash.boringlauncher.core.model.WallpaperSourceMode.LOCAL_FOLDER ->
+                preferences.wallpaperFolderName
+            com.susobhandash.boringlauncher.core.model.WallpaperSourceMode.MUZEI_PROVIDER ->
+                preferences.wallpaperMuzeiLabel
         }
     }
 
@@ -404,7 +561,7 @@ fun HomeShellScreen(
     }
     val shelfPlacements = remember(placements) {
         placements.filter { it.container == PlacementContainer.SHELF.name }
-            .sortedBy { it.row }
+            .sortedWith(compareBy<HomePlacementEntity> { it.row }.thenBy { it.id })
     }
     val dockPlacements = remember(placements) {
         placements.filter { it.container == PlacementContainer.DOCK.name }
@@ -437,7 +594,7 @@ fun HomeShellScreen(
     ) {
         val active = dragSession ?: return@remember null
         if (pagerState.isScrollInProgress || dragPagingTarget != null) return@remember null
-        val allowDock = preferences.dockEnabled && (active.isApp || active.isFolder) &&
+        val allowDock = preferences.dockEnabled && (active.isApp || active.isFolder || active.isShortcut) &&
             active.spanCols == 1 && active.spanRows == 1
         DropTargetSolver.resolveTarget(
             windowPos = active.pointerWindowPos,
@@ -495,6 +652,7 @@ fun HomeShellScreen(
 
     fun startPlacedDrag(placement: HomePlacementEntity, winPos: Offset) {
         haptics.dragStart()
+        quickHoldOverlay = null
         dragReleasePending = false
         movingPlacement = null
         resizingPlacementId = null
@@ -536,7 +694,7 @@ fun HomeShellScreen(
         }
         dragReleasePending = false
         dragSession = null
-        val allowDock = preferences.dockEnabled && (session.isApp || session.isFolder) &&
+        val allowDock = preferences.dockEnabled && (session.isApp || session.isFolder || session.isShortcut) &&
             session.spanCols == 1 && session.spanRows == 1
         val target = DropTargetSolver.resolveTarget(
             windowPos = finalWindowPos,
@@ -740,7 +898,10 @@ fun HomeShellScreen(
                             return
                         }
 
-                        if (occupant != null && moving.itemType == PlacementItemType.APP.name) {
+                        if (occupant != null &&
+                            moving.itemType == PlacementItemType.APP.name &&
+                            occupant.itemType == PlacementItemType.APP.name
+                        ) {
                             pendingCollision = PendingMoveCollision(
                                 moving = moving,
                                 target = occupant,
@@ -872,10 +1033,12 @@ fun HomeShellScreen(
 
     BackHandler(enabled = true) {
         when {
+            quickHoldOverlay != null -> quickHoldOverlay = null
             dragSession != null -> dragSession = null
             pendingCollision != null -> pendingCollision = null
             resizingPlacementId != null -> resizingPlacementId = null
             editingScribblePlacementId != null -> editingScribblePlacementId = null
+            shortcutActionTarget != null -> shortcutActionTarget = null
             widgetActionTarget != null -> widgetActionTarget = null
             openFolderState != null -> openFolderState = null
             folderActionTarget != null -> folderActionTarget = null
@@ -889,9 +1052,23 @@ fun HomeShellScreen(
         }
     }
 
+    val imeBottomPx = WindowInsets.ime.getBottom(density)
+    val searchImeShiftPx = remember(activeSearchBounds, rootOverlayBounds, imeBottomPx) {
+        val sb = activeSearchBounds
+        val rb = rootOverlayBounds
+        if (sb == null || rb == null || imeBottomPx <= 0) {
+            0f
+        } else {
+            val safeMarginPx = with(density) { 12.dp.toPx() }
+            val keyboardTopY = rb.bottom - imeBottomPx - safeMarginPx
+            (sb.bottom - keyboardTopY).coerceAtLeast(0f)
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .onGloballyPositioned { rootOverlayBounds = it.boundsInWindow() }
             .then(
                 if (preferences.wallpaperScrimAlpha > 0f) {
                     Modifier.background(Color.Black.copy(alpha = preferences.wallpaperScrimAlpha))
@@ -944,6 +1121,7 @@ fun HomeShellScreen(
                 .fillMaxSize()
                 .widthIn(max = if (formFactor == DeviceFormFactor.TABLET) 1080.dp else 560.dp)
                 .align(Alignment.Center)
+                .graphicsLayer { translationY = -searchImeShiftPx }
                 .then(
                     if (homeBlurDp > 0.5.dp) Modifier.blur(homeBlurDp) else Modifier
                 )
@@ -965,7 +1143,10 @@ fun HomeShellScreen(
                     state = pagerState,
                     beyondViewportPageCount = if (dragSession != null || holdArmedForDrag) totalPagerPages - 1 else 1,
                     pageSpacing = 16.dp,
-                    userScrollEnabled = dragSession == null && resizingPlacementId == null && !holdArmedForDrag,
+                    userScrollEnabled = dragSession == null &&
+                        resizingPlacementId == null &&
+                        !holdArmedForDrag &&
+                        quickHoldOverlay == null,
                     modifier = Modifier.fillMaxSize()
                 ) { pagerIdx ->
                     if (hasShelf && pagerIdx == 0) {
@@ -988,20 +1169,22 @@ fun HomeShellScreen(
                             onExpandNotifications = { LauncherSystemActions.expandNotifications() },
                             onOpenSystemClock = { openSystemClock(context) },
                             onEditShelfScribble = { editingScribblePlacementId = SHELF_NOTE_PLACEMENT_ID },
-                            onLaunchApp = { app -> appsRepository.launchApp(app) },
+                            onLaunchApp = onLaunchApp,
                             onAddShelfWidget = {
                                 widgetPickerForShelf = true
                                 showWidgetPicker = true
                             },
                             onResizeShelfWidgetRows = { placement, newRows ->
                                 scope.launch {
-                                    workspaceRepository.updateWidgetConfig(placement.id, placement.widgetConfigJson)
-                                    workspaceRepository.resizeHomePlacement(
-                                        placement = placement.copy(container = PlacementContainer.HOME.name),
+                                    workspaceRepository.resizeShelfWidgetRows(placement.id, newRows)
+                                }
+                            },
+                            onMoveShelfWidget = { placement, direction ->
+                                scope.launch {
+                                    workspaceRepository.moveShelfWidget(
                                         formFactor = formFactor,
-                                        grid = activeGrid,
-                                        newSpanCols = placement.spanCols,
-                                        newSpanRows = newRows
+                                        placementId = placement.id,
+                                        direction = direction
                                     )
                                 }
                             },
@@ -1056,23 +1239,33 @@ fun HomeShellScreen(
                         folderItemsMap = folderItemsMap,
                         overrides = overrides,
                         scribbleNotes = scribbleNotes,
+                        widgetStackItemsMap = widgetStackItemsMap,
                         showHomeLabels = preferences.showHomeLabels,
                         appsByKey = appsByKey,
                         appsRepository = appsRepository,
                         widgetHost = widgetHost,
                         isTorchOn = isTorchOn,
                         torchAvailable = torchController.isAvailable,
+                        wallpaperSourceLabel = wallpaperSourceLabel,
+                        isWallpaperBusy = isWallpaperSwitchBusy,
+                        mediaSnapshot = mediaSnapshot,
+                        usageState = homeUsageState,
                         movingPlacement = movingPlacement,
                         resizingPlacementId = resizingPlacementId,
                         activeDragPlacementId = dragSession?.placementIdOrNull,
                         openFolderPlacementId = openFolderState?.placement?.id,
                         isDraggingApp = dragSession?.isApp == true,
+                        holdArmed = holdArmedForDrag,
                         highlightedTarget = (dragTarget as? DragDropTarget.HomeCell)
                             ?.takeIf { it.pageIndex == pageIndex },
                         onFolderBoundsChanged = { placementId, bounds ->
                             folderBoundsMap[placementId] = bounds
+                            placementBoundsMap[placementId] = bounds
                         },
-                        onTapApp = { app -> appsRepository.launchApp(app) },
+                        onPlacementBoundsChanged = { placementId, bounds ->
+                            placementBoundsMap[placementId] = bounds
+                        },
+                        onTapApp = { app -> onLaunchApp(app) },
                         onLongPressApp = { app, placement ->
                             selectedTarget = SelectedAppTarget(app, placement)
                         },
@@ -1082,6 +1275,28 @@ fun HomeShellScreen(
                         onLongPressFolder = { folder, placement ->
                             folderActionTarget = FolderActionTarget(folder, placement)
                         },
+                        onTapShortcut = { placement ->
+                            onLaunchPinnedShortcut(
+                                placement.packageName,
+                                placement.activityName,
+                                placement.userSerial
+                            )
+                        },
+                        onHoldStartApp = { app, placement ->
+                            quickHoldOverlay = QuickHoldTarget.AppTarget(app, placement, isFingerStillDown = true)
+                        },
+                        onHoldStartFolder = { folder, placement ->
+                            quickHoldOverlay = QuickHoldTarget.FolderTarget(folder, placement, isFingerStillDown = true)
+                        },
+                        onHoldStartWidget = { placement ->
+                            quickHoldOverlay = QuickHoldTarget.WidgetTarget(placement, isFingerStillDown = true)
+                        },
+                        onHoldStartShortcut = { placement ->
+                            quickHoldOverlay = QuickHoldTarget.ShortcutTarget(placement, isFingerStillDown = true)
+                        },
+                        onHoldEndWithoutDrag = {
+                            quickHoldOverlay = quickHoldOverlay?.withFingerDown(false)
+                        },
                         onOpenSystemClock = { openSystemClock(context) },
                         onToggleTorch = { torchController.toggle() },
                         onOpenSystemSettings = { openAndroidSettings(context) },
@@ -1090,6 +1305,44 @@ fun HomeShellScreen(
                         onPickPhotoSliderFolder = { placementId ->
                             pendingPhotoSliderPlacementId = placementId
                             photoSliderFolderLauncher.launch(null)
+                        },
+                        onPickStackPhotoFolder = { stackItemId ->
+                            pendingStackPhotoItemId = stackItemId
+                            photoSliderFolderLauncher.launch(null)
+                        },
+                        onOpenAddWidgetToStack = { stackPlacementId ->
+                            pendingWidgetStackTargetId = stackPlacementId
+                            widgetPickerForShelf = false
+                            showWidgetPicker = true
+                        },
+                        onNextWallpaper = triggerNextWallpaperAction,
+                        onRequestNotificationAccess = {
+                            MinimalSystemActions.openNotificationAccessSettings(context)
+                        },
+                        onOpenMediaSessionApp = { mediaPlaybackController.openSessionApp() },
+                        onTogglePlayPause = { mediaPlaybackController.togglePlayPause() },
+                        onSkipPrevious = { mediaPlaybackController.skipPrevious() },
+                        onSkipNext = { mediaPlaybackController.skipNext() },
+                        onRequestUsageAccess = { usageStatsRepository.openUsageAccessSettings() },
+                        onRefreshUsage = {
+                            scope.launch {
+                                homeUsageState = usageStatsRepository.loadTodayUsage(
+                                    apps.any { it.userSerial != 0L }
+                                )
+                            }
+                        },
+                        onSearchSubmit = { query, engine ->
+                            if (!MinimalSystemActions.openDefaultBrowserSearch(
+                                    context = context,
+                                    query = query,
+                                    searchUrlPrefix = engine.searchUrlPrefix
+                                )
+                            ) {
+                                scope.launch { snackbarHostState.showSnackbar("No browser app available") }
+                            }
+                        },
+                        onSearchEditingChanged = { editing, bounds ->
+                            activeSearchBounds = if (editing) bounds else null
                         },
                         onLongPressWidget = { placement -> widgetActionTarget = placement },
                         onHoldArmed = { armed -> holdArmedForDrag = armed },
@@ -1210,15 +1463,25 @@ fun HomeShellScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Box {
-                    Box(Modifier.combinedClickable(
-                        onClick = { showHomePageMenu = true },
-                        onLongClick = { showHomePageMenu = true }
-                    ).semantics { contentDescription = "Home pages and page options" }.heightIn(min = 48.dp).padding(vertical = 10.dp)) {
+                Box(
+                    modifier = Modifier.height(48.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .height(48.dp)
+                            .combinedClickable(
+                                onClick = { showHomePageMenu = true },
+                                onLongClick = { showHomePageMenu = true }
+                            )
+                            .semantics { contentDescription = "Home pages and page options" },
+                        contentAlignment = Alignment.Center
+                    ) {
                         PageIndicatorRow(
                             pageCount = activeGrid.pageCount,
                             currentPage = if (isOnShelf) -1 else currentHomePage,
-                            showShelfIndicator = hasShelf, shelfActive = isOnShelf
+                            showShelfIndicator = hasShelf,
+                            shelfActive = isOnShelf
                         )
                     }
                     DropdownMenu(expanded = showHomePageMenu, onDismissRequest = { showHomePageMenu = false }) {
@@ -1294,8 +1557,12 @@ fun HomeShellScreen(
                 highlightedSlot = (dragTarget as? DragDropTarget.DockSlot)?.slot,
                 onFolderBoundsChanged = { placementId, bounds ->
                     folderBoundsMap[placementId] = bounds
+                    placementBoundsMap[placementId] = bounds
                 },
-                onTapApp = { app -> appsRepository.launchApp(app) },
+                onPlacementBoundsChanged = { placementId, bounds ->
+                    placementBoundsMap[placementId] = bounds
+                },
+                onTapApp = { app -> onLaunchApp(app) },
                 onLongPressApp = { app, placement ->
                     selectedTarget = SelectedAppTarget(app, placement)
                 },
@@ -1304,6 +1571,26 @@ fun HomeShellScreen(
                 },
                 onLongPressFolder = { folder, placement ->
                     folderActionTarget = FolderActionTarget(folder, placement)
+                },
+                onTapShortcut = { placement ->
+                    onLaunchPinnedShortcut(
+                        placement.packageName,
+                        placement.activityName,
+                        placement.userSerial
+                    )
+                },
+                onHoldArmed = { armed -> holdArmedForDrag = armed },
+                onHoldStartApp = { app, placement ->
+                    quickHoldOverlay = QuickHoldTarget.AppTarget(app, placement, isFingerStillDown = true)
+                },
+                onHoldStartFolder = { folder, placement ->
+                    quickHoldOverlay = QuickHoldTarget.FolderTarget(folder, placement, isFingerStillDown = true)
+                },
+                onHoldStartShortcut = { placement ->
+                    quickHoldOverlay = QuickHoldTarget.ShortcutTarget(placement, isFingerStillDown = true)
+                },
+                onHoldEndWithoutDrag = {
+                    quickHoldOverlay = quickHoldOverlay?.withFingerDown(false)
                 },
                 onStartDrag = { placement, winPos -> startPlacedDrag(placement, winPos) },
                 onMoveDrag = { winPos ->
@@ -1327,7 +1614,9 @@ fun HomeShellScreen(
                         return@AdaptiveDockBar
                     }
                     if (occupant != null && occupant.id != moving.id &&
-                        moving.itemType == PlacementItemType.APP.name
+                        moving.itemType == PlacementItemType.APP.name &&
+                        (occupant.itemType == PlacementItemType.APP.name ||
+                            occupant.itemType == PlacementItemType.FOLDER.name)
                     ) {
                         pendingCollision = PendingMoveCollision(
                             moving = moving,
@@ -1417,7 +1706,7 @@ fun HomeShellScreen(
                 onRequestDefaultHome = onRequestDefaultHome,
                 onLaunchApp = { app ->
                     haptics.tap()
-                    appsRepository.launchApp(app)
+                    onLaunchApp(app)
                     showDrawer = false
                 },
                 onLongPressApp = { app ->
@@ -1671,6 +1960,7 @@ fun HomeShellScreen(
                     }
                 },
                 onOpenWidgetPicker = {
+                    pendingWidgetStackTargetId = null
                     widgetPickerForShelf = false
                     showWidgetPicker = true
                 },
@@ -1678,25 +1968,38 @@ fun HomeShellScreen(
                 onRequestDefaultHome = onRequestDefaultHome,
                 onOpenHomeSettings = onOpenHomeSettings,
                 onEnterMinimalMode = onEnterMinimalMode,
+                onSetAutoMinimalEnabled = onSetAutoMinimalEnabled,
+                onUpdateAutoMinimalRules = onUpdateAutoMinimalRules,
+                onVerifyAppLockPin = onVerifyAppLockPin,
+                onSetAppLockPin = onSetAppLockPin,
+                onClearAppLockPin = onClearAppLockPin,
+                onExportBackup = onExportBackup,
+                onImportBackup = onImportBackup,
                 onDismiss = { showSettings = false }
             )
         }
 
         if (showWidgetPicker) {
+            val targetStackId = pendingWidgetStackTargetId
             WidgetPickerSheet(
                 activeGrid = activeGrid,
                 widgetHost = widgetHost,
                 includeBuiltins = !widgetPickerForShelf,
+                excludeStackContainer = targetStackId != null,
                 onSelectBuiltinWidget = { type ->
                     scope.launch {
-                        val id = workspaceRepository.addBuiltinWidget(
-                            type = type,
-                            formFactor = formFactor,
-                            grid = activeGrid,
-                            preferredPage = currentHomePage
-                        )
-                        if (id == null) {
-                            snackbarHostState.showSnackbar("No free home grid space for ${type.displayName}")
+                        if (targetStackId != null) {
+                            workspaceRepository.addBuiltinToWidgetStack(targetStackId, type)
+                        } else {
+                            val id = workspaceRepository.addBuiltinWidget(
+                                type = type,
+                                formFactor = formFactor,
+                                grid = activeGrid,
+                                preferredPage = currentHomePage
+                            )
+                            if (id == null) {
+                                snackbarHostState.showSnackbar("No free home grid space for ${type.displayName}")
+                            }
                         }
                     }
                 },
@@ -1706,11 +2009,13 @@ fun HomeShellScreen(
                         formFactor,
                         activeGrid,
                         currentHomePage,
-                        widgetPickerForShelf
+                        widgetPickerForShelf,
+                        targetStackId
                     )
                 },
                 onDismiss = {
                     widgetPickerForShelf = false
+                    pendingWidgetStackTargetId = null
                     showWidgetPicker = false
                 }
             )
@@ -1727,7 +2032,7 @@ fun HomeShellScreen(
                 appsRepository = appsRepository,
                 onDismiss = { selectedTarget = null },
                 onLaunchShortcut = { shortcut ->
-                    appsRepository.launchShortcut(shortcut)
+                    onLaunchAppShortcut(shortcut)
                     showDrawer = false
                 },
                 onAddToHome = if (target.placement == null) {
@@ -1854,7 +2159,7 @@ fun HomeShellScreen(
                     appsRepository = appsRepository,
                     sourceBoundsInWindow = folderBoundsMap[livePlacement.id],
                     startInCustomizeMode = state.startInCustomizeMode,
-                    onLaunchApp = { app -> appsRepository.launchApp(app) },
+                    onLaunchApp = { app -> onLaunchApp(app) },
                     onRemoveFolderItem = { item ->
                         scope.launch { workspaceRepository.removeAppFromFolder(item.id) }
                     },
@@ -1898,11 +2203,14 @@ fun HomeShellScreen(
 
         widgetActionTarget?.let { target ->
             val livePlacement = placements.firstOrNull { it.id == target.id } ?: target
+            val stackChildren = widgetStackItemsMap[livePlacement.id].orEmpty()
             val title = resolvePlacementTitle(livePlacement, foldersMap, appsByKey, widgetHost)
             WidgetActionSheet(
                 placement = livePlacement,
                 activeGrid = activeGrid,
                 title = title,
+                stackItems = stackChildren,
+                widgetHost = widgetHost,
                 onStartEdgeResize = { resizingPlacementId = livePlacement.id },
                 onResize = { newCols, newRows ->
                     scope.launch {
@@ -1937,11 +2245,46 @@ fun HomeShellScreen(
                         workspaceRepository.updateWidgetConfig(livePlacement.id, newConfig.toJson())
                     }
                 },
+                onUpdateScreenTimeConfig = { newConfig ->
+                    scope.launch {
+                        workspaceRepository.updateWidgetConfig(livePlacement.id, newConfig.toJson())
+                    }
+                },
+                onUpdateSearchConfig = { newConfig ->
+                    scope.launch {
+                        workspaceRepository.updateWidgetConfig(livePlacement.id, newConfig.toJson())
+                    }
+                },
                 onPickPhotoSliderFolder = {
                     pendingPhotoSliderPlacementId = livePlacement.id
                     photoSliderFolderLauncher.launch(null)
                 },
                 onEditScribble = { editingScribblePlacementId = livePlacement.id },
+                onAddWidgetToStack = {
+                    pendingWidgetStackTargetId = livePlacement.id
+                    widgetPickerForShelf = false
+                    showWidgetPicker = true
+                },
+                onMoveStackItem = { child, dir ->
+                    scope.launch {
+                        workspaceRepository.moveWidgetStackItem(livePlacement.id, child.id, dir)
+                    }
+                },
+                onRemoveStackItem = { child ->
+                    scope.launch {
+                        val widgetIdToDelete = workspaceRepository.removeWidgetStackItem(child)
+                        if (widgetIdToDelete != null && widgetIdToDelete > 0) {
+                            widgetHost.deleteAppWidgetId(widgetIdToDelete)
+                        }
+                    }
+                },
+                onPickStackPhotoFolder = { child ->
+                    pendingStackPhotoItemId = child.id
+                    photoSliderFolderLauncher.launch(null)
+                },
+                onEditStackScribble = { scribbleId ->
+                    editingScribblePlacementId = scribbleId
+                },
                 onStartMove = { movingPlacement = livePlacement },
                 onRemove = {
                     scope.launch {
@@ -1950,11 +2293,251 @@ fun HomeShellScreen(
                         ) {
                             widgetHost.deleteAppWidgetId(livePlacement.appWidgetId)
                         }
+                        stackChildren.forEach { child ->
+                            if (child.itemType == PlacementItemType.APP_WIDGET.name && child.appWidgetId > 0) {
+                                widgetHost.deleteAppWidgetId(child.appWidgetId)
+                            }
+                        }
                         workspaceRepository.removePlacement(livePlacement.id)
                     }
                 },
                 onDismiss = { widgetActionTarget = null }
             )
+        }
+
+        shortcutActionTarget?.let { target ->
+            val livePlacement = placements.firstOrNull { it.id == target.id } ?: target
+            ShortcutActionSheet(
+                placement = livePlacement,
+                appsRepository = appsRepository,
+                onStartMove = { movingPlacement = livePlacement },
+                onRename = { newLabel ->
+                    scope.launch {
+                        workspaceRepository.updatePlacementLabel(livePlacement.id, newLabel)
+                    }
+                },
+                onOpenHostAppInfo = {
+                    appsRepository.openPackageAppInfo(livePlacement.packageName)
+                },
+                onRemove = {
+                    scope.launch { workspaceRepository.removePlacement(livePlacement.id) }
+                },
+                onDismiss = { shortcutActionTarget = null }
+            )
+        }
+
+        quickHoldOverlay?.let { hold ->
+            val livePlacement = placements.firstOrNull { it.id == hold.placement.id } ?: hold.placement
+            val bounds = placementBoundsMap[livePlacement.id]
+            when (hold) {
+                is QuickHoldTarget.AppTarget -> {
+                    val title = resolvePlacementTitle(livePlacement, foldersMap, appsByKey, widgetHost)
+                    PlacementQuickActionOverlay(
+                        title = title,
+                        subtitle = if (hold.isFingerStillDown) null else "App options",
+                        anchorBoundsInWindow = bounds,
+                        rootBoundsInWindow = rootOverlayBounds,
+                        isFingerStillDown = hold.isFingerStillDown,
+                        actions = listOf(
+                            QuickOverlayAction(
+                                icon = Icons.Outlined.OpenWith,
+                                label = "Move",
+                                onClick = {
+                                    quickHoldOverlay = null
+                                    movingPlacement = livePlacement
+                                }
+                            ),
+                            QuickOverlayAction(
+                                icon = Icons.Outlined.Tune,
+                                label = "Options",
+                                onClick = {
+                                    quickHoldOverlay = null
+                                    selectedTarget = SelectedAppTarget(hold.app, livePlacement)
+                                }
+                            ),
+                            QuickOverlayAction(
+                                icon = Icons.Outlined.Info,
+                                label = "App Info",
+                                onClick = {
+                                    quickHoldOverlay = null
+                                    appsRepository.openAppInfo(hold.app)
+                                }
+                            ),
+                            QuickOverlayAction(
+                                icon = Icons.Outlined.RemoveCircleOutline,
+                                label = "Remove",
+                                destructive = true,
+                                onClick = {
+                                    quickHoldOverlay = null
+                                    scope.launch { workspaceRepository.removePlacement(livePlacement.id) }
+                                }
+                            )
+                        ),
+                        onDismiss = { quickHoldOverlay = null }
+                    )
+                }
+
+                is QuickHoldTarget.FolderTarget -> {
+                    val liveFolder = foldersMap[hold.folder.id] ?: hold.folder
+                    val canResize = livePlacement.container == PlacementContainer.HOME.name
+                    PlacementQuickActionOverlay(
+                        title = liveFolder.title.ifBlank { "Folder" },
+                        subtitle = if (hold.isFingerStillDown) null else "Folder options",
+                        anchorBoundsInWindow = bounds,
+                        rootBoundsInWindow = rootOverlayBounds,
+                        isFingerStillDown = hold.isFingerStillDown,
+                        actions = listOf(
+                            QuickOverlayAction(
+                                icon = Icons.Outlined.OpenWith,
+                                label = "Move",
+                                onClick = {
+                                    quickHoldOverlay = null
+                                    movingPlacement = livePlacement
+                                }
+                            ),
+                            QuickOverlayAction(
+                                icon = Icons.Outlined.Edit,
+                                label = "Customize",
+                                onClick = {
+                                    quickHoldOverlay = null
+                                    openFolderState = OpenFolderState(
+                                        folderId = liveFolder.id,
+                                        placement = livePlacement,
+                                        startInCustomizeMode = true
+                                    )
+                                }
+                            ),
+                            QuickOverlayAction(
+                                icon = Icons.Outlined.AspectRatio,
+                                label = "Resize",
+                                enabled = canResize,
+                                onClick = {
+                                    quickHoldOverlay = null
+                                    resizingPlacementId = livePlacement.id
+                                }
+                            ),
+                            QuickOverlayAction(
+                                icon = Icons.Outlined.Tune,
+                                label = "Options",
+                                onClick = {
+                                    quickHoldOverlay = null
+                                    folderActionTarget = FolderActionTarget(liveFolder, livePlacement)
+                                }
+                            )
+                        ),
+                        onDismiss = { quickHoldOverlay = null }
+                    )
+                }
+
+                is QuickHoldTarget.WidgetTarget -> {
+                    val liveChildren = widgetStackItemsMap[livePlacement.id].orEmpty()
+                    val title = resolvePlacementTitle(livePlacement, foldersMap, appsByKey, widgetHost)
+                    PlacementQuickActionOverlay(
+                        title = title,
+                        subtitle = if (hold.isFingerStillDown) null else "Widget options",
+                        anchorBoundsInWindow = bounds,
+                        rootBoundsInWindow = rootOverlayBounds,
+                        isFingerStillDown = hold.isFingerStillDown,
+                        actions = listOf(
+                            QuickOverlayAction(
+                                icon = Icons.Outlined.Tune,
+                                label = "Configure",
+                                onClick = {
+                                    quickHoldOverlay = null
+                                    widgetActionTarget = livePlacement
+                                }
+                            ),
+                            QuickOverlayAction(
+                                icon = Icons.Outlined.AspectRatio,
+                                label = "Resize",
+                                onClick = {
+                                    quickHoldOverlay = null
+                                    resizingPlacementId = livePlacement.id
+                                }
+                            ),
+                            QuickOverlayAction(
+                                icon = Icons.Outlined.OpenWith,
+                                label = "Move",
+                                onClick = {
+                                    quickHoldOverlay = null
+                                    movingPlacement = livePlacement
+                                }
+                            ),
+                            QuickOverlayAction(
+                                icon = Icons.Outlined.RemoveCircleOutline,
+                                label = "Remove",
+                                destructive = true,
+                                onClick = {
+                                    quickHoldOverlay = null
+                                    scope.launch {
+                                        if (livePlacement.itemType == PlacementItemType.APP_WIDGET.name &&
+                                            livePlacement.appWidgetId > 0
+                                        ) {
+                                            widgetHost.deleteAppWidgetId(livePlacement.appWidgetId)
+                                        }
+                                        liveChildren.forEach { child ->
+                                            if (child.itemType == PlacementItemType.APP_WIDGET.name &&
+                                                child.appWidgetId > 0
+                                            ) {
+                                                widgetHost.deleteAppWidgetId(child.appWidgetId)
+                                            }
+                                        }
+                                        workspaceRepository.removePlacement(livePlacement.id)
+                                    }
+                                }
+                            )
+                        ),
+                        onDismiss = { quickHoldOverlay = null }
+                    )
+                }
+
+                is QuickHoldTarget.ShortcutTarget -> {
+                    val title = resolvePlacementTitle(livePlacement, foldersMap, appsByKey, widgetHost)
+                    PlacementQuickActionOverlay(
+                        title = title,
+                        subtitle = if (hold.isFingerStillDown) null else "Shortcut options",
+                        anchorBoundsInWindow = bounds,
+                        rootBoundsInWindow = rootOverlayBounds,
+                        isFingerStillDown = hold.isFingerStillDown,
+                        actions = listOf(
+                            QuickOverlayAction(
+                                icon = Icons.Outlined.OpenWith,
+                                label = "Move",
+                                onClick = {
+                                    quickHoldOverlay = null
+                                    movingPlacement = livePlacement
+                                }
+                            ),
+                            QuickOverlayAction(
+                                icon = Icons.Outlined.Tune,
+                                label = "Options",
+                                onClick = {
+                                    quickHoldOverlay = null
+                                    shortcutActionTarget = livePlacement
+                                }
+                            ),
+                            QuickOverlayAction(
+                                icon = Icons.Outlined.Info,
+                                label = "App Info",
+                                onClick = {
+                                    quickHoldOverlay = null
+                                    appsRepository.openPackageAppInfo(livePlacement.packageName)
+                                }
+                            ),
+                            QuickOverlayAction(
+                                icon = Icons.Outlined.RemoveCircleOutline,
+                                label = "Remove",
+                                destructive = true,
+                                onClick = {
+                                    quickHoldOverlay = null
+                                    scope.launch { workspaceRepository.removePlacement(livePlacement.id) }
+                                }
+                            )
+                        ),
+                        onDismiss = { quickHoldOverlay = null }
+                    )
+                }
+            }
         }
 
         editingScribblePlacementId?.let { scribbleId ->
@@ -2099,29 +2682,54 @@ private fun HomeGridPage(
     folderItemsMap: Map<Long, List<FolderItemEntity>>,
     overrides: Map<String, AppOverrideEntity>,
     scribbleNotes: Map<Long, ScribbleNoteEntity>,
+    widgetStackItemsMap: Map<Long, List<WidgetStackItemEntity>>,
     showHomeLabels: Boolean,
     appsByKey: Map<String, InstalledApp>,
     appsRepository: InstalledAppsRepository,
     widgetHost: LauncherWidgetHost,
     isTorchOn: Boolean,
     torchAvailable: Boolean,
+    wallpaperSourceLabel: String?,
+    isWallpaperBusy: Boolean,
+    mediaSnapshot: MediaPlaybackSnapshot,
+    usageState: UsageSummaryState,
     movingPlacement: HomePlacementEntity?,
     resizingPlacementId: Long?,
     activeDragPlacementId: Long?,
     openFolderPlacementId: Long?,
     isDraggingApp: Boolean,
+    holdArmed: Boolean = false,
     highlightedTarget: DragDropTarget.HomeCell?,
     onFolderBoundsChanged: (Long, Rect) -> Unit,
+    onPlacementBoundsChanged: (Long, Rect) -> Unit,
     onTapApp: (InstalledApp) -> Unit,
     onLongPressApp: (InstalledApp, HomePlacementEntity) -> Unit,
     onTapFolder: (FolderEntity, HomePlacementEntity) -> Unit,
     onLongPressFolder: (FolderEntity, HomePlacementEntity) -> Unit,
+    onTapShortcut: (HomePlacementEntity) -> Unit,
+    onHoldStartApp: (InstalledApp, HomePlacementEntity) -> Unit,
+    onHoldStartFolder: (FolderEntity, HomePlacementEntity) -> Unit,
+    onHoldStartWidget: (HomePlacementEntity) -> Unit,
+    onHoldStartShortcut: (HomePlacementEntity) -> Unit,
+    onHoldEndWithoutDrag: () -> Unit,
     onOpenSystemClock: () -> Unit,
     onToggleTorch: () -> Unit,
     onOpenSystemSettings: () -> Unit,
     onLockFromWidget: () -> Unit,
     onEditScribble: (Long) -> Unit,
     onPickPhotoSliderFolder: (Long) -> Unit,
+    onPickStackPhotoFolder: (Long) -> Unit,
+    onOpenAddWidgetToStack: (Long) -> Unit,
+    onNextWallpaper: () -> Unit,
+    onRequestNotificationAccess: () -> Unit,
+    onOpenMediaSessionApp: () -> Unit,
+    onTogglePlayPause: () -> Unit,
+    onSkipPrevious: () -> Unit,
+    onSkipNext: () -> Unit,
+    onRequestUsageAccess: () -> Unit,
+    onRefreshUsage: () -> Unit,
+    onSearchSubmit: (String, com.susobhandash.boringlauncher.ui.widgets.SearchEnginePreset) -> Unit,
+    onSearchEditingChanged: (Boolean, Rect?) -> Unit,
     onLongPressWidget: (HomePlacementEntity) -> Unit,
     onHoldArmed: (Boolean) -> Unit,
     onStartDrag: (HomePlacementEntity, Offset) -> Unit,
@@ -2237,7 +2845,9 @@ private fun HomeGridPage(
             val isMoveSource = movingPlacement?.id == placement.id
             val isDraggingThis = activeDragPlacementId == placement.id
             val isResizingThis = resizingPlacementId == placement.id
-            val gestureModifier = itemModifier.alpha(if (isDraggingThis) 0.35f else 1f)
+            val gestureModifier = itemModifier
+                .onGloballyPositioned { onPlacementBoundsChanged(placement.id, it.boundsInWindow()) }
+                .alpha(if (isDraggingThis) 0.35f else 1f)
 
             when (placement.itemType) {
                 PlacementItemType.FOLDER.name -> {
@@ -2273,7 +2883,9 @@ private fun HomeGridPage(
                             enabled = !inMoveMode && !isResizingThis,
                             placementKey = placement.id,
                             onHoldArmed = onHoldArmed,
-                            onLongPress = { onLongPressFolder(folder, placement) },
+                            onHoldStart = { onHoldStartFolder(folder, placement) },
+                            onHoldEndWithoutDrag = onHoldEndWithoutDrag,
+                            onLongPress = {},
                             onDragStart = { pos -> onStartDrag(placement, pos) },
                             onDragMove = onMoveDrag,
                             onDragEnd = onEndDrag,
@@ -2351,12 +2963,12 @@ private fun HomeGridPage(
                             dragAndMenuEnabled = !inMoveMode && !isResizingThis,
                             transparentBackground = widgetAppearance.transparentBackground,
                             onHoldArmed = onHoldArmed,
+                            onHoldStart = { onHoldStartWidget(placement) },
+                            onHoldEndWithoutDrag = onHoldEndWithoutDrag,
                             onMoveSelect = {
                                 onSelectMoveTarget(placement.column, placement.row, placement)
                             },
-                            onLongPress = {
-                                if (!inMoveMode) onLongPressWidget(placement)
-                            },
+                            onLongPress = {},
                             onDragStart = { rawX, rawY ->
                                 onStartDrag(placement, Offset(rawX, rawY))
                             },
@@ -2394,7 +3006,9 @@ private fun HomeGridPage(
                             enabled = !inMoveMode && !isResizingThis,
                             placementKey = placement.id,
                             onHoldArmed = onHoldArmed,
-                            onLongPress = { onLongPressWidget(placement) },
+                            onHoldStart = { onHoldStartWidget(placement) },
+                            onHoldEndWithoutDrag = onHoldEndWithoutDrag,
+                            onLongPress = {},
                             onDragStart = { pos -> onStartDrag(placement, pos) },
                             onDragMove = onMoveDrag,
                             onDragEnd = onEndDrag,
@@ -2476,6 +3090,136 @@ private fun HomeGridPage(
                                     },
                                     modifier = Modifier.fillMaxSize()
                                 )
+
+                                BuiltinWidgetType.NEXT_WALLPAPER -> NextWallpaperWidgetCard(
+                                    sourceLabel = wallpaperSourceLabel,
+                                    isBusy = isWallpaperBusy,
+                                    isMoveSource = isMoveSource,
+                                    transparentBackground = widgetAppearance.transparentBackground,
+                                    onNextWallpaper = {
+                                        if (inMoveMode) {
+                                            onSelectMoveTarget(placement.column, placement.row, placement)
+                                        } else {
+                                            onNextWallpaper()
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+
+                                BuiltinWidgetType.MEDIA_PLAYER -> MediaPlayerWidgetCard(
+                                    snapshot = mediaSnapshot,
+                                    isMoveSource = isMoveSource,
+                                    transparentBackground = widgetAppearance.transparentBackground,
+                                    onRequestNotificationAccess = {
+                                        if (inMoveMode) {
+                                            onSelectMoveTarget(placement.column, placement.row, placement)
+                                        } else {
+                                            onRequestNotificationAccess()
+                                        }
+                                    },
+                                    onOpenSessionApp = {
+                                        if (inMoveMode) {
+                                            onSelectMoveTarget(placement.column, placement.row, placement)
+                                        } else {
+                                            onOpenMediaSessionApp()
+                                        }
+                                    },
+                                    onTogglePlayPause = {
+                                        if (inMoveMode) {
+                                            onSelectMoveTarget(placement.column, placement.row, placement)
+                                        } else {
+                                            onTogglePlayPause()
+                                        }
+                                    },
+                                    onSkipPrevious = {
+                                        if (inMoveMode) {
+                                            onSelectMoveTarget(placement.column, placement.row, placement)
+                                        } else {
+                                            onSkipPrevious()
+                                        }
+                                    },
+                                    onSkipNext = {
+                                        if (inMoveMode) {
+                                            onSelectMoveTarget(placement.column, placement.row, placement)
+                                        } else {
+                                            onSkipNext()
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+
+                                BuiltinWidgetType.SCREEN_TIME -> ScreenTimeWidgetCard(
+                                    config = ScreenTimeWidgetConfig.parse(placement.widgetConfigJson),
+                                    usageState = usageState,
+                                    isMoveSource = isMoveSource,
+                                    onRequestUsageAccess = {
+                                        if (inMoveMode) {
+                                            onSelectMoveTarget(placement.column, placement.row, placement)
+                                        } else {
+                                            onRequestUsageAccess()
+                                        }
+                                    },
+                                    onRefreshUsage = {
+                                        if (inMoveMode) {
+                                            onSelectMoveTarget(placement.column, placement.row, placement)
+                                        } else {
+                                            onRefreshUsage()
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+
+                                BuiltinWidgetType.SEARCH -> SearchWidgetCard(
+                                    config = SearchWidgetConfig.parse(placement.widgetConfigJson),
+                                    isMoveSource = isMoveSource,
+                                    inMoveMode = inMoveMode,
+                                    holdArmed = holdArmed,
+                                    onSelectMoveTarget = {
+                                        onSelectMoveTarget(placement.column, placement.row, placement)
+                                    },
+                                    onSearchSubmit = onSearchSubmit,
+                                    onEditingChanged = onSearchEditingChanged,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+
+                                BuiltinWidgetType.WIDGET_STACK -> WidgetStackCard(
+                                    stackPlacementId = placement.id,
+                                    spanCols = spanCols,
+                                    spanRows = spanRows,
+                                    stackItems = widgetStackItemsMap[placement.id].orEmpty(),
+                                    widgetHost = widgetHost,
+                                    scribbleNotes = scribbleNotes,
+                                    isTorchOn = isTorchOn,
+                                    torchAvailable = torchAvailable,
+                                    wallpaperSourceLabel = wallpaperSourceLabel,
+                                    isWallpaperBusy = isWallpaperBusy,
+                                    mediaSnapshot = mediaSnapshot,
+                                    usageState = usageState,
+                                    inMoveMode = inMoveMode,
+                                    isMoveSource = isMoveSource,
+                                    transparentBackground = widgetAppearance.transparentBackground,
+                                    onSelectMoveTarget = {
+                                        onSelectMoveTarget(placement.column, placement.row, placement)
+                                    },
+                                    onOpenAddWidgetToStack = { onOpenAddWidgetToStack(placement.id) },
+                                    onOpenSystemClock = onOpenSystemClock,
+                                    onToggleTorch = onToggleTorch,
+                                    onOpenSystemSettings = onOpenSystemSettings,
+                                    onLockFromWidget = onLockFromWidget,
+                                    onEditScribble = onEditScribble,
+                                    onPickPhotoSliderFolderForStackItem = onPickStackPhotoFolder,
+                                    onNextWallpaper = onNextWallpaper,
+                                    onRequestNotificationAccess = onRequestNotificationAccess,
+                                    onOpenMediaSessionApp = onOpenMediaSessionApp,
+                                    onTogglePlayPause = onTogglePlayPause,
+                                    onSkipPrevious = onSkipPrevious,
+                                    onSkipNext = onSkipNext,
+                                    onRequestUsageAccess = onRequestUsageAccess,
+                                    onRefreshUsage = onRefreshUsage,
+                                    onSearchSubmit = onSearchSubmit,
+                                    onSearchEditingChanged = onSearchEditingChanged,
+                                    modifier = Modifier.fillMaxSize()
+                                )
                             }
                         }
                         if (isResizingThis) {
@@ -2492,6 +3236,38 @@ private fun HomeGridPage(
                     }
                 }
 
+                PlacementItemType.SHORTCUT.name -> {
+                    DraggablePlacementBox(
+                        enabled = !inMoveMode && resizingPlacementId == null,
+                        placementKey = placement.id,
+                        onHoldArmed = onHoldArmed,
+                        onHoldStart = { onHoldStartShortcut(placement) },
+                        onHoldEndWithoutDrag = onHoldEndWithoutDrag,
+                        onLongPress = {},
+                        onDragStart = { pos -> onStartDrag(placement, pos) },
+                        onDragMove = onMoveDrag,
+                        onDragEnd = onEndDrag,
+                        onDragCancel = onCancelDrag,
+                        modifier = gestureModifier
+                    ) {
+                        ShortcutIconTile(
+                            placement = placement,
+                            appsRepository = appsRepository,
+                            showLabel = showHomeLabels,
+                            labelColor = Color.White,
+                            isMoveSource = isMoveSource,
+                            onClick = {
+                                if (inMoveMode) {
+                                    onSelectMoveTarget(placement.column, placement.row, placement)
+                                } else {
+                                    onTapShortcut(placement)
+                                }
+                            },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                }
+
                 else -> {
                     val app = appsByKey[
                         AppKey.build(placement.userSerial, placement.packageName, placement.activityName)
@@ -2500,7 +3276,9 @@ private fun HomeGridPage(
                         enabled = !inMoveMode && resizingPlacementId == null,
                         placementKey = placement.id,
                         onHoldArmed = onHoldArmed,
-                        onLongPress = { onLongPressApp(app, placement) },
+                        onHoldStart = { onHoldStartApp(app, placement) },
+                        onHoldEndWithoutDrag = onHoldEndWithoutDrag,
+                        onLongPress = {},
                         onDragStart = { pos -> onStartDrag(placement, pos) },
                         onDragMove = onMoveDrag,
                         onDragEnd = onEndDrag,
@@ -2638,10 +3416,17 @@ private fun AdaptiveDockBar(
     isDraggingApp: Boolean,
     highlightedSlot: Int?,
     onFolderBoundsChanged: (Long, Rect) -> Unit,
+    onPlacementBoundsChanged: (Long, Rect) -> Unit,
     onTapApp: (InstalledApp) -> Unit,
     onLongPressApp: (InstalledApp, HomePlacementEntity) -> Unit,
     onTapFolder: (FolderEntity, HomePlacementEntity) -> Unit,
     onLongPressFolder: (FolderEntity, HomePlacementEntity) -> Unit,
+    onTapShortcut: (HomePlacementEntity) -> Unit,
+    onHoldArmed: (Boolean) -> Unit,
+    onHoldStartApp: (InstalledApp, HomePlacementEntity) -> Unit,
+    onHoldStartFolder: (FolderEntity, HomePlacementEntity) -> Unit,
+    onHoldStartShortcut: (HomePlacementEntity) -> Unit,
+    onHoldEndWithoutDrag: () -> Unit,
     onStartDrag: (HomePlacementEntity, Offset) -> Unit,
     onMoveDrag: (Offset) -> Unit,
     onEndDrag: (Offset) -> Unit,
@@ -2886,12 +3671,19 @@ private fun AdaptiveDockBar(
                                             scaleY = dockSwellScale
                                         }
                                         .alpha(if (isDockFolderOpened) 0.10f else 1f)
-                                        .onGloballyPositioned { onFolderBoundsChanged(placement.id, it.boundsInWindow()) }
+                                        .onGloballyPositioned {
+                                            val b = it.boundsInWindow()
+                                            onFolderBoundsChanged(placement.id, b)
+                                            onPlacementBoundsChanged(placement.id, b)
+                                        }
                                 ) {
                                     DraggablePlacementBox(
                                         enabled = !inMoveMode,
                                         placementKey = placement.id,
-                                        onLongPress = { onLongPressFolder(folder, placement) },
+                                        onHoldArmed = onHoldArmed,
+                                        onHoldStart = { onHoldStartFolder(folder, placement) },
+                                        onHoldEndWithoutDrag = onHoldEndWithoutDrag,
+                                        onLongPress = {},
                                         onDragStart = { pos -> onStartDrag(placement, pos) },
                                         onDragMove = onMoveDrag,
                                         onDragEnd = onEndDrag,
@@ -2939,6 +3731,40 @@ private fun AdaptiveDockBar(
                                     }
                                 }
                             }
+                        } else if (placement.itemType == PlacementItemType.SHORTCUT.name) {
+                            DraggablePlacementBox(
+                                enabled = !inMoveMode,
+                                placementKey = placement.id,
+                                onHoldArmed = onHoldArmed,
+                                onHoldStart = { onHoldStartShortcut(placement) },
+                                onHoldEndWithoutDrag = onHoldEndWithoutDrag,
+                                onLongPress = {},
+                                onDragStart = { pos -> onStartDrag(placement, pos) },
+                                onDragMove = onMoveDrag,
+                                onDragEnd = onEndDrag,
+                                onDragCancel = onCancelDrag,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .onGloballyPositioned { onPlacementBoundsChanged(placement.id, it.boundsInWindow()) }
+                                    .alpha(slotAlpha)
+                            ) {
+                                ShortcutIconTile(
+                                    placement = placement,
+                                    appsRepository = appsRepository,
+                                    showLabel = dockShowLabels,
+                                    iconSize = iconSize,
+                                    isMoveSource = movingPlacement?.id == placement.id,
+                                    onClick = {
+                                        haptics.tap()
+                                        if (inMoveMode) {
+                                            onSelectMoveTarget(slot, placement)
+                                        } else {
+                                            onTapShortcut(placement)
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
                         } else {
                             val app = appsByKey[
                                 AppKey.build(placement.userSerial, placement.packageName, placement.activityName)
@@ -2947,12 +3773,18 @@ private fun AdaptiveDockBar(
                                 DraggablePlacementBox(
                                     enabled = !inMoveMode,
                                     placementKey = placement.id,
-                                    onLongPress = { onLongPressApp(app, placement) },
+                                    onHoldArmed = onHoldArmed,
+                                    onHoldStart = { onHoldStartApp(app, placement) },
+                                    onHoldEndWithoutDrag = onHoldEndWithoutDrag,
+                                    onLongPress = {},
                                     onDragStart = { pos -> onStartDrag(placement, pos) },
                                     onDragMove = onMoveDrag,
                                     onDragEnd = onEndDrag,
                                     onDragCancel = onCancelDrag,
-                                    modifier = Modifier.fillMaxSize().alpha(slotAlpha)
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .onGloballyPositioned { onPlacementBoundsChanged(placement.id, it.boundsInWindow()) }
+                                        .alpha(slotAlpha)
                                 ) {
                                     AppIconTile(
                                         app = app,
@@ -3001,6 +3833,9 @@ private fun resolvePlacementTitle(
         widgetHost.getAppWidgetInfo(placement.appWidgetId)?.provider?.shortClassName
             ?.substringAfterLast('.')
             ?: "App Widget"
+    }
+    PlacementItemType.SHORTCUT.name -> {
+        placement.customLabel?.takeIf { it.isNotBlank() } ?: placement.packageName
     }
     else -> appsByKey[
         AppKey.build(placement.userSerial, placement.packageName, placement.activityName)

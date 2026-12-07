@@ -24,7 +24,7 @@ interface LauncherDao {
     suspend fun deletePlacementById(id: Long)
 
     @Query(
-        "DELETE FROM home_placements WHERE itemType = 'APP' AND packageName = :packageName AND userSerial = :userSerial"
+        "DELETE FROM home_placements WHERE itemType IN ('APP', 'SHORTCUT') AND packageName = :packageName AND userSerial = :userSerial"
     )
     suspend fun deletePlacementsForPackage(packageName: String, userSerial: Long)
 
@@ -32,6 +32,16 @@ interface LauncherDao {
         "UPDATE home_placements SET spanCols = :spanCols, spanRows = :spanRows WHERE id = :placementId"
     )
     suspend fun updatePlacementSpan(placementId: Long, spanCols: Int, spanRows: Int)
+
+    @Query("UPDATE home_placements SET row = :row WHERE id = :placementId")
+    suspend fun updatePlacementRow(placementId: Long, row: Int)
+
+    @Transaction
+    suspend fun reorderShelfPlacements(orderedIds: List<Long>) {
+        orderedIds.forEachIndexed { index, id ->
+            updatePlacementRow(id, index)
+        }
+    }
 
     @Query(
         "UPDATE home_placements SET column = :column, row = :row, spanCols = :spanCols, spanRows = :spanRows WHERE id = :placementId"
@@ -46,6 +56,9 @@ interface LauncherDao {
 
     @Query("UPDATE home_placements SET widgetConfigJson = :configJson WHERE id = :placementId")
     suspend fun updateWidgetConfig(placementId: Long, configJson: String?)
+
+    @Query("UPDATE home_placements SET customLabel = :customLabel WHERE id = :placementId")
+    suspend fun updatePlacementLabel(placementId: Long, customLabel: String?)
 
     @Query("SELECT * FROM scribble_notes")
     fun observeAllScribbleNotes(): Flow<List<ScribbleNoteEntity>>
@@ -212,4 +225,167 @@ interface LauncherDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertOverrides(overrides: List<AppOverrideEntity>)
+
+    // Full-snapshot queries and atomic restore support for backup export/import.
+
+    @Query("SELECT * FROM home_placements ORDER BY id ASC")
+    suspend fun getAllPlacements(): List<HomePlacementEntity>
+
+    @Query("SELECT * FROM folders ORDER BY id ASC")
+    suspend fun getAllFolders(): List<FolderEntity>
+
+    @Query("SELECT * FROM folder_items ORDER BY folderId ASC, sortOrder ASC, id ASC")
+    suspend fun getAllFolderItems(): List<FolderItemEntity>
+
+    @Query("SELECT * FROM app_overrides ORDER BY appKey ASC")
+    suspend fun getAllOverrides(): List<AppOverrideEntity>
+
+    @Query("SELECT * FROM scribble_notes ORDER BY placementId ASC")
+    suspend fun getAllScribbleNotes(): List<ScribbleNoteEntity>
+
+    @Query("DELETE FROM home_placements")
+    suspend fun deleteAllPlacements()
+
+    @Query("DELETE FROM folder_items")
+    suspend fun deleteAllFolderItems()
+
+    @Query("DELETE FROM folders")
+    suspend fun deleteAllFolders()
+
+    @Query("DELETE FROM app_categories")
+    suspend fun deleteAllCategories()
+
+    @Query("DELETE FROM app_overrides")
+    suspend fun deleteAllOverrides()
+
+    @Query("DELETE FROM scribble_notes")
+    suspend fun deleteAllScribbleNotes()
+
+    @Query("SELECT * FROM widget_stack_items ORDER BY sortOrder ASC, id ASC")
+    fun observeAllWidgetStackItems(): Flow<List<WidgetStackItemEntity>>
+
+    @Query("SELECT * FROM widget_stack_items ORDER BY sortOrder ASC, id ASC")
+    suspend fun getAllWidgetStackItems(): List<WidgetStackItemEntity>
+
+    @Query("SELECT * FROM widget_stack_items WHERE stackPlacementId = :stackPlacementId ORDER BY sortOrder ASC, id ASC")
+    suspend fun getWidgetStackItems(stackPlacementId: Long): List<WidgetStackItemEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertWidgetStackItem(item: WidgetStackItemEntity): Long
+
+    @Query("UPDATE widget_stack_items SET sortOrder = :sortOrder WHERE id = :id")
+    suspend fun updateWidgetStackItemOrder(id: Long, sortOrder: Int)
+
+    @Query("UPDATE widget_stack_items SET widgetConfigJson = :configJson WHERE id = :id")
+    suspend fun updateWidgetStackItemConfig(id: Long, configJson: String?)
+
+    @Query("DELETE FROM widget_stack_items WHERE id = :id")
+    suspend fun deleteWidgetStackItemById(id: Long)
+
+    @Query("DELETE FROM widget_stack_items WHERE stackPlacementId = :stackPlacementId")
+    suspend fun deleteWidgetStackItemsByStackId(stackPlacementId: Long)
+
+    @Query("DELETE FROM widget_stack_items")
+    suspend fun deleteAllWidgetStackItems()
+
+    @Transaction
+    suspend fun reorderWidgetStackItems(orderedIds: List<Long>) {
+        orderedIds.forEachIndexed { index, id ->
+            updateWidgetStackItemOrder(id, index)
+        }
+    }
+
+    /**
+     * Atomically replaces workspace database tables from a validated backup payload,
+     * remapping auto-generated IDs and returning old -> new category ID mappings.
+     */
+    @Transaction
+    suspend fun replaceWorkspaceSnapshot(
+        categories: List<AppCategoryEntity>,
+        overrides: List<AppOverrideEntity>,
+        folders: List<FolderEntity>,
+        folderItems: List<FolderItemEntity>,
+        placements: List<HomePlacementEntity>,
+        scribbleNotes: List<ScribbleNoteEntity>,
+        widgetStackItems: List<WidgetStackItemEntity> = emptyList()
+    ): Map<Long, Long> {
+        deleteAllWidgetStackItems()
+        deleteAllScribbleNotes()
+        deleteAllPlacements()
+        deleteAllFolderItems()
+        deleteAllFolders()
+        deleteAllOverrides()
+        deleteAllCategories()
+
+        val categoryIdMap = HashMap<Long, Long>(categories.size)
+        categories.forEach { cat ->
+            val newId = insertCategory(cat.copy(id = 0))
+            categoryIdMap[cat.id] = newId
+        }
+
+        if (overrides.isNotEmpty()) {
+            val remappedOverrides = overrides.map { ov ->
+                ov.copy(categoryId = ov.categoryId?.let { oldCat -> categoryIdMap[oldCat] })
+            }
+            upsertOverrides(remappedOverrides)
+        }
+
+        val folderIdMap = HashMap<Long, Long>(folders.size)
+        folders.forEach { folder ->
+            val newId = insertFolder(folder.copy(id = 0))
+            folderIdMap[folder.id] = newId
+        }
+
+        val remappedFolderItems = folderItems.mapNotNull { item ->
+            val mappedFolderId = folderIdMap[item.folderId] ?: return@mapNotNull null
+            item.copy(id = 0, folderId = mappedFolderId)
+        }
+        if (remappedFolderItems.isNotEmpty()) {
+            insertFolderItems(remappedFolderItems)
+        }
+
+        val placementIdMap = HashMap<Long, Long>(placements.size)
+        placements.forEach { placement ->
+            val remappedFolderId = if (placement.itemType == PlacementItemType.FOLDER.name) {
+                placement.folderId?.let { oldId -> folderIdMap[oldId] } ?: return@forEach
+            } else {
+                placement.folderId
+            }
+            val newId = insertPlacement(
+                placement.copy(
+                    id = 0,
+                    folderId = remappedFolderId
+                )
+            )
+            placementIdMap[placement.id] = newId
+        }
+
+        val stackItemIdMap = HashMap<Long, Long>(widgetStackItems.size)
+        widgetStackItems.forEach { stackItem ->
+            val mappedStackId = placementIdMap[stackItem.stackPlacementId] ?: return@forEach
+            val newItemId = insertWidgetStackItem(
+                stackItem.copy(id = 0, stackPlacementId = mappedStackId)
+            )
+            stackItemIdMap[stackItem.id] = newItemId
+        }
+
+        scribbleNotes.forEach { note ->
+            val targetId = when {
+                note.placementId <= STACK_SCRIBBLE_ID_OFFSET -> {
+                    val oldItemId = -note.placementId + STACK_SCRIBBLE_ID_OFFSET
+                    val mappedItemId = stackItemIdMap[oldItemId] ?: return@forEach
+                    STACK_SCRIBBLE_ID_OFFSET - mappedItemId
+                }
+                note.placementId < 0L -> note.placementId
+                else -> placementIdMap[note.placementId] ?: return@forEach
+            }
+            upsertScribbleNote(note.copy(placementId = targetId))
+        }
+
+        return categoryIdMap
+    }
+
+    companion object {
+        const val STACK_SCRIBBLE_ID_OFFSET = -1_000_000L
+    }
 }

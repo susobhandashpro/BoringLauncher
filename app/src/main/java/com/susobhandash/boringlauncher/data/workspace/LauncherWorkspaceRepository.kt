@@ -17,6 +17,7 @@ import com.susobhandash.boringlauncher.data.db.LauncherDao
 import com.susobhandash.boringlauncher.data.db.PlacementContainer
 import com.susobhandash.boringlauncher.data.db.PlacementItemType
 import com.susobhandash.boringlauncher.data.db.ScribbleNoteEntity
+import com.susobhandash.boringlauncher.data.db.WidgetStackItemEntity
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -45,6 +46,12 @@ class LauncherWorkspaceRepository(private val dao: LauncherDao) {
 
     fun observeScribbleNotesMap(): Flow<Map<Long, ScribbleNoteEntity>> {
         return dao.observeAllScribbleNotes().map { list -> list.associateBy { it.placementId } }
+    }
+
+    fun observeWidgetStackItemsMap(): Flow<Map<Long, List<WidgetStackItemEntity>>> {
+        return dao.observeAllWidgetStackItems().map { list ->
+            list.groupBy { it.stackPlacementId }
+        }
     }
 
     suspend fun addAppToHome(
@@ -233,8 +240,79 @@ class LauncherWorkspaceRepository(private val dao: LauncherDao) {
     }
 
     suspend fun removePlacement(placementId: Long) {
+        val stackChildren = dao.getWidgetStackItems(placementId)
+        stackChildren.forEach { child ->
+            dao.deleteScribbleNote(LauncherDao.STACK_SCRIBBLE_ID_OFFSET - child.id)
+        }
+        dao.deleteWidgetStackItemsByStackId(placementId)
         dao.deleteScribbleNote(placementId)
         dao.deletePlacementById(placementId)
+    }
+
+    suspend fun addBuiltinToWidgetStack(
+        stackPlacementId: Long,
+        type: BuiltinWidgetType
+    ): Long? {
+        if (type == BuiltinWidgetType.WIDGET_STACK) return null
+        val existing = dao.getWidgetStackItems(stackPlacementId)
+        return dao.insertWidgetStackItem(
+            WidgetStackItemEntity(
+                stackPlacementId = stackPlacementId,
+                sortOrder = existing.size,
+                itemType = PlacementItemType.BUILTIN_WIDGET.name,
+                builtinWidgetType = type.name
+            )
+        )
+    }
+
+    suspend fun addAppWidgetToWidgetStack(
+        stackPlacementId: Long,
+        appWidgetId: Int,
+        providerPackage: String,
+        providerClass: String
+    ): Long {
+        val existing = dao.getWidgetStackItems(stackPlacementId)
+        return dao.insertWidgetStackItem(
+            WidgetStackItemEntity(
+                stackPlacementId = stackPlacementId,
+                sortOrder = existing.size,
+                itemType = PlacementItemType.APP_WIDGET.name,
+                packageName = providerPackage,
+                activityName = providerClass,
+                appWidgetId = appWidgetId
+            )
+        )
+    }
+
+    suspend fun moveWidgetStackItem(
+        stackPlacementId: Long,
+        itemId: Long,
+        direction: Int
+    ) {
+        if (direction == 0) return
+        val items = dao.getWidgetStackItems(stackPlacementId)
+        val idx = items.indexOfFirst { it.id == itemId }
+        if (idx < 0) return
+        val targetIdx = (idx + direction).coerceIn(0, items.lastIndex)
+        if (targetIdx == idx) return
+        val mutable = items.toMutableList()
+        val moved = mutable.removeAt(idx)
+        mutable.add(targetIdx, moved)
+        dao.reorderWidgetStackItems(mutable.map { it.id })
+    }
+
+    suspend fun updateWidgetStackItemConfig(itemId: Long, configJson: String?) {
+        dao.updateWidgetStackItemConfig(itemId, configJson)
+    }
+
+    suspend fun removeWidgetStackItem(item: WidgetStackItemEntity): Int? {
+        dao.deleteScribbleNote(LauncherDao.STACK_SCRIBBLE_ID_OFFSET - item.id)
+        dao.deleteWidgetStackItemById(item.id)
+        return if (item.itemType == PlacementItemType.APP_WIDGET.name && item.appWidgetId > 0) {
+            item.appWidgetId
+        } else {
+            null
+        }
     }
 
     suspend fun addBuiltinWidget(
@@ -412,8 +490,69 @@ class LauncherWorkspaceRepository(private val dao: LauncherDao) {
         )
     }
 
+    suspend fun resizeShelfWidgetRows(placementId: Long, newSpanRows: Int) {
+        dao.updatePlacementSpan(
+            placementId = placementId,
+            spanCols = 4,
+            spanRows = newSpanRows.coerceIn(1, 4)
+        )
+    }
+
+    suspend fun moveShelfWidget(
+        formFactor: DeviceFormFactor,
+        placementId: Long,
+        direction: Int
+    ) {
+        if (direction == 0) return
+        val shelf = dao.getPlacements(formFactor.name)
+            .filter { it.container == PlacementContainer.SHELF.name }
+            .sortedWith(compareBy<HomePlacementEntity> { it.row }.thenBy { it.id })
+        val currentIdx = shelf.indexOfFirst { it.id == placementId }
+        if (currentIdx < 0) return
+        val targetIdx = (currentIdx + direction).coerceIn(0, shelf.lastIndex)
+        if (targetIdx == currentIdx) return
+        val reordered = shelf.toMutableList()
+        val moved = reordered.removeAt(currentIdx)
+        reordered.add(targetIdx, moved)
+        dao.reorderShelfPlacements(reordered.map { it.id })
+    }
+
     suspend fun updateWidgetConfig(placementId: Long, configJson: String?) {
         dao.updateWidgetConfig(placementId, configJson)
+    }
+
+    suspend fun updatePlacementLabel(placementId: Long, customLabel: String?) {
+        dao.updatePlacementLabel(placementId, customLabel?.trim()?.takeIf { it.isNotEmpty() })
+    }
+
+    suspend fun addPinnedShortcutToHome(
+        packageName: String,
+        shortcutId: String,
+        userSerial: Long,
+        label: String?,
+        formFactor: DeviceFormFactor,
+        grid: GridSpec,
+        preferredPage: Int = 0
+    ): Boolean {
+        val current = dao.getPlacements(formFactor.name)
+        val slot = HomePlacementSolver.findNextFreeHomeSlot(current, grid, preferredPage)
+            ?: return false
+        dao.insertPlacement(
+            HomePlacementEntity(
+                formFactor = formFactor.name,
+                container = PlacementContainer.HOME.name,
+                pageIndex = slot.pageIndex,
+                column = slot.column,
+                row = slot.row,
+                dockSlot = -1,
+                packageName = packageName,
+                activityName = shortcutId,
+                userSerial = userSerial,
+                customLabel = label?.trim()?.takeIf { it.isNotEmpty() },
+                itemType = PlacementItemType.SHORTCUT.name
+            )
+        )
+        return true
     }
 
     suspend fun saveScribbleNote(placementId: Long, content: String) {

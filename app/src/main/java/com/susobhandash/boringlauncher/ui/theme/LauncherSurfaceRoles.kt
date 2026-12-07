@@ -1,11 +1,16 @@
 package com.susobhandash.boringlauncher.ui.theme
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.SelectableChipColors
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.unit.dp
 
 /** Three shared roles: glass panels (surface brushes), quiet controls, selected controls.
  * Ink belongs to its container; inactive is not disabled. Typography has no drop shadow.
@@ -27,6 +32,35 @@ fun launcherControlColors(): LauncherControlColors {
         selected = scheme.primary,
         onSelected = scheme.onPrimary,
         field = scheme.surfaceContainerHigh.copy(alpha = 0.94f)
+    )
+}
+
+@Composable
+fun overlayFilterChipColors(ink: Color): SelectableChipColors {
+    val inkIsLight = ink.luminance() > 0.5f
+    val inactiveContainer = if (inkIsLight) Color(0x5212161E) else Color(0x88FFFFFF)
+    return FilterChipDefaults.filterChipColors(
+        containerColor = inactiveContainer,
+        labelColor = ink.copy(alpha = 0.94f),
+        iconColor = ink.copy(alpha = 0.90f),
+        selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+        selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        selectedLeadingIconColor = MaterialTheme.colorScheme.onSecondaryContainer
+    )
+}
+
+@Composable
+fun overlayFilterChipBorder(
+    selected: Boolean,
+    ink: Color,
+    enabled: Boolean = true
+): BorderStroke {
+    return FilterChipDefaults.filterChipBorder(
+        enabled = enabled,
+        selected = selected,
+        borderColor = ink.copy(alpha = 0.42f),
+        selectedBorderColor = Color.Transparent,
+        borderWidth = 1.dp
     )
 }
 

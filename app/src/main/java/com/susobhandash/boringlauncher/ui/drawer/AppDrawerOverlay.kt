@@ -90,6 +90,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.heightIn
@@ -285,6 +286,23 @@ fun AppDrawerOverlay(
         }
     }
 
+    LaunchedEffect(listState, letterSections) {
+        var lastScrolledSection = -1
+        snapshotFlow {
+            val scrolling = scrubbingIndex == null && listState.isScrollInProgress
+            listState.firstVisibleItemIndex to scrolling
+        }.collect { (sectionIdx, scrolling) ->
+            if (!scrolling) {
+                lastScrolledSection = sectionIdx
+            } else if (sectionIdx != lastScrolledSection && letterSections.size > 1) {
+                if (lastScrolledSection >= 0) {
+                    haptics.dragTick()
+                }
+                lastScrolledSection = sectionIdx
+            }
+        }
+    }
+
     val density = LocalDensity.current
     val dismissThresholdPx = with(density) { 96.dp.toPx() }
     var pullDownPx by remember { mutableFloatStateOf(0f) }
@@ -445,6 +463,7 @@ fun AppDrawerOverlay(
                     mode = mode,
                     hiddenCount = hiddenApps.size,
                     onSelectMode = { nextMode ->
+                        if (nextMode != mode) haptics.segmentTick()
                         mode = nextMode
                         when (nextMode) {
                             DrawerMode.ALPHABETICAL -> onSelectViewMode(DrawerViewMode.ALPHABETICAL)

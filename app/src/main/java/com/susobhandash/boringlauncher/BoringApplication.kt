@@ -2,9 +2,12 @@ package com.susobhandash.boringlauncher
 
 import android.app.Application
 import com.susobhandash.boringlauncher.data.apps.InstalledAppsRepository
+import com.susobhandash.boringlauncher.data.backup.LauncherBackupManager
 import com.susobhandash.boringlauncher.data.db.BoringDatabase
 import com.susobhandash.boringlauncher.data.icons.IconPackManager
+import com.susobhandash.boringlauncher.data.media.MediaPlaybackController
 import com.susobhandash.boringlauncher.data.preferences.LauncherPreferencesRepository
+import com.susobhandash.boringlauncher.data.usage.AppLockManager
 import com.susobhandash.boringlauncher.data.usage.UsageStatsRepository
 import com.susobhandash.boringlauncher.data.wallpaper.WallpaperEngine
 import com.susobhandash.boringlauncher.data.widgets.LauncherWidgetHost
@@ -43,7 +46,16 @@ class BoringApplication : Application() {
     lateinit var usageStatsRepository: UsageStatsRepository
         private set
 
+    lateinit var appLockManager: AppLockManager
+        private set
+
     lateinit var minimalSoundController: MinimalSoundController
+        private set
+
+    lateinit var backupManager: LauncherBackupManager
+        private set
+
+    lateinit var mediaPlaybackController: MediaPlaybackController
         private set
 
     override fun onCreate() {
@@ -58,6 +70,14 @@ class BoringApplication : Application() {
         torchController = TorchController(applicationContext)
         wallpaperEngine = WallpaperEngine(applicationContext, preferencesRepository)
         usageStatsRepository = UsageStatsRepository(applicationContext)
+        appLockManager = AppLockManager(preferencesRepository, usageStatsRepository)
         minimalSoundController = MinimalSoundController(applicationContext)
+        mediaPlaybackController = MediaPlaybackController(applicationContext)
+        backupManager = LauncherBackupManager(
+            context = applicationContext,
+            preferencesRepository = preferencesRepository,
+            dao = dao,
+            appsRepository = installedAppsRepository
+        )
     }
 }

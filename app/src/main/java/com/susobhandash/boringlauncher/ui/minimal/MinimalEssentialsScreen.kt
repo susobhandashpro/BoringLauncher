@@ -28,14 +28,20 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Calculate
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.FlashlightOff
 import androidx.compose.material.icons.outlined.FlashlightOn
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -56,6 +62,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -63,14 +70,19 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.susobhandash.boringlauncher.core.model.DailyChecklistItem
 import com.susobhandash.boringlauncher.core.model.InstalledApp
 import com.susobhandash.boringlauncher.core.model.MinimalCalendarHelper
+import com.susobhandash.boringlauncher.core.model.MinimalChecklistCodec
 import com.susobhandash.boringlauncher.core.model.MinimalPreferences
 import com.susobhandash.boringlauncher.core.model.StopwatchState
 import com.susobhandash.boringlauncher.data.apps.IconRenderConfig
@@ -78,6 +90,7 @@ import com.susobhandash.boringlauncher.data.apps.InstalledAppsRepository
 import com.susobhandash.boringlauncher.data.db.AppOverrideEntity
 import com.susobhandash.boringlauncher.system.MinimalSystemActions
 import com.susobhandash.boringlauncher.ui.theme.rememberBoringHaptics
+import java.util.UUID
 import kotlinx.coroutines.delay
 
 @Composable
@@ -89,6 +102,8 @@ fun MinimalEssentialsScreen(
     appsRepository: InstalledAppsRepository,
     isTorchOn: Boolean,
     torchAvailable: Boolean,
+    scratchpadText: String,
+    scratchpadUpdatedAtMs: Long,
     bottomContentPadding: Dp,
     onSetEssentialsCapacity: (Int) -> Unit,
     onSetEssentialSlot: (Int, String?) -> Unit,
@@ -97,6 +112,9 @@ fun MinimalEssentialsScreen(
     onOpenSettings: () -> Unit,
     onLaunchCalculator: () -> Boolean,
     onSetCalculatorApp: (String?) -> Unit,
+    onLockScreen: () -> Unit,
+    onSaveScratchpad: (String) -> Unit,
+    onUpdateChecklist: (List<DailyChecklistItem>) -> Unit,
     onLaunchApp: (InstalledApp) -> Unit,
     onOpenAppInfo: (InstalledApp) -> Unit,
     modifier: Modifier = Modifier
@@ -110,6 +128,9 @@ fun MinimalEssentialsScreen(
     var pickingSlotIndex by remember { mutableStateOf<Int?>(null) }
     var slotActionIndex by remember { mutableStateOf<Int?>(null) }
     var showCalculatorPicker by remember { mutableStateOf(false) }
+    var showScratchpadEditor by remember { mutableStateOf(false) }
+    var showAddChecklistDialog by remember { mutableStateOf(false) }
+    var editingChecklistItem by remember { mutableStateOf<DailyChecklistItem?>(null) }
 
     // Reconcile reboot if stopwatch was running before device restart.
     LaunchedEffect(minimalPrefs.stopwatch, bootCount) {
@@ -159,8 +180,16 @@ fun MinimalEssentialsScreen(
                         overrides = overrides,
                         appsRepository = appsRepository,
                         monochromeFilter = monochromeFilter,
-                        onToggleEditMode = { editMode = !editMode },
-                        onSelectCapacity = onSetEssentialsCapacity,
+                        onToggleEditMode = {
+                            haptics.tap()
+                            editMode = !editMode
+                        },
+                        onSelectCapacity = { cap ->
+                            if (cap != minimalPrefs.normalizedCapacity()) {
+                                haptics.segmentTick()
+                                onSetEssentialsCapacity(cap)
+                            }
+                        },
                         onSlotTap = { idx, appKey, resolvedApp ->
                             haptics.tap()
                             when {
@@ -221,9 +250,50 @@ fun MinimalEssentialsScreen(
                             onLongPressCalculator = {
                                 haptics.longPress()
                                 showCalculatorPicker = true
+                            },
+                            onLockScreen = {
+                                haptics.confirm()
+                                onLockScreen()
                             }
                         )
                     }
+                }
+
+                val scratchpadBlock: @Composable () -> Unit = {
+                    QuickScratchpadPanel(
+                        text = scratchpadText,
+                        updatedAtMs = scratchpadUpdatedAtMs,
+                        onClick = {
+                            haptics.tap()
+                            showScratchpadEditor = true
+                        }
+                    )
+                }
+
+                val checklistBlock: @Composable () -> Unit = {
+                    DailyChecklistPanel(
+                        items = minimalPrefs.dailyChecklist,
+                        onToggleItem = { target ->
+                            val nextDone = !target.done
+                            if (nextDone) haptics.confirm() else haptics.tick()
+                            val updated = minimalPrefs.dailyChecklist.map {
+                                if (it.id == target.id) it.copy(done = nextDone) else it
+                            }
+                            onUpdateChecklist(updated)
+                        },
+                        onEditItem = { target ->
+                            haptics.tap()
+                            editingChecklistItem = target
+                        },
+                        onAddItem = {
+                            haptics.tap()
+                            showAddChecklistDialog = true
+                        },
+                        onClearCompleted = {
+                            haptics.tick()
+                            onUpdateChecklist(minimalPrefs.dailyChecklist.filterNot { it.done })
+                        }
+                    )
                 }
 
                 if (wideLayout) {
@@ -232,12 +302,26 @@ fun MinimalEssentialsScreen(
                         horizontalArrangement = Arrangement.spacedBy(20.dp),
                         verticalAlignment = Alignment.Top
                     ) {
-                        Box(modifier = Modifier.weight(1.05f)) { essentialsBlock() }
-                        Box(modifier = Modifier.weight(0.95f)) { stopwatchAndToolsBlock() }
+                        Column(
+                            modifier = Modifier.weight(1.05f),
+                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            essentialsBlock()
+                            checklistBlock()
+                        }
+                        Column(
+                            modifier = Modifier.weight(0.95f),
+                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            stopwatchAndToolsBlock()
+                            scratchpadBlock()
+                        }
                     }
                 } else {
                     essentialsBlock()
                     stopwatchAndToolsBlock()
+                    scratchpadBlock()
+                    checklistBlock()
                 }
             }
         }
@@ -355,6 +439,56 @@ fun MinimalEssentialsScreen(
                 onLaunchApp(chosen)
             },
             onDismiss = { showCalculatorPicker = false }
+        )
+    }
+
+    if (showScratchpadEditor) {
+        MinimalScratchpadDialog(
+            initialText = scratchpadText,
+            onSave = { updatedText ->
+                onSaveScratchpad(updatedText)
+                showScratchpadEditor = false
+            },
+            onDismiss = { showScratchpadEditor = false }
+        )
+    }
+
+    val activeChecklistEdit = editingChecklistItem
+    if (showAddChecklistDialog || activeChecklistEdit != null) {
+        MinimalChecklistItemDialog(
+            existing = activeChecklistEdit,
+            onSave = { text ->
+                val current = minimalPrefs.dailyChecklist
+                val updated = if (activeChecklistEdit == null) {
+                    (current + DailyChecklistItem(
+                        id = UUID.randomUUID().toString(),
+                        text = text,
+                        done = false
+                    )).take(MinimalChecklistCodec.MAX_ITEMS)
+                } else {
+                    current.map { item ->
+                        if (item.id == activeChecklistEdit.id) item.copy(text = text) else item
+                    }
+                }
+                onUpdateChecklist(updated)
+                showAddChecklistDialog = false
+                editingChecklistItem = null
+            },
+            onDelete = if (activeChecklistEdit != null) {
+                {
+                    onUpdateChecklist(
+                        minimalPrefs.dailyChecklist.filterNot { it.id == activeChecklistEdit.id }
+                    )
+                    showAddChecklistDialog = false
+                    editingChecklistItem = null
+                }
+            } else {
+                null
+            },
+            onDismiss = {
+                showAddChecklistDialog = false
+                editingChecklistItem = null
+            }
         )
     }
 }
@@ -694,9 +828,9 @@ private fun UtilityToolsRow(
     onToggleTorch: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenCalculator: () -> Unit,
-    onLongPressCalculator: () -> Unit
+    onLongPressCalculator: () -> Unit,
+    onLockScreen: () -> Unit
 ) {
-    val p = MinimalTokens.palette
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -730,6 +864,532 @@ private fun UtilityToolsRow(
             modifier = Modifier.weight(1f),
             onLongClick = onLongPressCalculator
         )
+        UtilityToolButton(
+            icon = Icons.Outlined.Lock,
+            label = "Lock",
+            active = false,
+            enabled = true,
+            onClick = onLockScreen,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@Composable
+private fun QuickScratchpadPanel(
+    text: String,
+    updatedAtMs: Long,
+    onClick: () -> Unit
+) {
+    val p = MinimalTokens.palette
+    val interaction = remember { MutableInteractionSource() }
+    val shape = RoundedCornerShape(22.dp)
+    Surface(
+        shape = shape,
+        color = p.surface,
+        border = BorderStroke(1.dp, p.border),
+        modifier = Modifier
+            .fillMaxWidth()
+            .minimalPressScale(interaction)
+            .clip(shape)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick
+            )
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.EditNote,
+                        contentDescription = null,
+                        tint = p.inkMuted,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = "SCRATCHPAD",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = p.inkMuted,
+                        letterSpacing = 1.sp
+                    )
+                }
+                Text(
+                    text = if (text.isNotBlank() && updatedAtMs > 0L) "Synced · Edit" else "Synced with Shelf",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = p.inkMuted
+                )
+            }
+            Text(
+                text = text.ifBlank { "Tap to jot a quick note..." },
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (text.isBlank()) p.inkMuted else p.ink,
+                maxLines = 4,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun DailyChecklistPanel(
+    items: List<DailyChecklistItem>,
+    onToggleItem: (DailyChecklistItem) -> Unit,
+    onEditItem: (DailyChecklistItem) -> Unit,
+    onAddItem: () -> Unit,
+    onClearCompleted: () -> Unit
+) {
+    val p = MinimalTokens.palette
+    MinimalPanel(cornerRadius = 22.dp, contentPadding = 16.dp) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "DAILY TOP 3",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = p.inkMuted,
+                    letterSpacing = 1.sp
+                )
+                if (items.isNotEmpty()) {
+                    val doneCount = items.count { it.done }
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = p.surfaceElevated
+                    ) {
+                        Text(
+                            text = "$doneCount/${items.size}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = p.inkMuted,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                if (items.any { it.done }) {
+                    val clearInteraction = remember { MutableInteractionSource() }
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = p.surfaceElevated,
+                        modifier = Modifier
+                            .heightIn(min = 30.dp)
+                            .minimalPressScale(clearInteraction)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(
+                                interactionSource = clearInteraction,
+                                indication = null,
+                                onClick = onClearCompleted
+                            )
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "Clear done",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = p.inkMuted
+                            )
+                        }
+                    }
+                }
+                if (items.size < MinimalChecklistCodec.MAX_ITEMS) {
+                    val addInteraction = remember { MutableInteractionSource() }
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = p.surfaceElevated,
+                        border = BorderStroke(1.dp, p.border),
+                        modifier = Modifier
+                            .heightIn(min = 30.dp)
+                            .minimalPressScale(addInteraction)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(
+                                interactionSource = addInteraction,
+                                indication = null,
+                                onClick = onAddItem
+                            )
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Add,
+                                contentDescription = null,
+                                tint = p.ink,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = "Add",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = p.ink,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (items.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(onClick = onAddItem)
+                    .padding(vertical = 4.dp)
+            ) {
+                Text(
+                    text = "Tap + Add to set up to 3 priorities for today.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = p.inkMuted
+                )
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                items.forEach { item ->
+                    val rowInteraction = remember { MutableInteractionSource() }
+                    val rowShape = RoundedCornerShape(14.dp)
+                    Surface(
+                        shape = rowShape,
+                        color = p.surfaceElevated.copy(alpha = if (item.done) 0.55f else 0.92f),
+                        border = BorderStroke(1.dp, p.border),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minimalPressScale(rowInteraction)
+                            .clip(rowShape)
+                            .clickable(
+                                interactionSource = rowInteraction,
+                                indication = null,
+                                onClick = { onToggleItem(item) }
+                            )
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 44.dp)
+                                .padding(start = 12.dp, end = 6.dp, top = 7.dp, bottom = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(if (item.done) p.accent else Color.Transparent)
+                                    .clickable { onToggleItem(item) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = if (item.done) p.accent else Color.Transparent,
+                                    border = BorderStroke(
+                                        1.5.dp,
+                                        if (item.done) p.accent else p.inkMuted.copy(alpha = 0.65f)
+                                    ),
+                                    modifier = Modifier.fillMaxSize()
+                                ) {
+                                    if (item.done) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Check,
+                                                contentDescription = "Done",
+                                                tint = p.onAccent,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            Text(
+                                text = item.text,
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (item.done) p.inkMuted else p.ink,
+                                textDecoration = if (item.done) TextDecoration.LineThrough else TextDecoration.None,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .clickable { onEditItem(item) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Edit,
+                                    contentDescription = "Edit task",
+                                    tint = p.inkMuted,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MinimalScratchpadDialog(
+    initialText: String,
+    onSave: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val p = MinimalTokens.palette
+    val haptics = rememberBoringHaptics()
+    var draft by remember(initialText) { mutableStateOf(initialText) }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = p.surface,
+                border = BorderStroke(1.dp, p.border),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 420.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Scratchpad",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = p.ink,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "Synced with Shelf",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = p.inkMuted
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = p.surfaceElevated,
+                        border = BorderStroke(1.dp, p.border),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 124.dp, max = 220.dp)
+                                .padding(14.dp)
+                        ) {
+                            if (draft.isEmpty()) {
+                                Text(
+                                    text = "Quick note, reminder, or thought...",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = p.inkMuted
+                                )
+                            }
+                            BasicTextField(
+                                value = draft,
+                                onValueChange = { if (it.length <= 2000) draft = it },
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(color = p.ink),
+                                cursorBrush = SolidColor(p.accent),
+                                keyboardOptions = KeyboardOptions(
+                                    capitalization = KeyboardCapitalization.Sentences
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 96.dp)
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (draft.isNotEmpty()) {
+                            MinimalPillButton(
+                                label = "Clear",
+                                onClick = {
+                                    haptics.tick()
+                                    draft = ""
+                                }
+                            )
+                        }
+                        Spacer(modifier = Modifier.weight(1f))
+                        MinimalPillButton(
+                            label = "Cancel",
+                            onClick = {
+                                haptics.tap()
+                                onDismiss()
+                            }
+                        )
+                        MinimalPillButton(
+                            label = "Save",
+                            strong = true,
+                            onClick = {
+                                haptics.confirm()
+                                onSave(draft.trimEnd())
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MinimalChecklistItemDialog(
+    existing: DailyChecklistItem?,
+    onSave: (String) -> Unit,
+    onDelete: (() -> Unit)?,
+    onDismiss: () -> Unit
+) {
+    val p = MinimalTokens.palette
+    val haptics = rememberBoringHaptics()
+    var draft by remember(existing) { mutableStateOf(existing?.text.orEmpty()) }
+    val trimmed = draft.trim()
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = p.surface,
+                border = BorderStroke(1.dp, p.border),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 400.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = if (existing == null) "Add Daily Priority" else "Edit Daily Priority",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = p.ink,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = p.surfaceElevated,
+                        border = BorderStroke(1.dp, p.border),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp)
+                        ) {
+                            if (draft.isEmpty()) {
+                                Text(
+                                    text = "e.g., Ship Build 8",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = p.inkMuted
+                                )
+                            }
+                            BasicTextField(
+                                value = draft,
+                                onValueChange = { if (it.length <= 90) draft = it },
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(color = p.ink),
+                                cursorBrush = SolidColor(p.accent),
+                                keyboardOptions = KeyboardOptions(
+                                    capitalization = KeyboardCapitalization.Sentences,
+                                    imeAction = ImeAction.Done
+                                ),
+                                keyboardActions = KeyboardActions(
+                                    onDone = {
+                                        if (trimmed.isNotEmpty()) {
+                                            haptics.confirm()
+                                            onSave(trimmed)
+                                        }
+                                    }
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (onDelete != null) {
+                            MinimalPillButton(
+                                label = "Remove",
+                                destructive = true,
+                                onClick = {
+                                    haptics.tick()
+                                    onDelete()
+                                }
+                            )
+                        }
+                        Spacer(modifier = Modifier.weight(1f))
+                        MinimalPillButton(
+                            label = "Cancel",
+                            onClick = {
+                                haptics.tap()
+                                onDismiss()
+                            }
+                        )
+                        MinimalPillButton(
+                            label = if (existing == null) "Add" else "Save",
+                            strong = true,
+                            enabled = trimmed.isNotEmpty(),
+                            onClick = {
+                                if (trimmed.isNotEmpty()) {
+                                    haptics.confirm()
+                                    onSave(trimmed)
+                                }
+                            }
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -774,7 +1434,7 @@ private fun UtilityToolButton(
             )
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
@@ -786,7 +1446,7 @@ private fun UtilityToolButton(
             )
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelSmall,
                 color = fg,
                 fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                 maxLines = 1,
