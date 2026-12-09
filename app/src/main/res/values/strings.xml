@@ -4,6 +4,9 @@
     <string name="settings_title">Launcher Settings</string>
     <string name="set_default_home">Set as default launcher</string>
     <string name="default_home_active">BoringLauncher is your default launcher</string>
-    <string name="accessibility_service_label">BoringLauncher Screen &amp; Gesture Actions</string>
-    <string name="accessibility_service_description">Used solely for optional double-tap to lock screen (preserving fingerprint/face unlock) and swipe-down for notifications. BoringLauncher never reads screen content or monitors app windows via Accessibility.</string>
+    <string name="accessibility_service_label">BoringLauncher Gesture Actions (Optional)</string>
+    <string name="accessibility_service_description">Optional swipe-down notification shade action. Screen lock uses Device Admin instead so payment apps stay unaffected. Never reads screen content or monitors app windows.</string>
+    <string name="device_admin_label">BoringLauncher Screen Lock</string>
+    <string name="device_admin_description">Allows double-tap on the home screen and Lock shortcuts to turn off the screen without enabling Accessibility.</string>
+    <string name="device_admin_explanation">Used strictly for locking the screen on double-tap and Lock shortcuts without needing Accessibility permission.</string>
 </resources>

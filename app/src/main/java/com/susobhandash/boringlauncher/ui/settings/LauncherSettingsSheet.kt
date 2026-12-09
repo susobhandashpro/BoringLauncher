@@ -65,6 +65,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -154,6 +155,7 @@ fun LauncherSettingsSheet(
     iconPackManager: IconPackManager,
     wallpaperEngine: WallpaperEngine,
     isDefaultHome: Boolean,
+    isDeviceAdminActive: Boolean,
     isAccessibilityEnabled: Boolean,
     onSelectSurfaceStyle: (SurfaceStyle) -> Unit,
     onSetReducedEffects: (Boolean) -> Unit,
@@ -193,6 +195,8 @@ fun LauncherSettingsSheet(
     onSetSwipeDownNotifications: (Boolean) -> Unit,
     onCreateEmptyFolder: () -> Unit,
     onOpenWidgetPicker: () -> Unit,
+    onRequestDeviceAdmin: () -> Unit,
+    onDeactivateDeviceAdmin: () -> Unit,
     onOpenAccessibilitySettings: () -> Unit,
     onRequestDefaultHome: () -> Unit,
     onOpenHomeSettings: () -> Unit,
@@ -1162,7 +1166,7 @@ fun LauncherSettingsSheet(
             // 5. Grid & Gestures
             SettingsAccordionCard(
                 title = "Grid & Gestures",
-                summary = "${storedGrid.columns}×${storedGrid.rows} • ${storedGrid.pageCount} pages • ${if (isAccessibilityEnabled) "Gestures active" else "Setup lock"}",
+                summary = "${storedGrid.columns}×${storedGrid.rows} • ${storedGrid.pageCount} pages • ${if (isDeviceAdminActive || isAccessibilityEnabled) "Lock active" else "Setup lock"}",
                 icon = Icons.Outlined.GridView,
                 expanded = expandedSection == SettingsSection.GRID_GESTURES,
                 cardBorder = tokens.cardBorder,
@@ -1202,7 +1206,7 @@ fun LauncherSettingsSheet(
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Double-tap empty home to lock", style = MaterialTheme.typography.bodyMedium)
                         Text(
-                            "Preserves fingerprint & face unlock",
+                            "Uses Device Admin (avoids Accessibility for GPay; may require PIN on unlock)",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1257,18 +1261,54 @@ fun LauncherSettingsSheet(
                     )
                 }
 
-                if (isAccessibilityEnabled) {
+                if (isDeviceAdminActive) {
                     Text(
-                        text = "Accessibility gesture service is active (optional, gestures only)",
+                        text = "Device Admin screen lock is active (no Accessibility required)",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary
                     )
+                    OutlinedButton(
+                        onClick = onDeactivateDeviceAdmin,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Deactivate Device Admin Lock")
+                    }
                 } else {
+                    OutlinedButton(
+                        onClick = onRequestDeviceAdmin,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Enable Device Admin Lock")
+                    }
+                }
+
+                if (isAccessibilityEnabled) {
+                    Text(
+                        text = "Accessibility Gesture Service is ON — disable in Accessibility Settings if GPay blocks payments (Device Admin handles lock without it).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
                     OutlinedButton(
                         onClick = onOpenAccessibilitySettings,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Enable Lock & Shade Gestures (Accessibility)")
+                        Text("Open Accessibility Settings")
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Optional shade gesture: Accessibility is OFF (recommended for GPay)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = onOpenAccessibilitySettings) {
+                            Text("Shade")
+                        }
                     }
                 }
             }

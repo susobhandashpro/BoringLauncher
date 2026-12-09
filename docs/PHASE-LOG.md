@@ -408,3 +408,20 @@ Detailed record of completed phases, UX/usability passes, and verified build mil
 - `./gradlew.bat :app:assembleRelease --no-daemon --console=plain` (`versionCode = 12`, `versionName = "0.6.3"`): **`BUILD SUCCESSFUL`** (`lintVitalRelease` passed; `isMinifyEnabled = false`; `application-debuggable` absent).
 - Release APK: `app/build/outputs/apk/release/BoringLauncher.apk` (**53,966,658 bytes**, SHA-256 `DC366E5C32A61ABDB92E4D717C2D2A863AD789FA3C5B16A5D3839B6FA105F07D`, `apksigner verify` APK Signature Scheme v2 `Verifies` with the existing release certificate).
 - `aapt2 dump badging` & `aapt2 dump permissions` verified (`versionCode='12'`, `versionName='0.6.3'`, `INTERNET` and location permissions absent). Manual device installation and runtime verification deferred to the owner.
+
+---
+
+## v0.6.3-admin (`exp/device-admin-lock` Branch) — Device Admin Screen Lock Trial Without Accessibility (`2026-12-09`)
+
+**Implemented on isolated branch `exp/device-admin-lock` (off `main` commit `15a37d5`):**
+- **Minimal Device Admin Lock (`BoringDeviceAdminReceiver.kt`, `device_admin_policies.xml`, `ScreenLockPlanner.kt`, `BoringAccessibilityService.kt`, `AndroidManifest.xml`, `strings.xml`, `ScreenLockPlannerTest.kt`):**
+  - Added `BoringDeviceAdminReceiver` with `<force-lock />` policy only, `ScreenLockPlanner` preferring `DevicePolicyManager.lockNow()` over Accessibility, and one-tap **Enable / Deactivate Device Admin Lock** helpers in `LauncherSystemActions`.
+  - Updated `expandNotifications(context)` + `EXPAND_STATUS_BAR` permission to try `StatusBarManager.expandNotificationsPanel()` without Accessibility first on supporting OEM ROMs, leaving `BoringAccessibilityService` strictly optional for shade expansion only.
+- **Settings, Home & Minimal Prompts (`MainActivity.kt`, `HomeShellScreen.kt`, `MinimalShell.kt`, `LauncherSettingsSheet.kt`, `app/build.gradle.kts`):**
+  - Prompted for **Device Admin Lock** (noting potential OS/OEM PIN/pattern unlock behavior) on double-tap empty home, Home Quick Actions Lock, Shelf Lock, and Minimal Essentials Lock instead of Accessibility.
+  - Added clear `Deactivate Device Admin Lock` control (for frictionless branch rollback/uninstall) and explicit GPay warning if Accessibility remains enabled.
+  - Kept `versionCode = 12` (`versionName = "0.6.3-admin"`) for bidirectional `adb install -r` switching with `main` Build 12 (`v0.6.3`).
+
+### Experimental branch verification
+- `./gradlew.bat testDebugUnitTest lintVitalRelease :app:assembleRelease --no-daemon --console=plain`: **`BUILD SUCCESSFUL`** (16 unit-test suites / **51 tests**, **0 failures**, **0 errors**, **0 skipped**, including `ScreenLockPlannerTest`).
+- Signed Release APK: `app/build/outputs/apk/release/BoringLauncher.apk` (**53,984,954 bytes**, SHA-256 `651B946FDF26BFD6FB1A64F19F0DC65F15A78207BE9F748951B4F486978120B7`, `apksigner verify` APK Signature Scheme v2 `Verifies`, `versionCode='12'`, `versionName='0.6.3-admin'`, `application-debuggable` absent, `INTERNET`/location permissions absent). Manual device GPay & unlock behavior test pending owner check.
