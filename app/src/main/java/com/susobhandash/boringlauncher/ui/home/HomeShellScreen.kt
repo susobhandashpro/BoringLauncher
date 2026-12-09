@@ -330,6 +330,7 @@ fun HomeShellScreen(
     mediaPlaybackController: MediaPlaybackController,
     resumeTick: Int,
     isDefaultHome: Boolean,
+    isDeviceAdminActive: Boolean,
     isAccessibilityEnabled: Boolean,
     onSelectSurfaceStyle: (SurfaceStyle) -> Unit,
     onSetReducedEffects: (Boolean) -> Unit,
@@ -371,6 +372,8 @@ fun HomeShellScreen(
     onSetDoubleTapToLock: (Boolean) -> Unit,
     onSetSwipeDownNotifications: (Boolean) -> Unit,
     onRequestAddAppWidget: (WidgetProviderEntry, DeviceFormFactor, GridSpec, Int, Boolean, Long?) -> Unit,
+    onRequestDeviceAdmin: () -> Unit,
+    onDeactivateDeviceAdmin: () -> Unit,
     onOpenAccessibilitySettings: () -> Unit,
     onRequestDefaultHome: () -> Unit,
     onOpenHomeSettings: () -> Unit,
@@ -428,8 +431,21 @@ fun HomeShellScreen(
     var pendingPhotoSliderPlacementId by remember { mutableStateOf<Long?>(null) }
     var pendingStackPhotoItemId by remember { mutableStateOf<Long?>(null) }
     var isWallpaperSwitchBusy by remember { mutableStateOf(false) }
+    val nextWallpaperPreview by wallpaperEngine.nextWallpaperPreview.collectAsStateWithLifecycle()
+    LaunchedEffect(
+        preferences.wallpaperSourceMode,
+        preferences.wallpaperFolderUri,
+        preferences.wallpaperMuzeiAuthority,
+        preferences.wallpaperScheduleMode,
+        preferences.wallpaperLastIndex,
+        preferences.wallpaperLastSlot,
+        resumeTick
+    ) {
+        wallpaperEngine.refreshNextWallpaperPreview(preferences)
+    }
     var homeUsageState by remember { mutableStateOf<UsageSummaryState>(UsageSummaryState.PermissionRequired) }
     var showAccessibilityPrompt by remember { mutableStateOf(false) }
+    var showDeviceAdminPrompt by remember { mutableStateOf(false) }
     var selectedTarget by remember { mutableStateOf<SelectedAppTarget?>(null) }
     var openFolderState by remember { mutableStateOf<OpenFolderState?>(null) }
     var folderActionTarget by remember { mutableStateOf<FolderActionTarget?>(null) }
@@ -960,20 +976,20 @@ fun HomeShellScreen(
 
     fun triggerDoubleTapLock() {
         if (!preferences.doubleTapToLockEnabled) return
-        if (!LauncherSystemActions.lockScreen()) {
-            showAccessibilityPrompt = true
+        if (!LauncherSystemActions.lockScreen(context)) {
+            showDeviceAdminPrompt = true
         }
     }
 
     fun triggerLockFromWidget() {
-        if (!LauncherSystemActions.lockScreen()) {
-            showAccessibilityPrompt = true
+        if (!LauncherSystemActions.lockScreen(context)) {
+            showDeviceAdminPrompt = true
         }
     }
 
     fun triggerSwipeDownNotifications() {
         if (!preferences.swipeDownNotificationsEnabled) return
-        if (!LauncherSystemActions.expandNotifications()) {
+        if (!LauncherSystemActions.expandNotifications(context)) {
             showAccessibilityPrompt = true
         }
     }
@@ -1198,7 +1214,7 @@ fun HomeShellScreen(
                             onToggleTorch = { torchController.toggle() },
                             onOpenSystemSettings = { openAndroidSettings(context) },
                             onLockScreen = { triggerLockFromWidget() },
-                            onExpandNotifications = { LauncherSystemActions.expandNotifications() },
+                            onExpandNotifications = { LauncherSystemActions.expandNotifications(context) },
                             onOpenSystemClock = { openSystemClock(context) },
                             onEditShelfScribble = { editingScribblePlacementId = SHELF_NOTE_PLACEMENT_ID },
                             onLaunchApp = onLaunchApp,
@@ -1279,6 +1295,7 @@ fun HomeShellScreen(
                         isTorchOn = isTorchOn,
                         torchAvailable = torchController.isAvailable,
                         wallpaperSourceLabel = wallpaperSourceLabel,
+                        nextWallpaperPreview = nextWallpaperPreview,
                         isWallpaperBusy = isWallpaperSwitchBusy,
                         mediaSnapshot = mediaSnapshot,
                         usageState = homeUsageState,
@@ -1967,6 +1984,7 @@ fun HomeShellScreen(
                 iconPackManager = appsRepository.iconPackManager,
                 wallpaperEngine = wallpaperEngine,
                 isDefaultHome = isDefaultHome,
+                isDeviceAdminActive = isDeviceAdminActive,
                 isAccessibilityEnabled = isAccessibilityEnabled,
                 onSelectSurfaceStyle = onSelectSurfaceStyle,
                 onSetReducedEffects = onSetReducedEffects,
@@ -2022,6 +2040,8 @@ fun HomeShellScreen(
                     widgetPickerForShelf = false
                     showWidgetPicker = true
                 },
+                onRequestDeviceAdmin = onRequestDeviceAdmin,
+                onDeactivateDeviceAdmin = onDeactivateDeviceAdmin,
                 onOpenAccessibilitySettings = onOpenAccessibilitySettings,
                 onRequestDefaultHome = onRequestDefaultHome,
                 onOpenHomeSettings = onOpenHomeSettings,
@@ -2726,13 +2746,40 @@ fun HomeShellScreen(
             )
         }
 
+        if (showDeviceAdminPrompt) {
+            AlertDialog(
+                onDismissRequest = { showDeviceAdminPrompt = false },
+                title = { Text("Enable Device Admin Lock") },
+                text = {
+                    Text(
+                        "Double-tap and Lock buttons use Android Device Admin instead of Accessibility permission so payment apps like GPay stay unblocked. Depending on your device policy, Device Admin lock may require your PIN or pattern on unlock."
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            showDeviceAdminPrompt = false
+                            onRequestDeviceAdmin()
+                        }
+                    ) {
+                        Text("Enable Device Admin")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showDeviceAdminPrompt = false }) {
+                        Text("Later")
+                    }
+                }
+            )
+        }
+
         if (showAccessibilityPrompt) {
             AlertDialog(
                 onDismissRequest = { showAccessibilityPrompt = false },
-                title = { Text("Enable Gesture Service") },
+                title = { Text("Notification Shade Gesture") },
                 text = {
                     Text(
-                        "Double-tap to lock screen (without disabling fingerprint/face unlock) and swipe-down notifications use BoringLauncher's Accessibility Gesture Service. BoringLauncher never reads screen content."
+                        "Swipe-down notification shade expansion on this Android version requires BoringLauncher's optional Accessibility Gesture Service (screen lock uses Device Admin instead). Note: payment apps such as GPay may restrict payments while any Accessibility service is enabled."
                     )
                 },
                 confirmButton = {
@@ -2772,6 +2819,7 @@ private fun HomeGridPage(
     isTorchOn: Boolean,
     torchAvailable: Boolean,
     wallpaperSourceLabel: String?,
+    nextWallpaperPreview: androidx.compose.ui.graphics.ImageBitmap?,
     isWallpaperBusy: Boolean,
     mediaSnapshot: MediaPlaybackSnapshot,
     usageState: UsageSummaryState,
@@ -3182,6 +3230,7 @@ private fun HomeGridPage(
 
                                 BuiltinWidgetType.NEXT_WALLPAPER -> NextWallpaperWidgetCard(
                                     sourceLabel = wallpaperSourceLabel,
+                                    previewBitmap = nextWallpaperPreview,
                                     isBusy = isWallpaperBusy,
                                     isMoveSource = isMoveSource,
                                     transparentBackground = widgetAppearance.transparentBackground,
@@ -3282,6 +3331,7 @@ private fun HomeGridPage(
                                     isTorchOn = isTorchOn,
                                     torchAvailable = torchAvailable,
                                     wallpaperSourceLabel = wallpaperSourceLabel,
+                                    nextWallpaperPreview = nextWallpaperPreview,
                                     isWallpaperBusy = isWallpaperBusy,
                                     mediaSnapshot = mediaSnapshot,
                                     usageState = usageState,

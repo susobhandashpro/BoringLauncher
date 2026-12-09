@@ -33,7 +33,7 @@
 | UI Framework | Jetpack Compose (BOM `2026.09.00`), Material 3 `1.5.0` (Expressive APIs), `material-icons-extended` `1.7.8` |
 | Persistence | Room `2.8.5` (`BoringDatabase` **version 8**, exported schemas), Preferences DataStore `1.1.7` |
 | Background & Lifecycle | WorkManager `2.12.0`, Lifecycle Runtime/Compose `2.11.0`, Coroutines Android `1.10.2` |
-| Current Release Baseline | `versionName = "0.6.3"`, `versionCode = 12` (`48/48` `testDebugUnitTest` + signed `:app:assembleRelease` `BoringLauncher.apk` verified) |
+| Current Release Baseline | `versionName = "0.6.3-admin"` (`exp/device-admin-lock` branch), `versionCode = 12` (`53/53` `testDebugUnitTest` + signed `:app:assembleRelease` `BoringLauncher.apk` verified) |
 
 ---
 
@@ -52,7 +52,7 @@
 | `data/wallpaper/` | `WallpaperEngine`, `WallpaperPlanner`, `WallpaperRotationWorker` (Manual auto-reset + SAF Local folders + Muzei/Backdrops hub + blurred Frosted backdrop generator). |
 | `data/notifications/` & `data/usage/` & `data/media/` | `ShelfNotificationTracker` (`NotificationListenerService` for notification stacks), `UsageStatsRepository` (`UsageStatsAggregator` + `ForegroundPackageTracker`), `AppLockManager`, `MediaPlaybackController`. |
 | `data/widgets/` & `data/workspace/` | `LauncherWidgetHost`, `WidgetFootprintCalculator`, `LauncherWorkspaceRepository`. |
-| `system/` | `AppLockMonitorService` (Usage-Access outside-launcher App Lock monitor without Accessibility), `BoringAccessibilityService` (optional biometric-safe Lock Screen & Notification Shade gestures only), `MinimalSoundController` (`AudioManager` / DND Policy), `TorchController`, `MinimalSystemActions` (`openDefaultBrowserSearch`). |
+| `system/` | `AppLockMonitorService` (Usage-Access outside-launcher App Lock monitor without Accessibility), `BoringDeviceAdminReceiver` (`force-lock` Device Admin screen lock avoiding Accessibility), `BoringAccessibilityService` (optional Notification Shade swipe fallback only), `MinimalSoundController` (`AudioManager` / DND Policy), `TorchController`, `MinimalSystemActions` (`openDefaultBrowserSearch`). |
 | `ui/home/` & `ui/shelf/` & `ui/folders/` & `ui/drawer/` | Home grid/dock/immediate-hold quick options/drag-drop/edge-resize, Left Shelf (`LeftShelfPage`), hero Folders, Categorized & A–Z Drawer with curved letter rail & `CategoryOrganizerSheet`. |
 | `ui/minimal/` | Four-screen Minimal & Focus experience (`MinimalShell`, `MinimalClockSoundScreen`, `MinimalEssentialsScreen`, `MinimalAppsScreen`, `MinimalFocusScreen` with per-app limits, `MinimalComponents`, `MinimalTheme`). |
 | `ui/widgets/` | `BuiltinWidgets` (`Search`, `Clock`, `QuickActions`, `ScribblePad`, `PhotoSlider`, `NextWallpaper`, `MediaPlayer`, all-apps `ScreenTime`), `ClockWidgetFaces`, `ReferenceClockFaces` (`Bubble Time`, `Bold Day`), `HostedAppWidgetCard`, `WidgetStackCard`, `WidgetPickerSheet`, `WidgetActionSheet`. |

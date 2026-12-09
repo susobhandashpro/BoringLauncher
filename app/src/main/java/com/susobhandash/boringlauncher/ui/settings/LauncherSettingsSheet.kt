@@ -11,6 +11,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -65,6 +66,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -78,6 +80,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -154,6 +158,7 @@ fun LauncherSettingsSheet(
     iconPackManager: IconPackManager,
     wallpaperEngine: WallpaperEngine,
     isDefaultHome: Boolean,
+    isDeviceAdminActive: Boolean,
     isAccessibilityEnabled: Boolean,
     onSelectSurfaceStyle: (SurfaceStyle) -> Unit,
     onSetReducedEffects: (Boolean) -> Unit,
@@ -193,6 +198,8 @@ fun LauncherSettingsSheet(
     onSetSwipeDownNotifications: (Boolean) -> Unit,
     onCreateEmptyFolder: () -> Unit,
     onOpenWidgetPicker: () -> Unit,
+    onRequestDeviceAdmin: () -> Unit,
+    onDeactivateDeviceAdmin: () -> Unit,
     onOpenAccessibilitySettings: () -> Unit,
     onRequestDefaultHome: () -> Unit,
     onOpenHomeSettings: () -> Unit,
@@ -206,6 +213,7 @@ fun LauncherSettingsSheet(
     onImportBackup: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val context = LocalContext.current
     val tokens = BoringThemeTokens.surfaces
     val iconPacks by produceState<List<IconPackInfo>>(initialValue = emptyList()) {
         value = withContext(Dispatchers.IO) { iconPackManager.discoverIconPacks() }
@@ -217,6 +225,7 @@ fun LauncherSettingsSheet(
         val uri = preferences.wallpaperFolderUri
         value = if (uri.isNullOrBlank()) 0 else wallpaperEngine.listImagesInFolder(uri).size
     }
+    val nextWallpaperPreview by wallpaperEngine.nextWallpaperPreview.collectAsStateWithLifecycle()
     val muzeiProviders by produceState<List<MuzeiProviderInfo>>(initialValue = emptyList()) {
         value = withContext(Dispatchers.IO) { wallpaperEngine.discoverMuzeiProviders() }
     }
@@ -1059,6 +1068,18 @@ fun LauncherSettingsSheet(
                                     )
                                 }
                             }
+                            OutlinedButton(
+                                onClick = {
+                                    val launchIntent = context.packageManager
+                                        .getLaunchIntentForPackage("net.nurik.roman.muzei")
+                                    if (launchIntent != null) {
+                                        runCatching { context.startActivity(launchIntent) }
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Open Muzei App (Choose Source)")
+                            }
                         }
                     }
                 }
@@ -1102,6 +1123,50 @@ fun LauncherSettingsSheet(
                                 onClick = { onSelectWallpaperTarget(target) },
                                 label = { Text(target.displayName) }
                             )
+                        }
+                    }
+
+                    nextWallpaperPreview?.let { preview ->
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
+                            border = BorderStroke(
+                                1.dp,
+                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                            )
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Image(
+                                    bitmap = preview,
+                                    contentDescription = "Next wallpaper preview",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(width = 88.dp, height = 58.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Next wallpaper preview",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = if (preferences.wallpaperSourceMode == WallpaperSourceMode.MUZEI_PROVIDER) {
+                                            "Ready from ${preferences.wallpaperMuzeiLabel ?: "Muzei (Backdrops)"}"
+                                        } else {
+                                            "Ready from ${preferences.wallpaperFolderName ?: "Local Folder"}"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
                         }
                     }
 
@@ -1162,7 +1227,7 @@ fun LauncherSettingsSheet(
             // 5. Grid & Gestures
             SettingsAccordionCard(
                 title = "Grid & Gestures",
-                summary = "${storedGrid.columns}×${storedGrid.rows} • ${storedGrid.pageCount} pages • ${if (isAccessibilityEnabled) "Gestures active" else "Setup lock"}",
+                summary = "${storedGrid.columns}×${storedGrid.rows} • ${storedGrid.pageCount} pages • ${if (isDeviceAdminActive || isAccessibilityEnabled) "Lock active" else "Setup lock"}",
                 icon = Icons.Outlined.GridView,
                 expanded = expandedSection == SettingsSection.GRID_GESTURES,
                 cardBorder = tokens.cardBorder,
@@ -1202,7 +1267,7 @@ fun LauncherSettingsSheet(
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Double-tap empty home to lock", style = MaterialTheme.typography.bodyMedium)
                         Text(
-                            "Preserves fingerprint & face unlock",
+                            "Uses Device Admin (avoids Accessibility for GPay; may require PIN on unlock)",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1257,18 +1322,54 @@ fun LauncherSettingsSheet(
                     )
                 }
 
-                if (isAccessibilityEnabled) {
+                if (isDeviceAdminActive) {
                     Text(
-                        text = "Accessibility gesture service is active (optional, gestures only)",
+                        text = "Device Admin screen lock is active (no Accessibility required)",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary
                     )
+                    OutlinedButton(
+                        onClick = onDeactivateDeviceAdmin,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Deactivate Device Admin Lock")
+                    }
                 } else {
+                    OutlinedButton(
+                        onClick = onRequestDeviceAdmin,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Enable Device Admin Lock")
+                    }
+                }
+
+                if (isAccessibilityEnabled) {
+                    Text(
+                        text = "Accessibility Gesture Service is ON — disable in Accessibility Settings if GPay blocks payments (Device Admin handles lock without it).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
                     OutlinedButton(
                         onClick = onOpenAccessibilitySettings,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Enable Lock & Shade Gestures (Accessibility)")
+                        Text("Open Accessibility Settings")
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Optional shade gesture: Accessibility is OFF (recommended for GPay)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = onOpenAccessibilitySettings) {
+                            Text("Shade")
+                        }
                     }
                 }
             }

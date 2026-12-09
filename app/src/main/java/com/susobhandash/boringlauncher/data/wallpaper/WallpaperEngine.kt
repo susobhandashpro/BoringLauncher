@@ -57,9 +57,12 @@ class WallpaperEngine(
     private val preferencesRepository: LauncherPreferencesRepository
 ) {
     private val applyMutex = Mutex()
+    private val previewMutex = Mutex()
     private val backdropScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _frostedBackdrop = MutableStateFlow<ImageBitmap?>(null)
     val frostedBackdrop: StateFlow<ImageBitmap?> = _frostedBackdrop.asStateFlow()
+    private val _nextWallpaperPreview = MutableStateFlow<ImageBitmap?>(null)
+    val nextWallpaperPreview: StateFlow<ImageBitmap?> = _nextWallpaperPreview.asStateFlow()
     private val _wallpaperAmbientColors = MutableStateFlow<List<Color>>(emptyList())
     val wallpaperAmbientColors: StateFlow<List<Color>> = _wallpaperAmbientColors.asStateFlow()
 
@@ -68,9 +71,13 @@ class WallpaperEngine(
     @Volatile
     private var lastMuzeiFailureReason: String? = null
     @Volatile
+    private var lastMuzeiSourceHint: String? = null
+    @Volatile
     private var lastAppliedWallpaperId: Int = -1
     @Volatile
     private var lastInternalApplyRealtimeMs: Long = -1L
+    @Volatile
+    private var lastPreviewKey: String? = null
 
     private val colorsChangedListener = WallpaperManager.OnColorsChangedListener { colors, which ->
         if (which and WallpaperManager.FLAG_SYSTEM != 0) {
@@ -114,12 +121,13 @@ class WallpaperEngine(
     suspend fun diagnoseMuzeiProvider(authority: String): String? =
         withContext(Dispatchers.IO) {
             listMuzeiArtworks(authority)
-            lastMuzeiFailureReason
+            lastMuzeiFailureReason ?: lastMuzeiSourceHint
         }
 
     suspend fun listMuzeiArtworks(authority: String): List<WallpaperCandidate> =
         withContext(Dispatchers.IO) {
             lastMuzeiFailureReason = null
+            lastMuzeiSourceHint = null
             if (authority != MUZEI_PUBLIC_AUTHORITY) {
                 lastMuzeiFailureReason =
                     "Select Muzei (Backdrops) and choose Backdrops inside Muzei → Sources."
@@ -130,22 +138,43 @@ class WallpaperEngine(
             val artworkUri = Uri.withAppendedPath(baseUri, "artwork")
             val queryUris = listOf(artworkUri, baseUri)
             val candidates = mutableListOf<WallpaperCandidate>()
+            val observedSources = linkedSetOf<String>()
             var securityDenied = false
 
             for (contentUri in queryUris) {
                 if (candidates.isNotEmpty()) break
-                when (queryProviderUri(contentUri, sourceFilter = null, out = candidates)) {
+                when (
+                    queryProviderUri(
+                        contentUri = contentUri,
+                        sourceFilter = null,
+                        out = candidates,
+                        observedSources = observedSources
+                    )
+                ) {
                     QueryStatus.SECURITY_DENIED -> securityDenied = true
                     QueryStatus.OK, QueryStatus.FAILED -> Unit
                 }
+            }
+
+            if (candidates.isEmpty() && !securityDenied) {
+                candidates += WallpaperCandidate(
+                    uriString = artworkUri.toString(),
+                    displayName = "Current Muzei artwork",
+                    subfolderTag = null
+                )
             }
 
             if (candidates.isEmpty()) {
                 lastMuzeiFailureReason = if (securityDenied) {
                     "Open Muzei → Sources → select Backdrops so Muzei syncs wallpapers, then tap Rotate Wallpaper Now."
                 } else {
-                    "Open Muzei → Sources → Backdrops to load artworks, or use Local Folder with downloaded Backdrops wallpapers."
+                    "Open Muzei → Sources → Backdrops to ensure readable artworks are cached, or use Local Folder."
                 }
+            } else if (observedSources.isNotEmpty() &&
+                observedSources.all { it.startsWith("com.google.android.apps.muzei.gallery") }
+            ) {
+                lastMuzeiSourceHint =
+                    "Muzei is currently set to My Photos (${candidates.size} gallery wallpapers). Open Muzei → Sources → choose Backdrops to feed Backdrops wallpapers."
             }
             candidates
         }
@@ -155,21 +184,28 @@ class WallpaperEngine(
     private fun queryProviderUri(
         contentUri: Uri,
         sourceFilter: String?,
-        out: MutableList<WallpaperCandidate>
+        out: MutableList<WallpaperCandidate>,
+        observedSources: MutableSet<String>? = null,
+        maxResults: Int = MAX_MUZEI_CANDIDATES
     ): QueryStatus = try {
+        val seenImageKeys = mutableSetOf<String>()
         context.contentResolver.query(contentUri, null, null, null, null)?.use { cursor ->
             val idCol = cursor.getColumnIndex("_id")
             val titleCol = cursor.getColumnIndex("title")
             val sourceCol = cursor.getColumnIndex("sourceComponentName")
             val componentCol = cursor.getColumnIndex("component_name")
             val persistentUriCol = cursor.getColumnIndex("persistent_uri")
-            val imageUriCol = cursor.getColumnIndex("image_uri")
+            val imageUriCamelCol = cursor.getColumnIndex("imageUri")
+            val imageUriSnakeCol = cursor.getColumnIndex("image_uri")
             val dataCol = cursor.getColumnIndex("_data")
-            while (cursor.moveToNext() && out.size < MAX_MUZEI_CANDIDATES) {
-                if (sourceFilter != null) {
-                    val src = (if (sourceCol >= 0) cursor.getString(sourceCol) else null)
-                        ?: (if (componentCol >= 0) cursor.getString(componentCol) else null)
-                    if (src != null && !src.startsWith(sourceFilter)) continue
+            while (cursor.moveToNext() && out.size < maxResults) {
+                val src = (if (sourceCol >= 0) cursor.getString(sourceCol) else null)
+                    ?: (if (componentCol >= 0) cursor.getString(componentCol) else null)
+                if (sourceFilter != null && src != null && !src.startsWith(sourceFilter)) {
+                    continue
+                }
+                if (!src.isNullOrBlank()) {
+                    observedSources?.add(src)
                 }
                 val rowId = if (idCol >= 0) cursor.getLong(idCol) else -1L
                 val title = if (titleCol >= 0) cursor.getString(titleCol) else null
@@ -179,8 +215,17 @@ class WallpaperEngine(
                     null
                 }
                 val persistent = if (persistentUriCol >= 0) cursor.getString(persistentUriCol) else null
-                val imageUri = if (imageUriCol >= 0) cursor.getString(imageUriCol) else null
+                val imageUri = (if (imageUriCamelCol >= 0) cursor.getString(imageUriCamelCol) else null)
+                    ?: (if (imageUriSnakeCol >= 0) cursor.getString(imageUriSnakeCol) else null)
                 val dataPath = if (dataCol >= 0) cursor.getString(dataCol) else null
+
+                val dedupeKey = listOfNotNull(
+                    persistent?.takeIf { it.isNotBlank() },
+                    imageUri?.takeIf { it.isNotBlank() },
+                    dataPath?.takeIf { it.isNotBlank() },
+                    rowContentUri
+                ).firstOrNull() ?: continue
+                if (!seenImageKeys.add(dedupeKey)) continue
 
                 val resolvedUri = listOfNotNull(
                     rowContentUri,
@@ -243,6 +288,63 @@ class WallpaperEngine(
             ?: docId.substringAfterLast(':').substringAfterLast('/').ifEmpty { "Wallpaper folder" }
     }
 
+    suspend fun refreshNextWallpaperPreview(overridePrefs: LauncherPreferences? = null) =
+        withContext(Dispatchers.IO) {
+            previewMutex.withLock {
+                val prefs = overridePrefs ?: preferencesRepository.preferences.first()
+                if (prefs.wallpaperSourceMode == WallpaperSourceMode.MANUAL) {
+                    lastPreviewKey = null
+                    _nextWallpaperPreview.value = null
+                    return@withLock
+                }
+
+                val candidates = when (prefs.wallpaperSourceMode) {
+                    WallpaperSourceMode.MANUAL -> emptyList()
+                    WallpaperSourceMode.LOCAL_FOLDER -> {
+                        val folderUri = prefs.wallpaperFolderUri ?: return@withLock
+                        listImagesInFolder(folderUri)
+                    }
+                    WallpaperSourceMode.MUZEI_PROVIDER -> {
+                        val authority = prefs.wallpaperMuzeiAuthority ?: MUZEI_PUBLIC_AUTHORITY
+                        listMuzeiArtworks(authority)
+                    }
+                }
+                if (candidates.isEmpty()) {
+                    lastPreviewKey = null
+                    _nextWallpaperPreview.value = null
+                    return@withLock
+                }
+
+                val attempts = WallpaperPlanner.pickWallpaperAttemptOrder(
+                    candidates = candidates,
+                    mode = prefs.wallpaperScheduleMode,
+                    hourOfDay = LocalTime.now().hour,
+                    lastIndex = prefs.wallpaperLastIndex,
+                    forceAdvanceInSameSlot = true,
+                    lastSlot = prefs.wallpaperLastSlot
+                )
+                val firstCandidate = attempts.firstOrNull()?.candidate ?: return@withLock
+                val expectedKey = "${prefs.wallpaperSourceMode}|${firstCandidate.uriString}|${prefs.wallpaperLastIndex}"
+                if (expectedKey == lastPreviewKey && _nextWallpaperPreview.value != null) {
+                    return@withLock
+                }
+
+                for (attempt in attempts.take(6)) {
+                    val thumb = decodeScaledBitmap(
+                        uri = Uri.parse(attempt.candidate.uriString),
+                        maxDimPx = NEXT_PREVIEW_MAX_DIM_PX
+                    )
+                    if (thumb != null) {
+                        lastPreviewKey = expectedKey
+                        _nextWallpaperPreview.value = thumb.asImageBitmap()
+                        return@withLock
+                    }
+                }
+                lastPreviewKey = null
+                _nextWallpaperPreview.value = null
+            }
+        }
+
     suspend fun applyNextWallpaper(forceAdvance: Boolean): Result<String> = withContext(Dispatchers.IO) {
         applyMutex.withLock {
             val prefs = preferencesRepository.preferences.first()
@@ -300,20 +402,36 @@ class WallpaperEngine(
                 return@withLock Result.failure(IllegalStateException(errMsg))
             }
 
-            val pick = WallpaperPlanner.pickNextWallpaper(
+            val attempts = WallpaperPlanner.pickWallpaperAttemptOrder(
                 candidates = candidates,
                 mode = prefs.wallpaperScheduleMode,
                 hourOfDay = currentHour,
                 lastIndex = prefs.wallpaperLastIndex,
                 forceAdvanceInSameSlot = forceAdvance,
                 lastSlot = prefs.wallpaperLastSlot
-            ) ?: return@withLock Result.failure(IllegalStateException("Unable to select wallpaper"))
+            )
+            if (attempts.isEmpty()) {
+                return@withLock Result.failure(IllegalStateException("Unable to select wallpaper"))
+            }
 
-            val uri = Uri.parse(pick.candidate.uriString)
-            val bitmap = decodeScaledBitmap(uri)
-                ?: return@withLock Result.failure(
-                    IllegalStateException("Could not decode ${pick.candidate.displayName}")
-                )
+            var pick: WallpaperPick? = null
+            var bitmap: Bitmap? = null
+            for (attempt in attempts) {
+                val decoded = decodeScaledBitmap(Uri.parse(attempt.candidate.uriString))
+                if (decoded != null) {
+                    pick = attempt
+                    bitmap = decoded
+                    break
+                }
+            }
+            if (pick == null || bitmap == null) {
+                val msg = if (prefs.wallpaperSourceMode == WallpaperSourceMode.MUZEI_PROVIDER) {
+                    "No readable Muzei artwork files available (${attempts.size} checked)"
+                } else {
+                    "Could not decode ${attempts.first().candidate.displayName}"
+                }
+                return@withLock Result.failure(IllegalStateException(msg))
+            }
 
             val wallpaperManager = WallpaperManager.getInstance(context)
             val flags = when (prefs.wallpaperTarget) {
@@ -370,7 +488,50 @@ class WallpaperEngine(
             }
             bitmap.recycle()
 
+            val updatedPrefs = prefs.copy(
+                wallpaperLastSlot = pick.slotTag,
+                wallpaperLastIndex = pick.indexInPool,
+                wallpaperLastAppliedEpochMs = nowMs
+            )
+            lastPreviewKey = null
+            backdropScope.launch {
+                previewMutex.withLock {
+                    runCatching { refreshNextWallpaperPreviewFromCandidates(candidates, updatedPrefs) }
+                }
+            }
+
             Result.success("Applied ${pick.candidate.displayName}")
+        }
+    }
+
+    private fun refreshNextWallpaperPreviewFromCandidates(
+        candidates: List<WallpaperCandidate>,
+        prefs: LauncherPreferences
+    ) {
+        if (candidates.isEmpty() || prefs.wallpaperSourceMode == WallpaperSourceMode.MANUAL) {
+            _nextWallpaperPreview.value = null
+            return
+        }
+        val attempts = WallpaperPlanner.pickWallpaperAttemptOrder(
+            candidates = candidates,
+            mode = prefs.wallpaperScheduleMode,
+            hourOfDay = LocalTime.now().hour,
+            lastIndex = prefs.wallpaperLastIndex,
+            forceAdvanceInSameSlot = true,
+            lastSlot = prefs.wallpaperLastSlot
+        )
+        val firstCandidate = attempts.firstOrNull()?.candidate ?: return
+        val expectedKey = "${prefs.wallpaperSourceMode}|${firstCandidate.uriString}|${prefs.wallpaperLastIndex}"
+        for (attempt in attempts.take(6)) {
+            val thumb = decodeScaledBitmap(
+                uri = Uri.parse(attempt.candidate.uriString),
+                maxDimPx = NEXT_PREVIEW_MAX_DIM_PX
+            )
+            if (thumb != null) {
+                lastPreviewKey = expectedKey
+                _nextWallpaperPreview.value = thumb.asImageBitmap()
+                return
+            }
         }
     }
 
@@ -422,7 +583,7 @@ class WallpaperEngine(
         )
     }
 
-    private fun decodeScaledBitmap(uri: Uri): Bitmap? {
+    private fun decodeScaledBitmap(uri: Uri, maxDimPx: Int = MAX_WALLPAPER_DIM_PX): Bitmap? {
         val scheme = uri.scheme?.lowercase()
         if (scheme == "http" || scheme == "https") {
             return null
@@ -434,8 +595,8 @@ class WallpaperEngine(
             ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
                 decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
                 val maxSide = max(info.size.width, info.size.height)
-                if (maxSide > MAX_WALLPAPER_DIM_PX) {
-                    val scale = MAX_WALLPAPER_DIM_PX.toFloat() / maxSide.toFloat()
+                if (maxSide > maxDimPx) {
+                    val scale = maxDimPx.toFloat() / maxSide.toFloat()
                     decoder.setTargetSize(
                         (info.size.width * scale).toInt().coerceAtLeast(1),
                         (info.size.height * scale).toInt().coerceAtLeast(1)
@@ -449,18 +610,18 @@ class WallpaperEngine(
         return runCatching {
             context.contentResolver.openInputStream(uri)?.use { stream ->
                 val bytes = stream.readBytes()
-                decodeSampledBytes(bytes)
+                decodeSampledBytes(bytes, maxDimPx)
             }
         }.getOrNull()
     }
 
-    private fun decodeSampledBytes(bytes: ByteArray): Bitmap? {
+    private fun decodeSampledBytes(bytes: ByteArray, maxDimPx: Int = MAX_WALLPAPER_DIM_PX): Bitmap? {
         if (bytes.isEmpty()) return null
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         val maxSide = max(bounds.outWidth, bounds.outHeight)
         var sampleSize = 1
-        while (maxSide / sampleSize > MAX_WALLPAPER_DIM_PX * 2) {
+        while (maxSide / sampleSize > maxDimPx * 2) {
             sampleSize *= 2
         }
         val opts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
@@ -520,7 +681,7 @@ class WallpaperEngine(
     private fun updateAmbientColorsFrom(colors: android.app.WallpaperColors?) {
         if (colors == null) return
         val palette = listOfNotNull(
-            colors.primaryColor?.toArgb()?.let(::Color),
+            colors.primaryColor.toArgb().let(::Color),
             colors.secondaryColor?.toArgb()?.let(::Color),
             colors.tertiaryColor?.toArgb()?.let(::Color)
         ).distinct()
@@ -655,11 +816,18 @@ class WallpaperEngine(
     private fun tryCaptureMuzeiProviderBackdrop(): Boolean {
         val artworkUri = Uri.parse("content://$MUZEI_PUBLIC_AUTHORITY/artwork")
         val candidates = mutableListOf<WallpaperCandidate>()
-        queryProviderUri(artworkUri, sourceFilter = null, out = candidates)
-        val first = candidates.firstOrNull() ?: return false
-        val bmp = decodeScaledBitmap(Uri.parse(first.uriString)) ?: return false
-        cacheFrostedBackdrop(bmp)
-        bmp.recycle()
+        queryProviderUri(artworkUri, sourceFilter = null, out = candidates, maxResults = 4)
+        for (candidate in candidates) {
+            val bmp = decodeScaledBitmap(Uri.parse(candidate.uriString))
+            if (bmp != null) {
+                cacheFrostedBackdrop(bmp)
+                bmp.recycle()
+                return true
+            }
+        }
+        val liveBmp = decodeScaledBitmap(artworkUri) ?: return false
+        cacheFrostedBackdrop(liveBmp)
+        liveBmp.recycle()
         return true
     }
 
@@ -763,7 +931,8 @@ class WallpaperEngine(
         private const val FROSTED_BACKDROP_FILE = "frosted_backdrop.jpg"
         private const val WORK_NAME = "boring_launcher_wallpaper_rotation"
         private const val MAX_WALLPAPER_DIM_PX = 2560
-        private const val MAX_MUZEI_CANDIDATES = 200
+        private const val NEXT_PREVIEW_MAX_DIM_PX = 320
+        private const val MAX_MUZEI_CANDIDATES = 48
         private const val MIN_AUTO_SWITCH_COOLDOWN_MS = 120_000L // 2 minutes anti-bounce guard
         private const val INTERVAL_TOLERANCE_MS = 120_000L // 2 minutes WorkManager jitter margin
     }

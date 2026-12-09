@@ -93,6 +93,23 @@ class WallpaperPlannerTest {
     }
 
     @Test
+    fun pickWallpaperAttemptOrder_wrapsThroughAllCandidatesSoBrokenItemNeverTrapsIndex() {
+        val candidates = listOf(
+            WallpaperCandidate("u1", "SameTitle"),
+            WallpaperCandidate("u2", "SameTitle"),
+            WallpaperCandidate("u3", "SameTitle")
+        )
+        val order = WallpaperPlanner.pickWallpaperAttemptOrder(
+            candidates = candidates,
+            mode = WallpaperScheduleMode.INTERVAL,
+            hourOfDay = 12,
+            lastIndex = 0
+        )
+        assertEquals(listOf("u2", "u3", "u1"), order.map { it.candidate.uriString })
+        assertEquals(listOf(1, 2, 0), order.map { it.indexInPool })
+    }
+
+    @Test
     fun syncDecider_ignoresColorsCallbackOnRestartWhenSystemIdUnchanged() {
         val decision = WallpaperSyncDecider.evaluate(
             sourceMode = com.susobhandash.boringlauncher.core.model.WallpaperSourceMode.MUZEI_PROVIDER,

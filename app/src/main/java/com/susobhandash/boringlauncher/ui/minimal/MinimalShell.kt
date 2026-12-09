@@ -127,6 +127,7 @@ fun MinimalShell(
     onLaunchAppShortcut: (AppShortcutItem) -> Unit,
     onOpenNotification: (ActiveNotificationItem) -> Unit,
     onReturnToRegularLauncher: () -> Unit,
+    onRequestDeviceAdmin: () -> Unit = {},
     onRequestDefaultHome: () -> Unit
 ) {
     val context = LocalContext.current
@@ -396,15 +397,15 @@ fun MinimalShell(
                     },
                     onSetCalculatorApp = onSetCalculatorApp,
                     onLockScreen = {
-                        if (!LauncherSystemActions.lockScreen()) {
+                        if (!LauncherSystemActions.lockScreen(context)) {
                             scope.launch {
                                 val result = snackbarHostState.showSnackbar(
-                                    message = "Enable Accessibility Service to lock the screen",
-                                    actionLabel = "Settings",
+                                    message = "Enable Device Admin to lock the screen",
+                                    actionLabel = "Enable",
                                     withDismissAction = true
                                 )
                                 if (result == SnackbarResult.ActionPerformed) {
-                                    LauncherSystemActions.openAccessibilitySettings(context)
+                                    onRequestDeviceAdmin()
                                 }
                             }
                         }

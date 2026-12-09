@@ -123,6 +123,9 @@ class MainActivity : ComponentActivity() {
             var isDefaultHome by remember {
                 mutableStateOf(roleManager?.isRoleHeld(RoleManager.ROLE_HOME) == true)
             }
+            var isDeviceAdminActive by remember {
+                mutableStateOf(LauncherSystemActions.isDeviceAdminActive(this@MainActivity))
+            }
             var isAccessibilityEnabled by remember {
                 mutableStateOf(LauncherSystemActions.isAccessibilityEnabled(this@MainActivity))
             }
@@ -205,6 +208,7 @@ class MainActivity : ComponentActivity() {
             val triggerValue = resumeCheckTrigger.value
             LaunchedEffect(triggerValue) {
                 isDefaultHome = roleManager?.isRoleHeld(RoleManager.ROLE_HOME) == true
+                isDeviceAdminActive = LauncherSystemActions.isDeviceAdminActive(this@MainActivity)
                 isAccessibilityEnabled = LauncherSystemActions.isAccessibilityEnabled(this@MainActivity)
                 mediaPlaybackController.refresh()
                 ShelfNotificationTracker.refreshSnapshotIfConnected(this@MainActivity)
@@ -343,6 +347,12 @@ class MainActivity : ComponentActivity() {
                 contract = ActivityResultContracts.StartActivityForResult()
             ) {
                 isDefaultHome = roleManager?.isRoleHeld(RoleManager.ROLE_HOME) == true
+            }
+
+            val deviceAdminLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.StartActivityForResult()
+            ) {
+                isDeviceAdminActive = LauncherSystemActions.isDeviceAdminActive(this@MainActivity)
             }
 
             val bindWidgetLauncher = rememberLauncherForActivityResult(
@@ -531,6 +541,17 @@ class MainActivity : ComponentActivity() {
                                 )
                             }
                         },
+                        onRequestDeviceAdmin = {
+                            val started = runCatching {
+                                deviceAdminLauncher.launch(
+                                    LauncherSystemActions.createAddDeviceAdminIntent(this@MainActivity)
+                                )
+                                true
+                            }.getOrDefault(false)
+                            if (!started) {
+                                LauncherSystemActions.openDeviceAdminSettings(this@MainActivity)
+                            }
+                        },
                         onRequestDefaultHome = {
                             if (roleManager != null &&
                                 roleManager.isRoleAvailable(RoleManager.ROLE_HOME) &&
@@ -607,6 +628,7 @@ class MainActivity : ComponentActivity() {
                         mediaPlaybackController = mediaPlaybackController,
                         resumeTick = triggerValue,
                         isDefaultHome = isDefaultHome,
+                        isDeviceAdminActive = isDeviceAdminActive,
                         isAccessibilityEnabled = isAccessibilityEnabled,
                         onSelectSurfaceStyle = { style ->
                             scope.launch { preferencesRepository.setSurfaceStyle(style) }
@@ -771,6 +793,21 @@ class MainActivity : ComponentActivity() {
                                 pendingWidgetBind = request
                                 bindWidgetLauncher.launch(widgetHost.createBindIntent(widgetId, entry.info))
                             }
+                        },
+                        onRequestDeviceAdmin = {
+                            val started = runCatching {
+                                deviceAdminLauncher.launch(
+                                    LauncherSystemActions.createAddDeviceAdminIntent(this@MainActivity)
+                                )
+                                true
+                            }.getOrDefault(false)
+                            if (!started) {
+                                LauncherSystemActions.openDeviceAdminSettings(this@MainActivity)
+                            }
+                        },
+                        onDeactivateDeviceAdmin = {
+                            LauncherSystemActions.deactivateDeviceAdmin(this@MainActivity)
+                            isDeviceAdminActive = LauncherSystemActions.isDeviceAdminActive(this@MainActivity)
                         },
                         onOpenAccessibilitySettings = {
                             LauncherSystemActions.openAccessibilitySettings(this@MainActivity)

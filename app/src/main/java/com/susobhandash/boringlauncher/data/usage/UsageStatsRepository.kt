@@ -3,6 +3,7 @@ package com.susobhandash.boringlauncher.data.usage
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import com.susobhandash.boringlauncher.system.LauncherSystemActions
 import kotlinx.coroutines.Dispatchers
@@ -68,6 +69,7 @@ object UsageStatsAggregator {
         var isInteractive = true
         var isKeyguardShowing = false
         var lastResumedPkg: String? = null
+        var midnightContinuationEligible = true
 
         fun addInterval(pkg: String, rawStartMs: Long, rawEndMs: Long) {
             if (pkg in excludedPackages) return
@@ -102,6 +104,7 @@ object UsageStatsAggregator {
                 TYPE_SCREEN_NON_INTERACTIVE -> {
                     closeAllOpenIntervals(ts)
                     isInteractive = false
+                    midnightContinuationEligible = false
                 }
 
                 TYPE_SCREEN_INTERACTIVE -> {
@@ -112,6 +115,7 @@ object UsageStatsAggregator {
                 TYPE_KEYGUARD_SHOWN -> {
                     closeAllOpenIntervals(ts)
                     isKeyguardShowing = true
+                    midnightContinuationEligible = false
                 }
 
                 TYPE_KEYGUARD_HIDDEN -> {
@@ -122,6 +126,7 @@ object UsageStatsAggregator {
                 TYPE_DEVICE_SHUTDOWN, TYPE_DEVICE_STARTUP -> {
                     closeAllOpenIntervals(ts)
                     resumedComponentsByPkg.clear()
+                    midnightContinuationEligible = false
                     if (ev.eventType == TYPE_DEVICE_STARTUP) {
                         isInteractive = true
                         isKeyguardShowing = false
@@ -134,6 +139,7 @@ object UsageStatsAggregator {
                     val componentKey = "$pkg/${ev.className.orEmpty()}"
                     seenAnyStart += componentKey
                     lastResumedPkg = pkg
+                    midnightContinuationEligible = false
                     val activeSet = resumedComponentsByPkg.getOrPut(pkg) { HashSet() }
                     activeSet += componentKey
                     if (pkg !in excludedPackages && isInteractive && !isKeyguardShowing && pkg !in pkgOpenSince) {
@@ -155,12 +161,14 @@ object UsageStatsAggregator {
                         }
                     } else if (activeSet == null &&
                         !wasInSeen &&
+                        midnightContinuationEligible &&
                         ev.timestampMs >= startOfTodayMs &&
                         pkg !in excludedPackages &&
                         isInteractive &&
                         !isKeyguardShowing
                     ) {
-                        // App was already open across midnight before the lookback window.
+                        // App was already uninterruptedly in foreground across midnight before the lookback window.
+                        midnightContinuationEligible = false
                         seenAnyStart += componentKey
                         addInterval(pkg, startOfTodayMs, ts)
                     }
@@ -317,7 +325,7 @@ class UsageStatsRepository(private val context: Context) {
             readEvents(manager, queryStartMs, nowMs)
         }.getOrNull() ?: return@withContext emptyMap()
 
-        val excluded = setOf(context.packageName, "com.android.systemui")
+        val excluded = buildExcludedPackages()
         UsageStatsAggregator.aggregateToday(
             events = rawEvents,
             startOfTodayMs = startOfTodayMs,
@@ -355,7 +363,7 @@ class UsageStatsRepository(private val context: Context) {
             )
         }
 
-        val excluded = setOf(context.packageName, "com.android.systemui")
+        val excluded = buildExcludedPackages()
         val totalsByPkg = UsageStatsAggregator.aggregateToday(
             events = rawEvents,
             startOfTodayMs = startOfTodayMs,
@@ -385,6 +393,21 @@ class UsageStatsRepository(private val context: Context) {
             entries = entries,
             scopeNote = scopeNote
         )
+    }
+
+    private fun buildExcludedPackages(): Set<String> {
+        val homeLaunchers = runCatching {
+            val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            context.packageManager.queryIntentActivities(
+                homeIntent,
+                PackageManager.ResolveInfoFlags.of(0)
+            ).mapNotNull { it.activityInfo?.packageName?.takeIf { pkg -> pkg.isNotBlank() } }
+        }.getOrDefault(emptyList())
+        return buildSet {
+            add(context.packageName)
+            add("com.android.systemui")
+            addAll(homeLaunchers)
+        }
     }
 
     private fun readEvents(

@@ -408,3 +408,33 @@ Detailed record of completed phases, UX/usability passes, and verified build mil
 - `./gradlew.bat :app:assembleRelease --no-daemon --console=plain` (`versionCode = 12`, `versionName = "0.6.3"`): **`BUILD SUCCESSFUL`** (`lintVitalRelease` passed; `isMinifyEnabled = false`; `application-debuggable` absent).
 - Release APK: `app/build/outputs/apk/release/BoringLauncher.apk` (**53,966,658 bytes**, SHA-256 `DC366E5C32A61ABDB92E4D717C2D2A863AD789FA3C5B16A5D3839B6FA105F07D`, `apksigner verify` APK Signature Scheme v2 `Verifies` with the existing release certificate).
 - `aapt2 dump badging` & `aapt2 dump permissions` verified (`versionCode='12'`, `versionName='0.6.3'`, `INTERNET` and location permissions absent). Manual device installation and runtime verification deferred to the owner.
+
+---
+
+## v0.6.3-admin (`exp/device-admin-lock` Branch) — Device Admin Screen Lock Trial Without Accessibility (`2026-12-09`)
+
+**Implemented on isolated branch `exp/device-admin-lock` (off `main` commit `15a37d5`):**
+- **Minimal Device Admin Lock (`BoringDeviceAdminReceiver.kt`, `device_admin_policies.xml`, `ScreenLockPlanner.kt`, `BoringAccessibilityService.kt`, `AndroidManifest.xml`, `strings.xml`, `ScreenLockPlannerTest.kt`):**
+  - Added `BoringDeviceAdminReceiver` with `<force-lock />` policy only, `ScreenLockPlanner` preferring `DevicePolicyManager.lockNow()` over Accessibility, and one-tap **Enable / Deactivate Device Admin Lock** helpers in `LauncherSystemActions`.
+  - Updated `expandNotifications(context)` + `EXPAND_STATUS_BAR` permission to try `StatusBarManager.expandNotificationsPanel()` without Accessibility first on supporting OEM ROMs, leaving `BoringAccessibilityService` strictly optional for shade expansion only.
+- **Settings, Home & Minimal Prompts (`MainActivity.kt`, `HomeShellScreen.kt`, `MinimalShell.kt`, `LauncherSettingsSheet.kt`, `app/build.gradle.kts`):**
+  - Prompted for **Device Admin Lock** (noting potential OS/OEM PIN/pattern unlock behavior) on double-tap empty home, Home Quick Actions Lock, Shelf Lock, and Minimal Essentials Lock instead of Accessibility.
+  - Added clear `Deactivate Device Admin Lock` control (for frictionless branch rollback/uninstall) and explicit GPay warning if Accessibility remains enabled.
+  - Kept `versionCode = 12` (`versionName = "0.6.3-admin"`) for bidirectional `adb install -r` switching with `main` Build 12 (`v0.6.3`).
+- **Muzei Stale-Row & Decode-Trap Fix (`WallpaperEngine.kt`, `WallpaperPlanner.kt`, `WallpaperPlannerTest.kt`):**
+  - Diagnosed on-device via `content query`/`read` on `content://com.google.android.apps.muzei/artwork`: stale history rows (throwing `FileNotFoundException` while sharing `"From your gallery"` titles and duplicate `gallery.art` URIs) caused `applyNextWallpaper` to fail and leave `wallpaperLastIndex` trapped on the same row.
+  - Deduplicated Muzei candidates by `imageUri`, filtered unreadable entries via `openAssetFileDescriptor` (`isContentUriReadable`) with live `content://com.google.android.apps.muzei/artwork` fallback, and added `WallpaperPlanner.pickWallpaperAttemptOrder(...)` so `applyNextWallpaper` skips past any undecodable candidate cleanly.
+- **Next Wallpaper Thumbnail Preview & Active-Source Diagnostic (`WallpaperEngine.kt`, `BuiltinWidgets.kt`, `WidgetStackCard.kt`, `HomeShellScreen.kt`, `LauncherSettingsSheet.kt`):**
+  - Added reactive `nextWallpaperPreview` (`320px` scaled thumbnail) displayed directly on `NextWallpaperWidgetCard` (including inside `WidgetStackCard`) and above **Rotate Wallpaper Now** in Settings for both Muzei and Local Folder.
+  - Detected when Muzei's active provider is still `com.google.android.apps.muzei.gallery.art` (`My Photos`) instead of Backdrops, displaying a clear banner + **Open Muzei App (Choose Source)** button cleanly.
+- **Digital Wellbeing App-Usage Parity Fix (`UsageStatsRepository.kt`, `UsageStatsAggregatorTest.kt`):**
+  - Fixed phantom overnight continuation bug in `UsageStatsAggregator.aggregateToday` via `midnightContinuationEligible`: stray unseen `ACTIVITY_PAUSED`/`STOPPED` events after sleep/lock/app-resume cycles (verified against live 24h `dumpsys usagestats` where one news app was inflated by 522.6m) are no longer billed from `startOfTodayMs`.
+  - Excluded all `CATEGORY_HOME` home launchers in addition to `context.packageName` and `com.android.systemui`.
+
+- **Muzei Backdrops Spinner Fix & Preview Layout Refinement (`WallpaperEngine.kt`, `BuiltinWidgets.kt`, `LauncherSettingsSheet.kt`):**
+  - Removed the ~0.7–1.2s-per-row `openAssetFileDescriptor` loop from `queryProviderUri`, separated `previewMutex` from `applyMutex`, bounded backdrop fallback queries (`maxResults = 4`), launched post-apply preview refresh asynchronously, and widened the Next Wallpaper preview thumbnails (`56×38dp` compact, `72×46dp`/`86dp` widget, `88×58dp` Settings).
+
+### Experimental branch verification
+- `./gradlew.bat testDebugUnitTest lintVitalRelease :app:assembleRelease --no-daemon --console=plain`: **`BUILD SUCCESSFUL`** (16 unit-test suites / **53 tests**, **0 failures**, **0 errors**, **0 skipped**, including `ScreenLockPlannerTest`, expanded `WallpaperPlannerTest`, and expanded `UsageStatsAggregatorTest`).
+- Signed Release APK: `app/build/outputs/apk/release/BoringLauncher.apk` (**54,017,722 bytes**, SHA-256 `0BDE6C952BD26FC4D17D984B65F6F792DE09CFF330993150C791A36E2FB24210`, `apksigner verify` APK Signature Scheme v2 `Verifies`, `versionCode='12'`, `versionName='0.6.3-admin'`, `application-debuggable` absent, `INTERNET`/location permissions absent).
+- Installed on connected Pixel 8 (`adb install -r` -> `Success`, `pidof = 6585`, zero crashes); ready for live **Next Wallpaper** Backdrops tap verification.
