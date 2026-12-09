@@ -11,6 +11,21 @@ Living backlog for upcoming builds. Add items here as you test on your device, a
 
 ---
 
+## Build 14 (`v0.6.5`) — Stable Frosted material (2026-12-09; owner acceptance pending)
+
+- [ ] **Owner-reported issue:** Frosted widgets/folders become unreadable over light or mixed-light/dark wallpapers; the current per-position adaptive white/black glass polarity switch looks visually inconsistent. Owner reports other current functionality works as expected.
+- [ ] **Required outcome:** Preserve a convincing, coherent Frosted material and readable content across light, dark and mixed wallpapers. Update automatically for scheduled/manual wallpaper rotation, Muzei/Backdrops changes and external wallpaper changes. Preserve all other working features and settings.
+- **Investigation (source review only):** `FrostedContrastSolver` Option B changes glass/text polarity at `BRIGHT_GLASS_THRESHOLD = 0.22f`; local crop metrics are blended 70/30 with global metrics. `rememberFrostedLayerState` recomputes by backdrop/bounds, and current wallpaper colours and blurred backdrop are separate state flows. These support updates but can yield different per-card polarities and interim states. This is not evidence of runtime failure in the sync path.
+- **Recommendation for review, not yet approved/implemented:** Keep light/dark glass and ink polarity tied to the selected appearance; adapt material strength/tonal compression continuously rather than switching polarity per crop. Assess contrast after the full rendered material, including secondary text and inner layers. Synchronize backdrop/metrics under a wallpaper revision; discard stale asynchronous results, coalesce callbacks, use conservative fallback when pixels/blur are unavailable, and keep transitions contrast-safe. Verify crop mapping against wallpaper parallax/offsets. Exact visual values remain to be agreed.
+- **Scope status:** Implemented on `fix/stable-frosted-material`; signed Release built and installed in place on primary profile `user 0`. Owner acceptance remains pending. No unit tests or interactive/device validation performed; the initial standard Release assembly automatically ran its lintVital dependencies, and final assembly excluded lint tasks.
+
+- [x] **Stable glass family:** Light/dark appearance determines glass and ink polarity. Wallpaper no longer flips neighbouring cards between pearl and smoke. Actual crop RGB samples determine a continuous protective veil; local samples are no longer diluted with the global average.
+- [x] **Crisp text:** Removed shared wallpaper shadows/halos; base typography explicitly uses no shadow. Transparent-background widgets keep their transparency setting, which opts out of material contrast protection.
+- [x] **Automatic wallpaper updates:** Scheduled worker uses the same engine as manual rotation. MainActivity now observes one revisioned image/palette snapshot. Provider callbacks coalesce for 120ms; stale captures do not publish. Failed captures purge stale imagery and use a conservative fallback. New protection applies immediately; excess protection relaxes over 280ms (zero with reduced motion).
+- [x] **Release delivery:** `v0.6.5` / code `14`, 54,017,726 bytes, SHA-256 `210E172D55D8C786172C38B3A064EFDD28E25E942BF0C0F28A2D9EF46DAA5299`; matching installed release signer, four ABIs, non-debuggable, no INTERNET/location permissions. Installed via `adb install --user 0 -r`; package metadata confirms Build 14.
+- [ ] **Owner acceptance:** Bright, dark and mixed wallpapers; automatic local-folder rotation and Muzei/Backdrops changes; rapid successive changes; folder movement; primary/secondary/placeholder text; light/dark appearance and reduced effects. No runtime acceptance claimed.
+- [ ] **Deferred automated coverage:** Existing `FrostedContrastTest` includes assertions for the superseded Option-B polarity switching. Revise those and add snapshot/rotation coverage only when testing is authorized; do not report the previous Build 13 test count as Build 14 evidence.
+
 ## Build 13 (`v0.6.4` / Build `13`) — Merged from `exp/device-admin-lock`, Release-Signed & Device-Checked *(2026-12-09)*
 
 > **Scope & Verification:** Offline-only (`INTERNET` and Location permissions remain absent). Merged `exp/device-admin-lock` into `main` after owner on-device acceptance of GPay compatibility + Backdrops Next Wallpaper switching. `testDebugUnitTest` (**53/53 tests across 16 suites, 0 failures, 0 skipped**, including `ScreenLockPlannerTest` and expanded `WallpaperPlannerTest` / `UsageStatsAggregatorTest`), `lintVitalRelease`, signed `:app:assembleRelease` (`app/build/outputs/apk/release/BoringLauncher.apk`, **54,017,726 bytes**, SHA-256 `5973F9A91058F77C2960531AF557920261FB1444D474BD1C6BF2C7C0CC21B7E8`, APK Signature Scheme v2 verified), and `adb install -r` launch (`pid 7314`) completed.
@@ -360,3 +375,54 @@ Status: implemented in `v0.3.0` Build `5`; unit tests & Debug APK install comple
 - [x] **MM-04 Apps & Notifications:** Deduplicated, group-summary-aware active notification stack with app-count collapsed cards, expandable items & real content intents; typography-led A–Z app list with non-autofocused search, hidden-apps & Private Space preservation, and existing long-press action sheet.
 - [x] **MM-05 / MM-06 Appearance, Usage & Timed Focus:** Direct Light/Dark switcher, local-timezone `UsageStatsRepository` today foreground usage summary, timed Focus (`15m`/`25m`/`45m`/`60m`/`Custom`) hiding Screens 1–3, replacing the dock with a non-tappable `"Focusing · MM:SS"` status pill, concealing Focus notifications from both rendering & accessibility semantics until tapped, auto-re-concealing on background/lock/new session, and leaving calls/ringer/DND untouched.
 - [x] **Owner & device verification:** Verified on Pixel 6a (`v0.3.0` Build `5` installed in-place): Regular Drawer (`A–Z`/`Categories` tabs, rounded Category overflow menu, bordered `Edit Category` Save pill), all 4 Minimal Mode screens, AMOLED dark / eggshell light palettes, 48dp volume controls, Focus dock status pill & concealed notification semantics, and intact exit back to Regular Launcher with zero fatal logcat errors.
+
+### Build 14 owner follow-up — excessive dark tint (2026-12-09)
+
+- [ ] Owner reports light-blue wallpaper produces black-looking panels. Current-screen screenshot inspected with owner authorization: clock, wallpaper stack, quick actions, folder and dock appear as heavy dark teal surfaces rather than airy Frosted glass. This observation is limited to the current screen; automatic rotation has not been validated.
+- Source-review finding: when wallpaper pixels are unavailable, ambient-only metrics have no RGB veil requirement and the solver uses worst-case white/black protection. This can over-darken a moderate blue backdrop; existing container fills also layer over/under the veil. Runtime fallback selection has not been instrumented or confirmed.
+- Follow-up direction: reduce cumulative material opacity, use available ambient colour information to estimate protection rather than blanket worst-white smoke, preserve stable polarity and crisp shadow-free text, and reserve stronger protection for genuinely difficult text regions. Do not reintroduce per-card white/black polarity flips. Implementation pending.
+### Usage comparison requested during Frosted review (2026-12-09)
+
+- [ ] Current-screen comparison against Digital Wellbeing confirms some per-app figures match, while others and the daily total differ even after refreshing the launcher widget. Do not mark overall usage parity accepted. Exact screenshots/figures remain local in ignored `.artifacts/stable-frosted-build14/`; do not commit personal usage captures.
+- Owner criterion: matching system usage is sufficient; do not redesign the dashboard or change already-correct entries unnecessarily. Determine session accounting, filtering and rounding contributions before changing aggregation.
+- Scope: owner authorized this focused visual comparison; no automated tests or usage implementation changes performed during the comparison. Returned from Digital Wellbeing to the launcher.
+
+## Build 15 — Frosted colour and translucency refinement (2026-12-09)
+
+- [x] Owner approved correcting the excessive dark tint while retaining readable shadow-free text and automatic wallpaper updates. Working on `fix/stable-frosted-material`; usage tracking remains unchanged per owner direction.
+- [x] Fixed ambient-only contrast metrics to retain RGB-derived veil requirements. Previously the palette lost those requirements, activating pure-white fallback protection even when usable wallpaper colours existed.
+- [x] Reduced duplicate dark decorative fills; preserved the ambient wallpaper brightness instead of forcing fallback colours to HSV value .24; reduced fallback film strength and removed duplicate readability dim from the live translucent fallback. Pixel-backed crops still apply dim once to the sampled image.
+- [x] Retained source-image cache and Build14 revisioned image/palette publication for scheduled/manual rotation and external/provider callbacks; no new permissions or wallpaper changes requested.
+- [x] Signed Release Build15 v0.6.6 assembled without tests/lint; matching-signer primary-profile update installed via `adb install --user 0 -r`, package metadata verified. Current-screen inspection shows wallpaper colours passing through panels with crisp shadow-free text. The wallpaper had changed since the blue reference, so this is not a controlled before/after comparison on blue, nor proof of scheduled rotation. Broader bright/mixed-wallpaper acceptance remains pending.
+- **Usage acceptance:** Owner subsequently accepted usage tracking based on system app-activity details and directed focus back to Frosted. No usage calculation changes are in this delivery. Earlier discrepancy notes are comparison history, not a new requested usage fix.
+
+### Frosted reference clarification — 2026-12-09
+
+- [ ] **Owner rejects Build15 appearance on bright wallpaper:** current-screen capture shows smoky grey slabs instead of the requested frosted experience. Crisp text alone does not satisfy acceptance.
+- **Primary visual target:** long slider **track areas behind the bright thumb/fill** in new owner image 2. Use soft diffused wallpaper colour/light, a thin translucent film and restrained rims; avoid uniform grey/black surface replacement. Image 4 supports retaining broad spatial light/dark regions while removing detail through blur. No text shadows/halos, including those present in references.
+- Four supplied images saved unchanged under local Git-ignored `docs/designs/`; index: `docs/designs/FROSTED-REFERENCES.md`. These are visual references only, not verified claims about named products.
+- **Next refinement pending:** revise the backdrop/material and foreground strategy together rather than continuing to tune a fixed-white-text darkening veil. Preserve automatic rotation/source cache handling, privacy and all unrelated working features. No new build/install or source changes in this reference-recording step.
+
+## Build16 — Reference-led diffused glass (2026-12-09)
+
+- [x] Owner approved an incremental update based on the long slider tracks in reference image2; Build15 grey-slab look is not accepted.
+- [x] Replaced the base material strategy with prepared, blurred, linear-light tone-compressed wallpaper variants. Retain spatial colours/brightness instead of applying a uniform black veil across a card.
+- [x] Wallpaper-wide foreground selection with a dead band; local crops cannot flip polarity. Thin decorative film/rim, paired crisp text and no shadows. Preserve appearance of other themes, layout, usage, privacy and app data.
+- [x] Publish raw source, prepared glass variants and ambient palette together for automatic/manual wallpaper changes, including restored cached sources. Existing coalescing/stale-publication guards retained.
+- [x] Signed Release v0.6.7/code16 assembled, signature matched installed release and installed in place on primary profile `user 0`. Focused settled-screen capture shows pearl glass with diffused wallpaper colour and crisp dark text over the current bright wallpaper. No unit tests/lint or scheduled-wallpaper manipulation performed; broad mixed/bright/dark rotation acceptance remains owner-pending.
+
+### Build16 display-dim integration and handoff
+
+- [x] Glass preparation includes Home Readability Dim once, before linear-light tone compression. A distinct preference observer rebuilds prepared variants from the retained raw backdrop when dim changes; raw/prepared images, palette and the applied dim publish together. This avoids both an undimmed white cutout over dim wallpaper and double dimming.
+- Owner reported turning the previous 15% home dim off. Agent left it off and did not change wallpaper/layout. Current-screen inspection is limited to the owner's current wallpaper and is not full scheduled-rotation acceptance.
+- Final artifact: `.artifacts/stable-frosted-build16/BoringLauncher-v0.6.7-build16-release.apk`, 54,034,110 bytes, SHA-256 `7958F03C007557776B213AA22862F1196B2F2D9A0890B994B586C8F0A27AD979`. Package identity, matching release signer, four ABIs, non-debuggable status and absence of INTERNET/location permission verified. Primary-profile installation returned Success; installed metadata confirms code16/version0.6.7.
+- [ ] Owner acceptance: reference-like frost on varied wallpapers, automatic source rotations, foreground consistency, dim changes and nested controls. No commit/push/merge performed. Legacy contrast tests and new material/rotation coverage remain deferred until testing authorization.
+## Owner acceptance and main integration — 2026-12-09
+
+- [x] Owner accepted the current Build16 result and explicitly requested documentation updates and merge of `fix/stable-frosted-material` into `main`.
+- [x] Final delivered baseline: signed Release v0.6.7/code16, installed in place on primary profile. Keep owner-selected home dim off; usage tracking remains unchanged.
+- Evidence boundaries remain: focused bright-screen inspection and owner merge approval are recorded; no automated tests/lint or controlled scheduled-rotation validation were performed for final Build16. Earlier test counts belong to earlier builds. Superseded contrast-test expectations and broader wallpaper coverage remain deferred until testing is authorized.
+- Integration policy: commit only Frosted implementation and synchronized documentation; exclude APKs, signing files, personal captures, local reference images and bookmarks. Owner authorized local main merge followed by push to origin/main.
+### Main integration — 2026-12-09
+
+Merged owner-approved Frosted branch `fix/stable-frosted-material` into `main` with a merge commit. Implementation commit: `a7bbfe4` (`Fix Frosted glass material and synchronize wallpaper contrast`). Current baseline: v0.6.7/code16. Documentation synchronized; final installed artifact identity unchanged. Tests/lint and controlled automatic-rotation coverage remain deferred as documented. Owner authorized the subsequent push to origin/main. No APKs, signing material, personal captures or local reference images included.

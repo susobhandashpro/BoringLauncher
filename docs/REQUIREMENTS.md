@@ -137,3 +137,15 @@ Approved: implementation, documentation, current-model substitution, Debug build
 
 - **Drawer refinements:** Bordered rounded Save/Create confirm pill in `CategoryNameDialog`, concentric segmented capsule/tab corners (`24dp` / `20dp` or `14dp` / `10dp` flat Material) in `DrawerTopHeader`, and surface-role rounded three-dot trigger & rounded `DropdownMenu` in drawer Categories view.
 - **MM-01–MM-06 Minimal Mode:** Independent `LauncherMode` and `MinimalPreferences` preserving all regular layouts, dock, folders, categories, and `SurfaceStyle`; entry from Regular Settings (top action + Surface Aesthetic) and exit via `Return to Regular Launcher`. Pure AMOLED black Dark & eggshell cream-white Light matte palettes with restrained orange accent; four-screen tab-only compact pill dock (`Clock`, `Essentials`, `Apps`, `Focus`); `MM-02` digital clock/week strip, Media/Ring rotary dial & Ring/Vibrate/Silent synced with `AudioManager`; `MM-03` 6/9 Essentials, 7-seg monotonic Stopwatch + Laps, Torch/Settings/Calculator; `MM-04` deduplicated active notification stack + A–Z app list; `MM-05`/`MM-06` Light/Dark switcher, local-timezone today usage stats, timed Focus hiding Screens 1–3 behind a non-tappable `"Focusing"` status pill and semantically concealing notifications until explicitly revealed.
+
+## Frosted material refinement — v0.6.7 Build16 (2026-12-09)
+
+Status: implemented, Release-installed and owner-approved for main integration.
+
+- **FG-01 — Reference-led material:** Use the owner-supplied slider-track and backdrop-diffusion references: preserve soft spatial wallpaper colours through blur with thin film/rims; avoid uniform grey/black slabs. Prepare light/dark tone-compressed material from retained source pixels off the UI draw path.
+- **FG-02 — Coherent foreground:** Choose one material/ink polarity across the whole wallpaper, with a luminance dead band. Moving/resizing a widget/folder must not flip its own light/dark identity. Propagate foregrounds into nested controls and default text. No text shadows or halos.
+- **FG-03 — Reactive wallpaper state:** Manual/scheduled/provider updates and cached-source restoration publish source, prepared materials, palette and applied dim together. Coalesce callbacks and suppress stale sync publication. Home dim is applied once before material compression; changing dim rebuilds from retained source automatically.
+- **FG-04 — Protected behavior:** Preserve the current layout, categories, data, signing identity, other aesthetics and usage calculations. No new network/storage/accessibility permissions. Source references/captures remain local and ignored.
+- **FG-05 — Evidence:** Signed Release build/package/signature/primary-profile install and focused current-screen inspection completed. Owner accepted the result and authorized merge. Broad rotation validation and automated solver/material tests remain deferred; no universal wallpaper acceptance is claimed.
+
+Exact material constraints and reference mapping are recorded in AGENTS.md and docs/NEXT-BUILD-CHECKLIST.md. Latest artifact evidence is in docs/PHASE-LOG.md.

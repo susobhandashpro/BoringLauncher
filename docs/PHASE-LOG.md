@@ -429,3 +429,61 @@ Detailed record of completed phases, UX/usability passes, and verified build mil
 - `./gradlew.bat testDebugUnitTest lintVitalRelease :app:assembleRelease --no-daemon --console=plain`: **`BUILD SUCCESSFUL`** (16 unit-test suites / **53 tests**, **0 failures**, **0 errors**, **0 skipped**, including `ScreenLockPlannerTest`, expanded `WallpaperPlannerTest`, and expanded `UsageStatsAggregatorTest`).
 - Signed Release APK: `app/build/outputs/apk/release/BoringLauncher.apk` (**54,017,726 bytes**, SHA-256 `5973F9A91058F77C2960531AF557920261FB1444D474BD1C6BF2C7C0CC21B7E8`, `apksigner verify` APK Signature Scheme v2 `Verifies`, `versionCode='13'`, `versionName='0.6.4'`, `application-debuggable` absent, `INTERNET`/location permissions absent).
 - Installed on connected Pixel 8 (`adb install -r` -> `Success`, `pidof = 7314`, zero crashes).
+
+## Build 14 — v0.6.5 — Stable Frosted Material (2026-12-09)
+
+Branch: `fix/stable-frosted-material`. Implemented and Release-installed; owner visual/rotation acceptance pending. No commit, push or merge performed.
+
+- Replaced wallpaper-triggered light/dark glass switching with appearance-stable material/ink and RGB-composited crop contrast protection. Secondary ink drives conservative dark/light luminance limits; optional smoked mode provides extra depth. Retained existing material colour, shape and typography families.
+- No text shadows or light halos: wallpaper-shadow helpers now explicitly clear text shadows and base typography is shadow-free. Deliberately transparent widgets remain an opt-out of material contrast protection.
+- Added `FrostedWallpaperSnapshot` consumed atomically by MainActivity. Scheduled/manual apply paths and external/provider sync publish after image and palette updates; callbacks coalesce, in-flight stale sync requests cannot publish, and unavailable captures remove stale imagery. Dark/light identity does not animate through opposite-polarity text. Protection strengthens immediately and relaxes over 280ms, respecting reduced motion.
+- Files: `FrostedContrast.kt`, `BoringSurfaceEffects.kt`, `BoringTheme.kt`, `WallpaperEngine.kt`, `MainActivity.kt`, `LauncherSettingsSheet.kt`, `app/build.gradle.kts`; design contract/backlog/README/PROJECT/release documentation updated.
+
+Evidence: initial `:app:assembleRelease` passed, including automatically invoked `lintVital*` dependencies. After the final fallback-palette/shadow cleanup, `:app:assembleRelease -x lintVitalAnalyzeRelease -x lintVitalReportRelease -x lintVitalRelease` passed. No unit tests or interactive phone/runtime validation ran. Legacy contrast tests encode superseded polarity behavior and need revision when testing is authorized.
+
+Artifact: `.artifacts/stable-frosted-build14/BoringLauncher-v0.6.5-build14-release.apk`, **54,017,726 bytes**, SHA-256 **210E172D55D8C786172C38B3A064EFDD28E25E942BF0C0F28A2D9EF46DAA5299**. APK identity `com.susobhandash.boringlauncher`, code 14/version 0.6.5; release certificate matched the primary-profile installed Build 13; APK signature verified. ABIs: arm64-v8a, armeabi-v7a, x86, x86_64. Non-debuggable; INTERNET/location permissions absent.
+
+`adb install --user 0 -r` returned Success; installed package metadata confirms v0.6.5/code14 on primary profile. No uninstall, clear-data, wallpaper changes or app UI interaction. Automatic rotation is wired through the common engine but has not been observed on-device for this build.
+## Build 15 — v0.6.6 — Lighter Frosted Film (2026-12-09)
+
+Branch: `fix/stable-frosted-material`; source remains uncommitted/unpushed.
+
+- Corrected ambient palette sampling to use `computeMetricsFromArgb`, retaining actual RGB-derived veil requirements. The previous luminance-only palette path unnecessarily invoked worst-white/worst-black protection despite available colour data.
+- Reduced dark card/dock decorative-film opacity to 3–8/255 instead of 54–102/255 so it no longer stacks a strong smoke fill on top of contrast protection. Ambient fallback now retains wallpaper brightness with a .12 film instead of forcing HSV value .24 and using .28 alpha. Removed duplicate Home Readability Dim on the already-dimmed live translucent fallback; pixel-backed crops still apply it once.
+- Preserved stable light/dark polarity, shadow-free text, existing per-pixel contrast constraints, original-source backdrop cache, and Build14 coordinated snapshot path for manual/scheduled/provider changes. No new permissions, source/network changes, usage changes or layout changes.
+- Files changed this iteration: `BoringTheme.kt`, `BoringSurfaceEffects.kt`, `app/build.gradle.kts`, AGENTS design contract and synchronized documentation. Earlier uncommitted Build14 changes remain on the same branch.
+
+Evidence: `:app:assembleRelease --console=plain -x lintVitalAnalyzeRelease -x lintVitalReportRelease -x lintVitalRelease` succeeded; no tests or lint run for Build15. APK package/version metadata and signature verified; certificate matched the installed primary-profile APK. Four ABIs: arm64-v8a, armeabi-v7a, x86, x86_64; non-debuggable and no INTERNET/location permission.
+
+Artifact: `.artifacts/stable-frosted-build15/BoringLauncher-v0.6.6-build15-release.apk`, **54,017,726 bytes**, SHA-256 **9CB0108FEECCB8702A43F06A1D0E1F8103A80340B26F3F3CB230F005B4CE2D83**. In-place primary-profile installation returned Success; package metadata confirms v0.6.6/code15. No uninstall or data clearing.
+
+Focused visual inspection was authorized by the owner during this follow-up. A post-install current-screen capture shows diffused wallpaper colour visible in the glass and crisp text. The wallpaper had changed since the blue screenshot; no controlled blue-wallpaper comparison or automatic-rotation trigger was performed/verified. Owner acceptance over bright/mixed wallpapers and scheduled rotation remains pending. Captures remain in ignored local artifacts, not repository documentation.
+
+Owner directed leaving usage calculations unchanged after accepting system app-activity details as the comparison reference. This is an owner decision, not a new claim of raw-log parity.
+## Build16 — v0.6.7 — Reference-Led Diffused Glass (2026-12-09)
+
+Owner approved an incremental refinement using the long translucent slider tracks in reference image2 and backdrop diffusion in image4. Builds14–15 were rejected as smoky grey slabs. Branch: `fix/stable-frosted-material`; source remains uncommitted/unpushed.
+
+### Implementation
+
+- Added `FrostedMaterialRenderer.kt`: prepare light/dark glass variants on WallpaperEngine's IO path from the real already-blurred source. Apply current home dim in sRGB once, then thin film and linear-light luminosity compression per pixel (pearl floor .50, dark ceiling .10). Retain broad spatial colour/light variation instead of using one worst-pixel black veil over the whole panel. Lookup tables avoid per-channel power calculations inside the pixel loop; no image generation/allocation runs in the Compose drawing pass.
+- Wallpaper-wide polarity uses mean post-dim luminance (.18 light / .10 dark, previous polarity retained in the dead band). Local card placement cannot select a different ink family. Material and foreground are paired, including inherited LocalContentColor and nested light/dark Material controls. Existing shapes/type remain; no text shadows/halos.
+- Reduced pearl decorative film/rim/sheens to match the reference's thin surface. Existing crop sampling may supply small residual contrast protection; optional smoked dark mode remains available. Opposite-polarity alpha animation is explicitly excluded.
+- Snapshot now includes retained raw backdrop, both prepared variants, palette and applied dim. Source cache restores prepare variants before publication. Existing worker/manual/provider routes share this state; dim preference changes rebuild variants from retained pixels under the same apply mutex. Existing callback coalescing/stale sync guards retained. No new permissions/network/source changes.
+- Usage calculations, database, backups, application ID, signing key, layout, gestures and other aesthetics remain unchanged by this iteration.
+
+### Evidence and limits
+
+Signed `:app:assembleRelease --console=plain -x lintVitalAnalyzeRelease -x lintVitalReportRelease -x lintVitalRelease` succeeded after the final dim/foreground corrections. No tests or lint run. An intermediate current-screen review exposed undimmed glass against a dimmed wallpaper; the corrected final package includes dim-aware preparation and a preference observer. Owner then reported turning 15% home dim off; agent retained that setting.
+
+Final APK: `.artifacts/stable-frosted-build16/BoringLauncher-v0.6.7-build16-release.apk`, **54,034,110 bytes**, SHA-256 **7958F03C007557776B213AA22862F1196B2F2D9A0890B994B586C8F0A27AD979**. Signature verified and certificate matched the installed release; package `com.susobhandash.boringlauncher`, code16/version0.6.7, non-debuggable, four ABIs (arm64-v8a, armeabi-v7a, x86, x86_64), INTERNET/location permissions absent.
+
+`adb install --user 0 -r` returned Success; package metadata confirms the version on primary profile. No uninstall/clear-data or agent wallpaper/layout/dim changes. Authorized final current-screen capture shows diffused wallpaper colour in pearl glass with crisp dark text. This is one bright-wallpaper observation, not universal visual acceptance or scheduled-rotation validation. Captures remain ignored local artifacts.
+
+Files this iteration: new `FrostedMaterialRenderer.kt`; `WallpaperEngine.kt`, `MainActivity.kt`, `FrostedContrast.kt`, `BoringTheme.kt`, `BoringSurfaceEffects.kt`, `app/build.gradle.kts`, AGENTS material contract and synchronized project/release docs. Prior uncommitted Builds14–15 changes remain on the branch. Revised solver/material/rotation tests remain pending authorization. Owner approval of the final look and automatic rotations remains pending.
+### Build16 owner acceptance and integration authorization — 2026-12-09
+
+Owner accepted the current result and requested updated documentation and merge to main. Final source baseline remains v0.6.7/code16 and the previously verified/installed APK hash remains unchanged. No new source edits, build, tests, lint or phone changes are part of this documentation/merge step. Owner additionally authorized pushing main after merge. Focused visual evidence and owner approval are distinguished from deferred varied-wallpaper/scheduled-rotation and automated coverage. Git history records the implementation commit and local merge.
+### Main integration — 2026-12-09
+
+Merged owner-approved Frosted branch `fix/stable-frosted-material` into `main` with a merge commit. Implementation commit: `a7bbfe4` (`Fix Frosted glass material and synchronize wallpaper contrast`). Current baseline: v0.6.7/code16. Documentation synchronized; final installed artifact identity unchanged. Tests/lint and controlled automatic-rotation coverage remain deferred as documented. Owner authorized the subsequent push to origin/main. No APKs, signing material, personal captures or local reference images included.

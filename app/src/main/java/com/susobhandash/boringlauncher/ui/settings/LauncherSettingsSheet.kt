@@ -1209,7 +1209,7 @@ fun LauncherSettingsSheet(
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Adaptive Smoked Frost", style = MaterialTheme.typography.bodyMedium)
                         Text(
-                            text = "Automatically deepens Frosted cards & folders over bright or diagonal wallpaper areas",
+                            text = "Extra contrast for Frosted glass; text stays crisp and light/dark styling stays consistent",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

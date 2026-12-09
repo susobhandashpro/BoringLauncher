@@ -101,8 +101,9 @@ class MainActivity : ComponentActivity() {
             val preferences by preferencesRepository.preferences.collectAsStateWithLifecycle(
                 initialValue = LauncherPreferences()
             )
-            val frostedBackdrop by wallpaperEngine.frostedBackdrop.collectAsStateWithLifecycle()
-            val wallpaperAmbientColors by wallpaperEngine.wallpaperAmbientColors.collectAsStateWithLifecycle()
+            val frostedWallpaper by wallpaperEngine.frostedSnapshot.collectAsStateWithLifecycle()
+            val frostedBackdrop = frostedWallpaper.backdrop
+            val wallpaperAmbientColors = frostedWallpaper.ambientColors
             val scope = rememberCoroutineScope()
 
             LaunchedEffect(
@@ -603,6 +604,9 @@ class MainActivity : ComponentActivity() {
                     compactDrawerLabels = preferences.compactDrawerLabels,
                     neonPrimaryArgb = preferences.neonPrimaryArgb,
                     frostedBackdrop = frostedBackdrop,
+                    frostedLightMaterial = frostedWallpaper.lightMaterial,
+                    frostedDarkMaterial = frostedWallpaper.darkMaterial,
+                    frostedMaterialScrimAlpha = frostedWallpaper.materialScrimAlpha,
                     wallpaperAmbientColors = wallpaperAmbientColors,
                     adaptiveSmokedFrost = preferences.adaptiveSmokedFrost,
                     wallpaperScrimAlpha = preferences.wallpaperScrimAlpha,

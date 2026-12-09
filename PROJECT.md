@@ -33,7 +33,7 @@
 | UI Framework | Jetpack Compose (BOM `2026.09.00`), Material 3 `1.5.0` (Expressive APIs), `material-icons-extended` `1.7.8` |
 | Persistence | Room `2.8.5` (`BoringDatabase` **version 8**, exported schemas), Preferences DataStore `1.1.7` |
 | Background & Lifecycle | WorkManager `2.12.0`, Lifecycle Runtime/Compose `2.11.0`, Coroutines Android `1.10.2` |
-| Current Release Baseline | `versionName = "0.6.4"`, `versionCode = 13` (`53/53` `testDebugUnitTest` + signed `:app:assembleRelease` `BoringLauncher.apk` verified) |
+| Current Release Baseline | `versionName = "0.6.7"`, `versionCode = 16` (signed Release installed on primary profile; current result owner-accepted for main integration; no Build16 tests/lint or controlled rotation checks; Build13 tests remain historical) |
 
 ---
 
@@ -85,3 +85,21 @@
 - Roadmap & historical delivery log: [docs/ROADMAP.md](./docs/ROADMAP.md) & [docs/PHASE-LOG.md](./docs/PHASE-LOG.md)
 - Active backlog & Build 8 specs: [docs/NEXT-BUILD-CHECKLIST.md](./docs/NEXT-BUILD-CHECKLIST.md)
 - Local build & GitHub Actions release workflow: see [README.md](./README.md) & [.github/workflows/release.yml](./.github/workflows/release.yml)
+
+
+## Build 14 — Frosted follow-up (2026-12-09)
+
+Implemented on `fix/stable-frosted-material`: appearance-stable glass/ink, sampled RGB contrast veil, shadow-free typography, coordinated wallpaper snapshots with callback coalescing/stale-publication protection. Scheduled rotation continues through the same WallpaperEngine path. Signed v0.6.5/code14 installed in place on primary profile. Owner visual/automatic-rotation acceptance and revised contrast tests remain pending; see docs/PHASE-LOG.md and docs/NEXT-BUILD-CHECKLIST.md. No data/schema/backup/application-ID or permission changes. No commit/push/merge for this delivery.
+
+## Build 15 — Frosted film correction (2026-12-09)
+
+On `fix/stable-frosted-material`, corrected ambient RGB fallback protection and reduced duplicate dark films while retaining stable polarity, shadow-free text, source-image caching and automatic snapshot updates. v0.6.6/code15 signed Release assembled and installed on primary profile; focused current-screen capture shows wallpaper colour through the panels. Different wallpaper from the earlier blue reference means no controlled blue comparison or scheduled-rotation acceptance is claimed. Usage behavior unchanged by owner direction; no new permissions, database changes, commit/push/merge or automated tests/lint.
+## Build16 — Reference-led glass material (2026-12-09)
+
+New `data/wallpaper/FrostedMaterialRenderer.kt` prepares both material families from the retained source on IO: dim once, thin film, linear-light luminosity compression while retaining spatial colour. Wallpaper-wide polarity and inherited foreground contrast replace the rejected fixed-white-text smoke strategy. `FrostedWallpaperSnapshot` carries raw image, prepared light/dark images, palette and applied dim; a preference observer rebuilds the material on dim changes. Manual/scheduled/provider updates retain the same coalesced publication path. v0.6.7/code16 installed on primary profile; owner turned home dim off and agent retained it. Focused current bright-screen inspection completed, broader rotation/appearance acceptance pending. No tests/lint, usage changes, new permissions, data reset, commit/push/merge.
+### Build16 owner acceptance — 2026-12-09
+
+Owner accepted the current Frosted result and authorized merge of `fix/stable-frosted-material` into main after documentation synchronization. Current delivery is v0.6.7/code16; release identity, signer, data and installed package unchanged by the merge step. Scope FG-01–FG-05 is documented in REQUIREMENTS/ROADMAP/checklist. Broader rotation and automated coverage remain explicitly deferred; owner additionally authorized pushing origin/main after merge.
+### Main integration — 2026-12-09
+
+Merged owner-approved Frosted branch `fix/stable-frosted-material` into `main` with a merge commit. Implementation commit: `a7bbfe4` (`Fix Frosted glass material and synchronize wallpaper contrast`). Current baseline: v0.6.7/code16. Documentation synchronized; final installed artifact identity unchanged. Tests/lint and controlled automatic-rotation coverage remain deferred as documented. Owner authorized the subsequent push to origin/main. No APKs, signing material, personal captures or local reference images included.
