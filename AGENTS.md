@@ -23,3 +23,10 @@ Owner reference: long translucent slider tracks in `docs/designs/frosted-02-slid
 - Pixel-unavailable fallback uses actual ambient RGB. It is a fallback, not a claim of identical per-pixel glass. Retain existing source-cache access; do not add broad storage permissions.
 
 - Build16 final dim integration: apply current home dim once to source pixels before tone compression; publish applied dim with both prepared images. Rebuild on distinct dim preference changes under applyMutex. Do not apply Home Readability Dim a second time to prepared glass, and keep global polarity analysis paired with the prepared revision's dim.
+
+## NP-08 trial contract — 2026-12-10
+
+- Owner approved only the light-glass correction as an incremental trial. Keep versionCode16 explicitly; use patch versionName0.6.8. No publication, merge or push until requested; sign with the installed key for in-place data-preserving install.
+- Light material floor is now .28, shared by renderer and residual contrast solver, paired with light secondary/tertiary ink #20252B. Primary dark ink remains #141822. Base linear white film is .008 (same as existing dark path). Light decorative film alpha4–12/255; light container alpha26/255, badge48/255. Light fallback retains actual hue/value rather than forcing .82 value/desaturation, with .12 film and .025 sheen.
+- Dark output (including its .10 ceiling, .008 base film, tokens, optional smoke and decoration) remains unchanged. Preserve blur radius, shadow-free text, wallpaper-wide polarity, snapshot/dim observers, source/cache/rotation paths and all NP01–07 deferred functionality.
+- These trial values supersede the light-only .50 floor/.06 film of the Build16 contract above. Owner visual acceptance remains required; no new automated testing authorization inferred.

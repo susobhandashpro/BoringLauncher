@@ -123,3 +123,6 @@ FG-01–FG-05 replace the rejected Builds14–15 smoke treatment with prepared d
 ### Main integration — 2026-12-09
 
 Merged owner-approved Frosted branch `fix/stable-frosted-material` into `main` with a merge commit. Implementation commit: `a7bbfe4` (`Fix Frosted glass material and synchronize wallpaper contrast`). Current baseline: v0.6.7/code16. Documentation synchronized; final installed artifact identity unchanged. Tests/lint and controlled automatic-rotation coverage remain deferred as documented. Owner authorized the subsequent push to origin/main. No APKs, signing material, personal captures or local reference images included.
+## NP-08 patch — v0.6.8 / code16 (2026-12-10)
+
+**Status:** Implemented, same-key incremental install completed, owner accepted the light-glass improvement and authorized branch commit/push. VersionCode16 retained explicitly. Supplied current examples support owner acceptance; old image5 excluded. No new tests/lint, formal release publication or main merge in this handoff. Main baseline remains v0.6.7/code16. Next-build NP01–NP07 remain planned/unimplemented; wallpaper-flicker review remains conditional and separate.

@@ -91,7 +91,7 @@ fun rememberSurfaceBrushes(tokens: BoringSurfaceTokens): BoringSurfaceBrushes {
             if (isLightGlass) {
                 BoringSurfaceBrushes(
                     dockFill = Brush.verticalGradient(
-                        listOf(Color(0x14FAFCFF), Color(0x08E6EDF8))
+                        listOf(Color(0x0CFAFCFF), Color(0x04E6EDF8))
                     ),
                     dockBorder = Brush.linearGradient(
                         listOf(
@@ -101,7 +101,7 @@ fun rememberSurfaceBrushes(tokens: BoringSurfaceTokens): BoringSurfaceBrushes {
                         )
                     ),
                     cardFill = Brush.verticalGradient(
-                        listOf(Color(0x14FAFCFF), Color(0x08F2F6FE), Color(0x10E8EFFA))
+                        listOf(Color(0x0CFAFCFF), Color(0x04F2F6FE), Color(0x08E8EFFA))
                     ),
                     cardBorder = Brush.linearGradient(
                         listOf(
@@ -501,8 +501,7 @@ fun FrostedGlassBackdropLayer(
         val hsv = FloatArray(3)
         android.graphics.Color.colorToHSV(color.toArgb(), hsv)
         hsv[1] = (hsv[1] * 0.70f).coerceIn(0f, 0.65f)
-        hsv[2] = if (isDarkGlass) hsv[2] else maxOf(hsv[2], 0.82f)
-        if (!isDarkGlass) hsv[1] *= 0.28f
+        // Keep wallpaper value and hue in light glass too; do not force pastel-white fallback.
         return Color(android.graphics.Color.HSVToColor(hsv))
     }
 
@@ -527,7 +526,7 @@ fun FrostedGlassBackdropLayer(
             // avoid opaque 0.94f blocks so cards & folders stay genuinely frosted over the live wallpaper.
             val primaryTone = ambientColors.getOrElse(0) { Color(0xFF4C5E73) }
             val secondaryTone = ambientColors.getOrElse(1) { Color(0xFF66788D) }
-            val panelAlpha = if (isDarkGlass) 0.12f else 0.18f
+            val panelAlpha = 0.12f
             drawRect(
                 brush = Brush.linearGradient(
                     colors = listOf(
@@ -552,7 +551,7 @@ fun FrostedGlassBackdropLayer(
         val topSheen = if (isDarkGlass) {
             0.025f
         } else {
-            0.04f
+            0.025f
         }
         drawRect(
             brush = Brush.linearGradient(

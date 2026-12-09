@@ -8,7 +8,8 @@ Minimalist, privacy-first, deeply customizable **Android 14+ (API 34+)** launche
 
 - **Package:** `com.susobhandash.boringlauncher`
 - **Minimum Android:** Android 14 (API 34) · **Target:** API 36 · **Compile:** API 37
-- **Current Build:** `v0.6.7` — Build `16`
+- **Current accepted patch:** `v0.6.8` — Build `16` (NP-08 light-glass correction)
+- **Source integration:** NP-08 accepted on `fix/light-frost-translucency`; main baseline remains v0.6.7/code16 until merge is requested. No formal release publication.
 - **Privacy Stance:** Zero `INTERNET` permission, zero analytics/telemetry, zero location permissions.
 
 > Live handoff, tech stack details, and backlog: [PROJECT.md](./PROJECT.md) · [NEXT-BUILD-CHECKLIST.md](./docs/NEXT-BUILD-CHECKLIST.md) · [PHASE-LOG.md](./docs/PHASE-LOG.md)
@@ -175,3 +176,6 @@ Reduced stacked smoke opacity and corrected ambient RGB contrast calculations so
 ## Build16 — Diffused glass material
 
 Frosted now prepares a soft, wallpaper-coloured material with per-pixel luminosity control and one wallpaper-wide foreground treatment. Bright wallpaper uses pearl glass/dark text; dark wallpaper uses light ink, without individual cards flipping on movement. Text is shadow-free. Source images, prepared variants, palette and applied home dim update coherently for wallpaper and dim changes. Signed v0.6.7/code16 installed in place on primary profile; current bright screen inspected and owner accepted the result; merged into main on 2026-12-09. Broader automatic-rotation checks and automated coverage remain deferred; no Build16 tests/lint run. Usage unchanged; see PHASE-LOG for exact evidence.
+## NP-08 accepted patch — v0.6.8 / code16
+
+Light Frosted glass preserves more wallpaper colour with reduced white lifting/film and stronger dark secondary text. Accepted dark-glass treatment is unchanged. Same-key signed trial installed incrementally on primary profile; build code16 retained explicitly at owner request. Owner accepted the light-glass improvement on 2026-12-10 and authorized commit/push. No tests/lint or formal release publication; see PHASE-LOG.md for artifact evidence. Next-build wishlist features remain unimplemented.

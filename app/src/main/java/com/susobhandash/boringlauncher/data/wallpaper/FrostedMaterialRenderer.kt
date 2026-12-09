@@ -1,6 +1,7 @@
 package com.susobhandash.boringlauncher.data.wallpaper
 
 import android.graphics.Bitmap
+import com.susobhandash.boringlauncher.core.model.FrostedContrastSolver
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
@@ -33,13 +34,13 @@ internal object FrostedMaterialRenderer {
             var g = channel((pixel ushr 8) and 255)
             var b = channel(pixel and 255)
             // A thin colourless film gives the material a surface, without an opaque base panel.
-            val film = if (light) 0.06f else 0.008f
+            val film = 0.008f // Same thin film in both families; light glass must not become milk.
             r += (1f - r) * film
             g += (1f - g) * film
             b += (1f - b) * film
             val luminance = .2126f * r + .7152f * g + .0722f * b
-            if (light && luminance < .50f) {
-                val lift = (.50f - luminance) / (1f - luminance)
+            if (light && luminance < FrostedContrastSolver.LIGHT_MIN_LUMINANCE) {
+                val lift = (FrostedContrastSolver.LIGHT_MIN_LUMINANCE - luminance) / (1f - luminance)
                 r += (1f - r) * lift
                 g += (1f - g) * lift
                 b += (1f - b) * lift

@@ -487,3 +487,27 @@ Owner accepted the current result and requested updated documentation and merge 
 ### Main integration — 2026-12-09
 
 Merged owner-approved Frosted branch `fix/stable-frosted-material` into `main` with a merge commit. Implementation commit: `a7bbfe4` (`Fix Frosted glass material and synchronize wallpaper contrast`). Current baseline: v0.6.7/code16. Documentation synchronized; final installed artifact identity unchanged. Tests/lint and controlled automatic-rotation coverage remain deferred as documented. Owner authorized the subsequent push to origin/main. No APKs, signing material, personal captures or local reference images included.
+## NP-08 incremental trial — v0.6.8 / versionCode16 (2026-12-10)
+
+Owner explicitly requested only NP-08, an incremental phone install and retention of build/code16. VersionName0.6.8 uses the existing three-part patch convention. The accepted main baseline remains v0.6.7/code16 until trial acceptance/release authorization. Working branch: `fix/light-frost-translucency`; no commit/merge/push/publication.
+
+### Changes limited to light Frosted treatment
+
+- Shared `FrostedContrastSolver.LIGHT_MIN_LUMINANCE = .28` replaces the overly whitening .50 floor in both preparation and residual veil solving. The light linear base film drops .06 -> .008, matching the existing dark film. Dark ceiling/base-film output, smoke and tokens remain unchanged.
+- Light muted/secondary/tertiary ink is #20252B so the lower material floor retains ordinary text contrast without broad whitening. Primary dark ink and shadow-free text remain. Light card/dock film and container/badge opacity reduced; fallback retains actual wallpaper hue/value with a thinner .12 film/.025 sheen.
+- No changes to wallpaper cache/selection/rotation/dim/snapshot plumbing, usage, gestures, settings navigation, app entry, favourites, data/schema, permissions or any NP01–NP07 implementation. Existing wishlist/checklist edits carried forward without implementing them.
+
+### Delivery evidence
+
+`:app:assembleRelease --console=plain -x lintVitalAnalyzeRelease -x lintVitalReportRelease -x lintVitalRelease` succeeded. No tests or lint executed. Diff reviewed; APK package/version/signature verified, certificate matched the installed release; four ABIs (arm64-v8a, armeabi-v7a, x86, x86_64), non-debuggable, no INTERNET/location permission.
+
+Artifact: `.artifacts/np08-light-frost-trial/BoringLauncher-v0.6.8-build16-np08-trial.apk`, **54,034,110 bytes**, SHA-256 **79967D9D80D0AA9E4C99FA7845EBBCB230F23CAE67F999E75A64B771B9523723**.
+
+`adb install --user 0 -r` returned Success. Installed metadata confirms v0.6.8/code16. No uninstall/data reset or agent wallpaper/settings/UI interactions. Release variant was used for signing continuity, not formal release publication. Owner visual acceptance of light/mixed wallpaper and text contrast remains pending; no runtime appearance/rotation acceptance claimed.
+
+Files: `FrostedMaterialRenderer.kt`, `FrostedContrast.kt`, `BoringTheme.kt`, `BoringSurfaceEffects.kt`, versionName in `app/build.gradle.kts`, scoped AGENTS trial contract and synchronized documentation.
+### NP-08 acceptance and branch synchronization — 2026-12-10
+
+Owner reported the v0.6.8/code16 light-glass result is much better and acceptable, supplied several Home/Shelf wallpaper examples and authorized documentation/commit/push. Image5 is old pre-patch material, per explicit owner correction; it is not current-result evidence. This is owner-reported acceptance, not agent-executed automated coverage or exhaustive rotation validation.
+
+Retain the existing installed incremental APK and SHA-256 `79967D9D80D0AA9E4C99FA7845EBBCB230F23CAE67F999E75A64B771B9523723`; no version increment, rebuild, reinstall or publication in this step. Commit/push target is `fix/light-frost-translucency`; main merge was not requested. No tests/lint run. NP01–NP07 remain deferred to the next planned build; screenshots/captures/binaries/signing material excluded from Git.

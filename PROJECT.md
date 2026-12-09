@@ -103,3 +103,9 @@ Owner accepted the current Frosted result and authorized merge of `fix/stable-fr
 ### Main integration — 2026-12-09
 
 Merged owner-approved Frosted branch `fix/stable-frosted-material` into `main` with a merge commit. Implementation commit: `a7bbfe4` (`Fix Frosted glass material and synchronize wallpaper contrast`). Current baseline: v0.6.7/code16. Documentation synchronized; final installed artifact identity unchanged. Tests/lint and controlled automatic-rotation coverage remain deferred as documented. Owner authorized the subsequent push to origin/main. No APKs, signing material, personal captures or local reference images included.
+## NP-08 installed trial — 2026-12-10
+
+Accepted main/release baseline remains v0.6.7/code16. Owner-review trial **v0.6.8/code16** installed in place on primary profile from `fix/light-frost-translucency`. Only light-glass floor/film/fallback and paired dark secondary ink changed; accepted dark output and other functionality retained. No automated tests/lint or appearance checks; owner will assess before authorizing a proper release. No commit/merge/push/publication. Explicit owner exception retains versionCode16 for this trial; do not treat it as the normal release increment policy.
+### NP-08 accepted patch — 2026-12-10
+
+Owner accepted v0.6.8/code16's light-glass improvement after personal phone review and requested docs/commit/push on `fix/light-frost-translucency`. Supplied current screenshots show light-glass visibility on several wallpapers; image5 was explicitly identified as an old pre-patch capture and excluded. Preserve the same installed signed artifact and retained code16. No new formal release, main merge, build/install or automated verification requested by this source-handoff step. Main baseline remains v0.6.7/code16 pending separate integration. NP01–NP07 stay planned/unimplemented; dark appearance, usage and wallpaper-flicker scope unchanged.
