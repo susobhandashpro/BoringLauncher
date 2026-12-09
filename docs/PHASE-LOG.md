@@ -431,7 +431,10 @@ Detailed record of completed phases, UX/usability passes, and verified build mil
   - Fixed phantom overnight continuation bug in `UsageStatsAggregator.aggregateToday` via `midnightContinuationEligible`: stray unseen `ACTIVITY_PAUSED`/`STOPPED` events after sleep/lock/app-resume cycles (verified against live 24h `dumpsys usagestats` where one news app was inflated by 522.6m) are no longer billed from `startOfTodayMs`.
   - Excluded all `CATEGORY_HOME` home launchers in addition to `context.packageName` and `com.android.systemui`.
 
+- **Muzei Backdrops Spinner Fix & Preview Layout Refinement (`WallpaperEngine.kt`, `BuiltinWidgets.kt`, `LauncherSettingsSheet.kt`):**
+  - Removed the ~0.7–1.2s-per-row `openAssetFileDescriptor` loop from `queryProviderUri`, separated `previewMutex` from `applyMutex`, bounded backdrop fallback queries (`maxResults = 4`), launched post-apply preview refresh asynchronously, and widened the Next Wallpaper preview thumbnails (`56×38dp` compact, `72×46dp`/`86dp` widget, `88×58dp` Settings).
+
 ### Experimental branch verification
 - `./gradlew.bat testDebugUnitTest lintVitalRelease :app:assembleRelease --no-daemon --console=plain`: **`BUILD SUCCESSFUL`** (16 unit-test suites / **53 tests**, **0 failures**, **0 errors**, **0 skipped**, including `ScreenLockPlannerTest`, expanded `WallpaperPlannerTest`, and expanded `UsageStatsAggregatorTest`).
-- Signed Release APK: `app/build/outputs/apk/release/BoringLauncher.apk` (**54,001,338 bytes**, SHA-256 `16DC91D1EFEC1F39712CB41A359B3B94ECF08B3B0083D2B4DA01F528197AE09F`, `apksigner verify` APK Signature Scheme v2 `Verifies`, `versionCode='12'`, `versionName='0.6.3-admin'`, `application-debuggable` absent, `INTERNET`/location permissions absent).
-- Installed on connected Pixel 8 (`adb install -r` -> `Success`, `pidof = 3940`, zero crashes); owner confirmed GPay works with Device Admin, ready for final Muzei source switch (`Backdrops` inside Muzei) & usage comparison check.
+- Signed Release APK: `app/build/outputs/apk/release/BoringLauncher.apk` (**54,017,722 bytes**, SHA-256 `0BDE6C952BD26FC4D17D984B65F6F792DE09CFF330993150C791A36E2FB24210`, `apksigner verify` APK Signature Scheme v2 `Verifies`, `versionCode='12'`, `versionName='0.6.3-admin'`, `application-debuggable` absent, `INTERNET`/location permissions absent).
+- Installed on connected Pixel 8 (`adb install -r` -> `Success`, `pidof = 6585`, zero crashes); ready for live **Next Wallpaper** Backdrops tap verification.

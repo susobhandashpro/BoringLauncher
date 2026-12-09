@@ -1147,8 +1147,8 @@ fun LauncherSettingsSheet(
                                     contentDescription = "Next wallpaper preview",
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier
-                                        .size(width = 52.dp, height = 74.dp)
-                                        .clip(RoundedCornerShape(10.dp))
+                                        .size(width = 88.dp, height = 58.dp)
+                                        .clip(RoundedCornerShape(12.dp))
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(

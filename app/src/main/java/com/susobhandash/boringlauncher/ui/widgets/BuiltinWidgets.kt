@@ -905,7 +905,13 @@ fun NextWallpaperWidgetCard(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(38.dp)
+                            .then(
+                                if (previewBitmap != null) {
+                                    Modifier.size(width = 56.dp, height = 38.dp)
+                                } else {
+                                    Modifier.size(38.dp)
+                                }
+                            )
                             .clip(RoundedCornerShape(12.dp))
                             .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
                             .then(
@@ -971,8 +977,10 @@ fun NextWallpaperWidgetCard(
                             .then(
                                 if (tallPreview) {
                                     Modifier
-                                        .width(56.dp)
+                                        .width(86.dp)
                                         .fillMaxHeight()
+                                } else if (previewBitmap != null) {
+                                    Modifier.size(width = 72.dp, height = 46.dp)
                                 } else {
                                     Modifier.size(44.dp)
                                 }
