@@ -33,7 +33,7 @@
 | UI Framework | Jetpack Compose (BOM `2026.09.00`), Material 3 `1.5.0` (Expressive APIs), `material-icons-extended` `1.7.8` |
 | Persistence | Room `2.8.5` (`BoringDatabase` **version 8**, exported schemas), Preferences DataStore `1.1.7` |
 | Background & Lifecycle | WorkManager `2.12.0`, Lifecycle Runtime/Compose `2.11.0`, Coroutines Android `1.10.2` |
-| Current Release Baseline | `versionName = "0.6.3-admin"` (`exp/device-admin-lock` branch), `versionCode = 12` (`53/53` `testDebugUnitTest` + signed `:app:assembleRelease` `BoringLauncher.apk` verified) |
+| Current Release Baseline | `versionName = "0.6.4"`, `versionCode = 13` (`53/53` `testDebugUnitTest` + signed `:app:assembleRelease` `BoringLauncher.apk` verified) |
 
 ---
 
@@ -62,7 +62,7 @@
 
 ## 4. What's Done vs. What's Pending
 
-### Done (Baseline `v0.6.3` — Build `12`)
+### Done (Baseline `v0.6.4` — Build `13`)
 - **Builds `1–4` (`v0.1.0`–`v0.2.2`):** Core Home/Dock/Drawer, Folders, Accessibility lock/notifications, 5 Surface Styles + Frosted glass + Neon glow, Icon Packs, Fonts, Multi-cell drag & cross-page drop, Left Shelf, Photo Slider (manual + autoplay + viewer), Clock faces (10 Digital + 9 Analog), 48 category icons, Android 15 Private Space support.
 - **Build `5` (`v0.3.0`):** Regular Drawer pill/tab/menu refinements + complete 4-screen Minimal Mode & timed Focus (`v0.3.0`).
 - **Build `6` (`v0.3.1`):** Minimal Clock & Sound width/dial polish, Swipeable Notification Card Stack on Screen 3 & Focus, 2-second Focus-complete confetti celebration, and full `.json` Export/Import Backup & Restore.
@@ -72,10 +72,9 @@
 - **Build `10` (`v0.6.1`):** Signed **Release** build (`app-release.apk`, GPay-safe non-debuggable), **bottom Search widget IME jitter fix**, full-bleed **App Icon Shape** rendering (`renderShapeReadyIconBitmap`), optional **Adaptive Smoked Frost** over bright/diagonal wallpapers, **Muzei (Backdrops)**-only integration + **`Manual` wallpaper auto-reset** & zero-leak backdrop sync, **pinned shortcut folder grouping** (`BoringDatabase` v8 `MIGRATION_7_8`, `FolderTile`, `FolderPopupDialog`, `ShortcutActionSheet`), **Usage-Access outside-launcher App Lock** (`AppLockMonitorService` + `ForegroundPackageTracker`, replacing Accessibility window monitoring), and `32/32` unit tests passing.
 - **Build `11` (`v0.6.2`):** Incremental signed **Release** update implementing **Option B Adaptive Frosted Contrast** (`FrostedContrastSolver`, `FrostedLayerState`, `ProvideFrostedSurfaceContrast`): preserves pearlescent Frosted glass with crisp dark ink (`#141822`) and light-safe accents over cream/bright/patterned wallpapers, propagates `Home Readability Dim` (`wallpaperScrimAlpha`) into `FrostedGlassBackdropLayer`, strengthens `Adaptive Smoked Frost` smoke depth without white `cardFill` washout, syncs Dock/Drawer/Folder/Widget/Clock/Shelf contrast locally while keeping Dark Mode Sheets intact, and `40/40` unit tests passing.
 - **Build `12` (`v0.6.3`):** Signed **Release** build (`BoringLauncher.apk`) delivering wallpaper-derived **Bubble Time** clock palette (`BubbleClockPaletteResolver`), reactive **Left Shelf Notification Access** (`NotificationManager.isNotificationListenerAccessGranted`, `requestRebind`, `ON_RESUME`), **Muzei (Backdrops) persistence & translucent Frosted fallback** (`WallpaperSyncDecider`, `FrostedGlassBackdropLayer`), **`12`-row Phone / `14`-row Tablet** Home grids with dense-row icon scaling, **2-second auto-hiding** bottom page indicators & drawer arrow, **edge-to-edge bottom gesture navbar fill** in expanded App Drawer (`A–Z` & `Categories`), and `48/48` unit tests passing.
+- **Build `13` (`v0.6.4`):** Signed **Release** build (`BoringLauncher.apk`) merging `exp/device-admin-lock` after Pixel 8 acceptance: GPay-safe minimal `<force-lock />` **Device Admin Lock** (`BoringDeviceAdminReceiver`, `ScreenLockPlanner`) replacing mandatory Accessibility lock, `EXPAND_STATUS_BAR` shade fallback + one-tap deactivation, **non-blocking Muzei/Backdrops sync + wider Next Wallpaper live preview thumbnails** & `Open Muzei` source shortcut, **Digital Wellbeing parity fix** (`midnightContinuationEligible` + `CATEGORY_HOME` exclusions), and `53/53` unit tests passing.
 
 ### Pending (Logged in [docs/NEXT-BUILD-CHECKLIST.md](./docs/NEXT-BUILD-CHECKLIST.md))
-- **Manual Incremental On-Device Acceptance (`v0.6.3` Build `12`):** Owner manual install (`adb install -r`) & verification of `app/build/outputs/apk/release/BoringLauncher.apk` (Bubble Time palette, Left Shelf notifications, Muzei/Frosted wallpaper sync, 12/14-row grid, 2s auto-hide controls, edge-to-edge Drawer bottom fill, and GPay runtime acceptance).
-- **Post-Build 12 Experimental Branch:** Separate Git branch trial for Device Admin (`DevicePolicyManager.lockNow()`) screen locking vs. Accessibility/GPay compatibility.
 - **Pre-Open-Source Housekeeping (when ready):** Add GitHub Actions release secrets (optional), add an open-source `LICENSE`, and tag initial public release.
 
 ---
