@@ -16,6 +16,7 @@ import android.provider.DocumentsContract
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import java.io.File
 import java.io.FileOutputStream
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -33,7 +34,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -52,10 +58,45 @@ data class MuzeiProviderInfo(
  * WorkManager scheduling, and WallpaperManager updates.
  * Includes strict cooldown/mutex guards so queued or missed background work never cycles rapidly on unlock.
  */
+data class FrostedWallpaperSnapshot(
+    val revision: Long = 0L,
+    val backdrop: ImageBitmap? = null,
+    val ambientColors: List<Color> = emptyList(),
+    val lightMaterial: ImageBitmap? = null,
+    val darkMaterial: ImageBitmap? = null,
+    val materialScrimAlpha: Float = 0f
+)
+
 class WallpaperEngine(
     private val context: Context,
     private val preferencesRepository: LauncherPreferencesRepository
 ) {
+    private val wallpaperRequests = AtomicLong(0L)
+    private val _frostedSnapshot = MutableStateFlow(FrostedWallpaperSnapshot())
+    val frostedSnapshot: StateFlow<FrostedWallpaperSnapshot> = _frostedSnapshot.asStateFlow()
+
+    // Called only under applyMutex, after both image and palette have finished updating.
+    private fun publishFrostedSnapshot() {
+        val previous = _frostedSnapshot.value
+        _frostedSnapshot.value = FrostedWallpaperSnapshot(
+            previous.revision + 1L, _frostedBackdrop.value, _wallpaperAmbientColors.value,
+            lightMaterialBackdrop, darkMaterialBackdrop, materialScrimAlpha
+        )
+    }
+
+    private var materialScrimAlpha = 0f
+    private var lightMaterialBackdrop: ImageBitmap? = null
+    private var darkMaterialBackdrop: ImageBitmap? = null
+
+    private fun prepareMaterialBackdrops(bitmap: Bitmap) {
+        // Prepare both before exposing the new source. Snapshot publication happens under applyMutex.
+        val light = FrostedMaterialRenderer.prepare(bitmap, light = true, scrimAlpha = materialScrimAlpha).asImageBitmap()
+        val dark = FrostedMaterialRenderer.prepare(bitmap, light = false, scrimAlpha = materialScrimAlpha).asImageBitmap()
+        lightMaterialBackdrop = light
+        darkMaterialBackdrop = dark
+        _frostedBackdrop.value = bitmap.asImageBitmap()
+    }
+
     private val applyMutex = Mutex()
     private val previewMutex = Mutex()
     private val backdropScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -81,14 +122,28 @@ class WallpaperEngine(
 
     private val colorsChangedListener = WallpaperManager.OnColorsChangedListener { colors, which ->
         if (which and WallpaperManager.FLAG_SYSTEM != 0) {
-            updateAmbientColorsFrom(colors)
+            val request = wallpaperRequests.incrementAndGet()
             backdropScope.launch {
-                handleSystemWallpaperSync(colorsFromCallback = colors)
+                delay(120) // Coalesce provider/system colour callbacks from one wallpaper change.
+                if (request == wallpaperRequests.get()) {
+                    handleSystemWallpaperSync(colorsFromCallback = colors, requestRevision = request)
+                }
             }
         }
     }
 
     init {
+        backdropScope.launch {
+            preferencesRepository.preferences.map { it.wallpaperScrimAlpha }.distinctUntilChanged().collect { dim ->
+                applyMutex.withLock {
+                    if (materialScrimAlpha != dim) {
+                        materialScrimAlpha = dim
+                        _frostedBackdrop.value?.asAndroidBitmap()?.let(::prepareMaterialBackdrops)
+                        publishFrostedSnapshot()
+                    }
+                }
+            }
+        }
         runCatching {
             val wm = WallpaperManager.getInstance(context)
             updateAmbientColorsFrom(wm.getWallpaperColors(WallpaperManager.FLAG_SYSTEM))
@@ -474,7 +529,7 @@ class WallpaperEngine(
                     appliedAtEpochMs = nowMs,
                     systemWallpaperId = newSystemId.takeIf { it > 0 }
                 )
-                runCatching { cacheFrostedBackdrop(bitmap) }
+                runCatching { cacheFrostedBackdrop(bitmap) }.onFailure { purgeFrostedBackdropCache() }
                 updateAmbientColorsFrom(
                     runCatching { wallpaperManager.getWallpaperColors(WallpaperManager.FLAG_SYSTEM) }.getOrNull()
                 )
@@ -486,6 +541,7 @@ class WallpaperEngine(
                     systemWallpaperId = null
                 )
             }
+            if (prefs.wallpaperTarget != WallpaperTarget.LOCK) publishFrostedSnapshot()
             bitmap.recycle()
 
             val updatedPrefs = prefs.copy(
@@ -679,7 +735,7 @@ class WallpaperEngine(
     }
 
     private fun updateAmbientColorsFrom(colors: android.app.WallpaperColors?) {
-        if (colors == null) return
+        if (colors == null) { _wallpaperAmbientColors.value = emptyList(); return }
         val palette = listOfNotNull(
             colors.primaryColor.toArgb().let(::Color),
             colors.secondaryColor?.toArgb()?.let(::Color),
@@ -696,100 +752,109 @@ class WallpaperEngine(
 
     private suspend fun handleSystemWallpaperSync(
         colorsFromCallback: android.app.WallpaperColors? = null,
-        forceBackdropRebuildIfMissing: Boolean = false
+        forceBackdropRebuildIfMissing: Boolean = false,
+        requestRevision: Long = wallpaperRequests.get()
     ) {
         applyMutex.withLock {
-            val wm = runCatching { WallpaperManager.getInstance(context) }.getOrNull() ?: return
-            val currentSystemId = runCatching { wm.getWallpaperId(WallpaperManager.FLAG_SYSTEM) }.getOrDefault(-1)
-            val prefs = preferencesRepository.preferences.first()
-            val elapsedSinceInternal = if (lastInternalApplyRealtimeMs > 0L) {
-                (SystemClock.elapsedRealtime() - lastInternalApplyRealtimeMs).coerceAtLeast(0L)
-            } else {
-                Long.MAX_VALUE
-            }
-            val isMuzeiLiveWallpaper = runCatching {
-                wm.wallpaperInfo?.packageName == MUZEI_PACKAGE
-            }.getOrDefault(false)
+            if (requestRevision != wallpaperRequests.get()) return
+            try {
+                val wm = runCatching { WallpaperManager.getInstance(context) }.getOrNull() ?: return
+                val currentSystemId = runCatching { wm.getWallpaperId(WallpaperManager.FLAG_SYSTEM) }.getOrDefault(-1)
+                val prefs = preferencesRepository.preferences.first()
+                val elapsedSinceInternal = if (lastInternalApplyRealtimeMs > 0L) {
+                    (SystemClock.elapsedRealtime() - lastInternalApplyRealtimeMs).coerceAtLeast(0L)
+                } else {
+                    Long.MAX_VALUE
+                }
+                val isMuzeiLiveWallpaper = runCatching {
+                    wm.wallpaperInfo?.packageName == MUZEI_PACKAGE
+                }.getOrDefault(false)
 
-            when (
-                WallpaperSyncDecider.evaluate(
-                    sourceMode = prefs.wallpaperSourceMode,
-                    inMemorySystemId = lastAppliedWallpaperId,
-                    persistedSystemId = prefs.wallpaperLastSystemId,
-                    currentSystemId = currentSystemId,
-                    fromColorsCallback = colorsFromCallback != null,
-                    elapsedSinceInternalApplyMs = elapsedSinceInternal,
-                    isMuzeiLiveWallpaper = isMuzeiLiveWallpaper
-                )
-            ) {
-                WallpaperSyncDecision.INTERNAL_OR_MUZEI_UPDATE -> {
-                    if (currentSystemId > 0) {
-                        lastAppliedWallpaperId = currentSystemId
-                        preferencesRepository.updateWallpaperLastSystemId(currentSystemId)
-                    }
-                    updateAmbientColorsFrom(
-                        colorsFromCallback ?: runCatching { wm.getWallpaperColors(WallpaperManager.FLAG_SYSTEM) }.getOrNull()
+                when (
+                    WallpaperSyncDecider.evaluate(
+                        sourceMode = prefs.wallpaperSourceMode,
+                        inMemorySystemId = lastAppliedWallpaperId,
+                        persistedSystemId = prefs.wallpaperLastSystemId,
+                        currentSystemId = currentSystemId,
+                        fromColorsCallback = colorsFromCallback != null,
+                        elapsedSinceInternalApplyMs = elapsedSinceInternal,
+                        isMuzeiLiveWallpaper = isMuzeiLiveWallpaper
                     )
-                    // Rebuild backdrop for Muzei live-wallpaper updates without wiping an active backdrop to null.
-                    if (isMuzeiLiveWallpaper || _frostedBackdrop.value == null) {
-                        rebuildBackdropWithoutWiping(wm = wm, prefs = prefs)
-                    }
-                    return
-                }
-
-                WallpaperSyncDecision.EXTERNAL_RESET_TO_MANUAL -> {
-                    if (currentSystemId > 0) {
-                        lastAppliedWallpaperId = currentSystemId
-                    }
-                    if (prefs.wallpaperSourceMode != WallpaperSourceMode.MANUAL || prefs.wallpaperEngineEnabled) {
-                        preferencesRepository.resetWallpaperToManual(currentSystemId)
-                        WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME)
-                        lastScheduleSignature = "DISABLED"
-                    } else if (currentSystemId > 0) {
-                        preferencesRepository.updateWallpaperLastSystemId(currentSystemId)
-                    }
-
-                    updateAmbientColorsFrom(
-                        colorsFromCallback ?: runCatching { wm.getWallpaperColors(WallpaperManager.FLAG_SYSTEM) }.getOrNull()
-                    )
-                    val captured = rebuildBackdropWithoutWiping(wm = wm, prefs = prefs, allowMuzeiFallback = false)
-                    if (!captured) {
-                        // Purge stale previous-wallpaper bitmap so Frosted cards use live translucent ambient glass
-                        // rather than leaking an unrelated old wallpaper's blurred imagery.
-                        purgeFrostedBackdropCache()
-                    }
-                    return
-                }
-
-                WallpaperSyncDecision.INIT_KNOWN_ID -> {
-                    if (currentSystemId > 0) {
-                        lastAppliedWallpaperId = currentSystemId
-                        preferencesRepository.updateWallpaperLastSystemId(currentSystemId)
-                    }
-                }
-
-                WallpaperSyncDecision.NO_OP -> Unit
-            }
-
-            if (colorsFromCallback != null) {
-                updateAmbientColorsFrom(colorsFromCallback)
-            }
-
-            if (forceBackdropRebuildIfMissing && _frostedBackdrop.value == null) {
-                val cacheFile = File(context.filesDir, FROSTED_BACKDROP_FILE)
-                if (cacheFile.exists()) {
-                    val decoded = runCatching { BitmapFactory.decodeFile(cacheFile.absolutePath) }.getOrNull()
-                    if (decoded != null) {
-                        _frostedBackdrop.value = decoded.asImageBitmap()
+                ) {
+                    WallpaperSyncDecision.INTERNAL_OR_MUZEI_UPDATE -> {
+                        if (currentSystemId > 0) {
+                            lastAppliedWallpaperId = currentSystemId
+                            preferencesRepository.updateWallpaperLastSystemId(currentSystemId)
+                        }
+                        updateAmbientColorsFrom(
+                            runCatching { wm.getWallpaperColors(WallpaperManager.FLAG_SYSTEM) }.getOrNull()
+                        )
+                        // Rebuild backdrop for Muzei live-wallpaper updates without wiping an active backdrop to null.
+                        if (isMuzeiLiveWallpaper || _frostedBackdrop.value == null) {
+                            if (!rebuildBackdropWithoutWiping(wm = wm, prefs = prefs)) purgeFrostedBackdropCache()
+                        }
                         return
                     }
+
+                    WallpaperSyncDecision.EXTERNAL_RESET_TO_MANUAL -> {
+                        if (currentSystemId > 0) {
+                            lastAppliedWallpaperId = currentSystemId
+                        }
+                        if (prefs.wallpaperSourceMode != WallpaperSourceMode.MANUAL || prefs.wallpaperEngineEnabled) {
+                            preferencesRepository.resetWallpaperToManual(currentSystemId)
+                            WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME)
+                            lastScheduleSignature = "DISABLED"
+                        } else if (currentSystemId > 0) {
+                            preferencesRepository.updateWallpaperLastSystemId(currentSystemId)
+                        }
+
+                        updateAmbientColorsFrom(
+                            runCatching { wm.getWallpaperColors(WallpaperManager.FLAG_SYSTEM) }.getOrNull()
+                        )
+                        val captured = rebuildBackdropWithoutWiping(wm = wm, prefs = prefs, allowMuzeiFallback = false)
+                        if (!captured) {
+                            // Purge stale previous-wallpaper bitmap so Frosted cards use live translucent ambient glass
+                            // rather than leaking an unrelated old wallpaper's blurred imagery.
+                            purgeFrostedBackdropCache()
+                        }
+                        return
+                    }
+
+                    WallpaperSyncDecision.INIT_KNOWN_ID -> {
+                        if (currentSystemId > 0) {
+                            lastAppliedWallpaperId = currentSystemId
+                            preferencesRepository.updateWallpaperLastSystemId(currentSystemId)
+                        }
+                    }
+
+                    WallpaperSyncDecision.NO_OP -> Unit
                 }
-                rebuildBackdropWithoutWiping(wm = wm, prefs = prefs)
+
+                if (colorsFromCallback != null) {
+                    updateAmbientColorsFrom(runCatching { wm.getWallpaperColors(WallpaperManager.FLAG_SYSTEM) }.getOrNull())
+                }
+
+                if (forceBackdropRebuildIfMissing && _frostedBackdrop.value == null) {
+                    val cacheFile = File(context.filesDir, FROSTED_BACKDROP_FILE)
+                    if (cacheFile.exists()) {
+                        val decoded = runCatching { BitmapFactory.decodeFile(cacheFile.absolutePath) }.getOrNull()
+                        if (decoded != null) {
+                            prepareMaterialBackdrops(decoded)
+                            return
+                        }
+                    }
+                    if (!rebuildBackdropWithoutWiping(wm = wm, prefs = prefs)) purgeFrostedBackdropCache()
+                }
+            } finally {
+                // A new request invalidates in-flight captures. Its queued update will publish instead.
+                if (requestRevision == wallpaperRequests.get()) publishFrostedSnapshot()
             }
         }
     }
 
     private fun purgeFrostedBackdropCache() {
+        lightMaterialBackdrop = null
+        darkMaterialBackdrop = null
         _frostedBackdrop.value = null
         runCatching {
             val cacheFile = File(context.filesDir, FROSTED_BACKDROP_FILE)
@@ -864,7 +929,8 @@ class WallpaperEngine(
         if (scaled !== source && scaled !== blurred) {
             scaled.recycle()
         }
-        _frostedBackdrop.value = blurred.asImageBitmap()
+        prepareMaterialBackdrops(blurred)
+        updateAmbientColorsFrom(runCatching { android.app.WallpaperColors.fromBitmap(blurred) }.getOrNull())
         runCatching {
             FileOutputStream(File(context.filesDir, FROSTED_BACKDROP_FILE)).use { out ->
                 blurred.compress(Bitmap.CompressFormat.JPEG, 88, out)

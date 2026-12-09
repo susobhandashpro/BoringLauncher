@@ -2,6 +2,7 @@ package com.susobhandash.boringlauncher.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -14,7 +15,6 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
@@ -248,19 +248,17 @@ fun sampleFrostedBackdropMetrics(
         val maxX = (androidBmp.width - 1).coerceAtLeast(0)
         val maxY = (androidBmp.height - 1).coerceAtLeast(0)
         val n = gridSteps.coerceIn(2, 12)
-        val samples = ArrayList<Float>(n * n)
+        val samples = ArrayList<Int>(n * n)
         for (gy in 0 until n) {
             val py = (srcY + ((gy + 0.5f) / n) * srcH).roundToInt().coerceIn(0, maxY)
             for (gx in 0 until n) {
                 val px = (srcX + ((gx + 0.5f) / n) * srcW).roundToInt().coerceIn(0, maxX)
-                samples += FrostedContrastSolver.relativeLuminanceArgb(androidBmp.getPixel(px, py))
+                samples += androidBmp.getPixel(px, py)
             }
         }
-        return FrostedContrastSolver.computeMetricsFromLuminances(samples)
+        return FrostedContrastSolver.computeMetricsFromArgb(samples)
     }
-    return FrostedContrastSolver.computeMetricsFromLuminances(
-        ambientColors.map { FrostedContrastSolver.relativeLuminance(it.red, it.green, it.blue) }
-    )
+    return FrostedContrastSolver.computeMetricsFromArgb(ambientColors.map { it.toArgb() })
 }
 
 private val MinimalistLightColors = lightColorScheme(
@@ -297,6 +295,9 @@ fun BoringTheme(
     compactDrawerLabels: Boolean = false,
     neonPrimaryArgb: Long = NeonAccentPreset.ELECTRIC_CYAN.primaryArgb,
     frostedBackdrop: ImageBitmap? = null,
+    frostedLightMaterial: ImageBitmap? = null,
+    frostedDarkMaterial: ImageBitmap? = null,
+    frostedMaterialScrimAlpha: Float = 0f,
     wallpaperAmbientColors: List<Color> = emptyList(),
     adaptiveSmokedFrost: Boolean = false,
     wallpaperScrimAlpha: Float = 0f,
@@ -316,28 +317,41 @@ fun BoringTheme(
     val context = LocalContext.current
     val systemReducedMotion = rememberSystemReducedMotion()
     val quietEffects = reducedEffects || systemReducedMotion
-    val globalBackdropMetrics = remember(frostedBackdrop, wallpaperAmbientColors) {
-        sampleFrostedBackdropMetrics(
-            backdrop = frostedBackdrop,
-            ambientColors = wallpaperAmbientColors,
-            cropMetrics = null,
-            gridSteps = 8
-        )
+    val sourceMetrics = remember(frostedBackdrop, wallpaperAmbientColors) {
+        sampleFrostedBackdropMetrics(frostedBackdrop, wallpaperAmbientColors, gridSteps = 12)
+    }
+    // Remember the family across wallpaper revisions; a local bounds change cannot select new ink.
+    val polarityMemory = remember(darkTheme) {
+        arrayOf(if (darkTheme) FrostedGlassPolarity.DARK_GLASS else FrostedGlassPolarity.LIGHT_GLASS)
+    }
+    val analysisScrim = if (frostedLightMaterial != null && frostedDarkMaterial != null) {
+        frostedMaterialScrimAlpha
+    } else wallpaperScrimAlpha
+    val wallpaperPolarity = remember(sourceMetrics, analysisScrim, darkTheme) {
+        FrostedContrastSolver.resolveWallpaperPolarity(sourceMetrics, polarityMemory[0], analysisScrim)
+            .also { polarityMemory[0] = it }
+    }
+    // Tone mapping already creates the material; don't apply Home Readability Dim twice to it.
+    val materialBackdrop = when (wallpaperPolarity) {
+        FrostedGlassPolarity.LIGHT_GLASS -> frostedLightMaterial
+        FrostedGlassPolarity.DARK_GLASS -> frostedDarkMaterial
+    }
+    val renderBackdrop = materialBackdrop ?: frostedBackdrop
+    val materialScrim = if (materialBackdrop != null) 0f else wallpaperScrimAlpha
+    val globalBackdropMetrics = remember(renderBackdrop, wallpaperAmbientColors) {
+        sampleFrostedBackdropMetrics(renderBackdrop, wallpaperAmbientColors, gridSteps = 12)
     }
     val frostedGlobalPlan = remember(
-        darkTheme,
-        adaptiveSmokedFrost,
-        wallpaperScrimAlpha,
-        quietEffects,
-        globalBackdropMetrics
+        wallpaperPolarity, adaptiveSmokedFrost, materialScrim, quietEffects, globalBackdropMetrics
     ) {
         FrostedContrastSolver.resolveSurfacePlan(
             darkTheme = darkTheme,
             adaptiveSmokedFrost = adaptiveSmokedFrost,
-            wallpaperScrimAlpha = wallpaperScrimAlpha,
+            wallpaperScrimAlpha = materialScrim,
             reducedEffects = quietEffects,
             localMetrics = null,
-            globalMetrics = globalBackdropMetrics
+            globalMetrics = globalBackdropMetrics,
+            wallpaperPolarity = wallpaperPolarity
         )
     }
     val neonPalette = remember(neonPrimaryArgb) {
@@ -475,11 +489,11 @@ fun BoringTheme(
         LocalReducedEffects provides quietEffects,
         LocalCompactDrawerLabels provides compactDrawerLabels,
         LocalBoringVisualTokens provides visualTokens,
-        LocalFrostedBackdrop provides frostedBackdrop,
+        LocalFrostedBackdrop provides renderBackdrop,
         LocalWallpaperAmbientColors provides wallpaperAmbientColors,
         LocalWallpaperDynamicContainers provides dynamicContainers,
         LocalAdaptiveSmokedFrost provides adaptiveSmokedFrost,
-        LocalWallpaperScrimAlpha provides wallpaperScrimAlpha.coerceIn(0f, 1f),
+        LocalWallpaperScrimAlpha provides materialScrim.coerceIn(0f, 1f),
         LocalIsDarkTheme provides darkTheme,
         LocalGlobalBackdropMetrics provides globalBackdropMetrics,
         LocalFrostedGlobalPlan provides frostedGlobalPlan
@@ -509,11 +523,14 @@ fun ProvideFrostedSurfaceContrast(
     }
     val nextTokens = remember(plan.polarity) { frostedSurfaceTokens(plan.polarity) }
     val needLightAccents = plan.polarity == FrostedGlassPolarity.LIGHT_GLASS && BoringThemeTokens.isDarkTheme
-    ProvideSurfaceTokens(
-        tokens = nextTokens,
-        useLightColorScheme = needLightAccents,
-        content = content
-    )
+    CompositionLocalProvider(LocalContentColor provides nextTokens.contentOnOverlay) {
+        ProvideSurfaceTokens(
+            tokens = nextTokens,
+            useLightColorScheme = needLightAccents,
+            useDarkColorScheme = plan.polarity == FrostedGlassPolarity.DARK_GLASS && !BoringThemeTokens.isDarkTheme,
+            content = content
+        )
+    }
 }
 
 /**
@@ -523,6 +540,7 @@ fun ProvideFrostedSurfaceContrast(
 fun ProvideSurfaceTokens(
     tokens: BoringSurfaceTokens,
     useLightColorScheme: Boolean = false,
+    useDarkColorScheme: Boolean = false,
     content: @Composable () -> Unit
 ) {
     CompositionLocalProvider(LocalBoringSurfaceTokens provides tokens) {
@@ -530,6 +548,13 @@ fun ProvideSurfaceTokens(
             val lightAccents = remember { frostedLightAccentColors() }
             MaterialTheme(
                 colorScheme = lightAccents,
+                typography = MaterialTheme.typography,
+                shapes = MaterialTheme.shapes,
+                content = content
+            )
+        } else if (useDarkColorScheme) {
+            MaterialTheme(
+                colorScheme = MinimalistDarkColors,
                 typography = MaterialTheme.typography,
                 shapes = MaterialTheme.shapes,
                 content = content
@@ -666,13 +691,13 @@ fun presetFontFamily(
     FontFamilyPreset.CUSTOM -> customFontFamily ?: FontFamily.Default
 }
 
-private fun buildScaledTypography(fontFamily: FontFamily, scale: Float, inkShadow: Shadow? = null): Typography {
+private fun buildScaledTypography(fontFamily: FontFamily, scale: Float): Typography {
     val base = Typography()
     fun TextStyle.applyScale(): TextStyle = copy(
         fontFamily = fontFamily,
         fontSize = fontSize * scale,
         lineHeight = lineHeight * scale,
-        shadow = inkShadow
+        shadow = null
     )
     return Typography(
         displayLarge = base.displayLarge.applyScale(),

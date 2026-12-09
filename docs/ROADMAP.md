@@ -112,3 +112,11 @@ B4-01–B4-08 consolidate reusable glass/inactive/selected roles and crisp typog
 ## v0.3.0 Build 5 — UI Refinements & Minimal Mode (2026-12-06)
 
 Implements the three drawer UI refinements (`Edit Category` bordered Save pill, concentric `A–Z`/`Categories` segmented roundness, rounded Category three-dot trigger & menu) and the reversible four-screen Minimal Mode & timed Focus shell (`MM-01`–`MM-06`). Unit tests (29/29) pass and Debug APK v0.3.0 Build 5 is installed & UI-verified in-place on Pixel 6a.
+
+## v0.6.7 Build16 — Frosted material follow-up (2026-12-09)
+
+**Status:** Implemented, signed Release installed on primary profile; owner accepted the current result and authorized integration into main.
+
+FG-01–FG-05 replace the rejected Builds14–15 smoke treatment with prepared diffused wallpaper material, wallpaper-wide coherent ink, shadow-free text and synchronized source/material/palette/dim updates. Automatic/manual/provider rotation uses the existing common engine; dim preference changes rebuild retained images. Other features and usage calculations are unchanged.
+
+**Evidence:** Final APK SHA-256 `7958F03C007557776B213AA22862F1196B2F2D9A0890B994B586C8F0A27AD979`; signed v0.6.7/code16 installed in place; focused current bright-screen inspection and owner merge approval. No final Build16 tests/lint or controlled scheduled-rotation checks. Broader wallpaper acceptance and revised contrast/material tests remain deferred. See PHASE-LOG.md for the complete handoff; source integration recorded by Git history.

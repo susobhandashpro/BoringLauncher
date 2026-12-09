@@ -8,7 +8,7 @@ Minimalist, privacy-first, deeply customizable **Android 14+ (API 34+)** launche
 
 - **Package:** `com.susobhandash.boringlauncher`
 - **Minimum Android:** Android 14 (API 34) · **Target:** API 36 · **Compile:** API 37
-- **Current Build:** `v0.6.4` — Build `13`
+- **Current Build:** `v0.6.7` — Build `16`
 - **Privacy Stance:** Zero `INTERNET` permission, zero analytics/telemetry, zero location permissions.
 
 > Live handoff, tech stack details, and backlog: [PROJECT.md](./PROJECT.md) · [NEXT-BUILD-CHECKLIST.md](./docs/NEXT-BUILD-CHECKLIST.md) · [PHASE-LOG.md](./docs/PHASE-LOG.md)
@@ -163,3 +163,15 @@ This repository includes an on-demand workflow at [.github/workflows/release.yml
 - [docs/ROADMAP.md](./docs/ROADMAP.md) — Original phased build strategy
 - [docs/NEXT-BUILD-CHECKLIST.md](./docs/NEXT-BUILD-CHECKLIST.md) — Active backlog & Build 8 spec
 - [docs/PHASE-LOG.md](./docs/PHASE-LOG.md) — Detailed build-by-build engineering & verification log
+
+
+## Build 14 — Frosted stability
+
+Frosted glass now keeps its light/dark identity as wallpaper changes and adjusts contrast strength without per-widget ink flips. Text shadows/halos are removed. Automatic/manual wallpaper changes publish a coordinated backdrop/palette snapshot. Signed Release Build 14 was installed in place on the primary profile; owner visual and automatic-rotation acceptance remain pending. No unit tests were run; see [PHASE-LOG.md](docs/PHASE-LOG.md) for exact build evidence and deferred legacy-test updates.
+
+## Build 15 — Lighter Frosted film
+
+Reduced stacked smoke opacity and corrected ambient RGB contrast calculations so wallpaper colours remain visible through Frosted panels. Shadow-free typography and coordinated automatic-wallpaper snapshots are retained. Signed v0.6.6/code15 installed in place on the primary profile. Focused current-screen inspection completed; bright/mixed-wallpaper and scheduled-rotation acceptance remain owner-pending. No tests/lint run in this iteration; usage tracking unchanged.
+## Build16 — Diffused glass material
+
+Frosted now prepares a soft, wallpaper-coloured material with per-pixel luminosity control and one wallpaper-wide foreground treatment. Bright wallpaper uses pearl glass/dark text; dark wallpaper uses light ink, without individual cards flipping on movement. Text is shadow-free. Source images, prepared variants, palette and applied home dim update coherently for wallpaper and dim changes. Signed v0.6.7/code16 installed in place on primary profile; current bright screen inspected and owner accepted the result for main integration. Broader automatic-rotation checks and automated coverage remain deferred; no Build16 tests/lint run. Usage unchanged; see PHASE-LOG for exact evidence.

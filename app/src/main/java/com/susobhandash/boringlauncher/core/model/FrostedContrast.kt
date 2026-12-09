@@ -22,7 +22,10 @@ enum class FrostedGlassPolarity {
 data class FrostedBackdropMetrics(
     val meanLuminance: Float,
     val upperLuminance: Float,
-    val lowerLuminance: Float
+    val lowerLuminance: Float,
+    val darkVeilAlpha: Float? = null,
+    val strongDarkVeilAlpha: Float? = null,
+    val lightVeilAlpha: Float? = null
 )
 
 /**
@@ -35,8 +38,8 @@ data class FrostedSurfacePlan(
 )
 
 /**
- * Pure-Kotlin WCAG luminance and Option-B Frosted glass contrast solver.
- * Guarantees crisp typography and icons across bright cream, busy patterned, dimmed, and dark wallpapers.
+ * Pure-Kotlin luminance and stable-polarity Frosted contrast solver.
+ * Sampled contrast protection is not a substitute for rendered/device acceptance.
  */
 object FrostedContrastSolver {
     const val BRIGHT_GLASS_THRESHOLD = 0.22f
@@ -109,78 +112,87 @@ object FrostedContrastSolver {
         )
     }
 
+    /** Solve against actual sampled RGB after compositing, not average wallpaper luminance.
+     * Secondary ink is the limiting foreground: target <= .10 for dark glass, >= .55 for light.
+     * Sheen is kept at <= .025 alpha on dark glass so it cannot undo the contrast protection.
+     */
+    fun computeMetricsFromArgb(samples: List<Int>): FrostedBackdropMetrics? {
+        val metrics = computeMetricsFromLuminances(samples.map(::relativeLuminanceArgb)) ?: return null
+        fun requiredVeil(dark: Boolean, target: Float): Float = samples.maxOf { pixel ->
+            val r = ((pixel ushr 16) and 255) / 255f
+            val g = ((pixel ushr 8) and 255) / 255f
+            val b = (pixel and 255) / 255f
+            solveVeil(r, g, b, dark, target)
+        }
+        return metrics.copy(
+            darkVeilAlpha = requiredVeil(true, 0.10f),
+            strongDarkVeilAlpha = requiredVeil(true, 0.075f),
+            lightVeilAlpha = requiredVeil(false, 0.50f)
+        )
+    }
+
+    private fun solveVeil(r: Float, g: Float, b: Float, dark: Boolean, target: Float): Float {
+        val vr = if (dark) 12 / 255f else 244 / 255f
+        val vg = if (dark) 17 / 255f else 247 / 255f
+        val vb = if (dark) 25 / 255f else 254 / 255f
+        fun enough(alpha: Float): Boolean {
+            val luminance = relativeLuminance(
+                r + (vr - r) * alpha, g + (vg - g) * alpha, b + (vb - b) * alpha
+            )
+            return if (dark) luminance <= target else luminance >= target
+        }
+        if (enough(0f)) return 0f
+        var lo = 0f
+        var hi = 1f
+        repeat(16) {
+            val mid = (lo + hi) * 0.5f
+            if (enough(mid)) hi = mid else lo = mid
+        }
+        return hi
+    }
+
+    /** Wallpaper-wide choice; local crops must never choose their own foreground polarity. */
+    fun resolveWallpaperPolarity(
+        metrics: FrostedBackdropMetrics?,
+        previous: FrostedGlassPolarity,
+        wallpaperScrimAlpha: Float
+    ): FrostedGlassPolarity {
+        val effective = metrics?.let { effectivePostScrimMetrics(it, wallpaperScrimAlpha) } ?: return previous
+        return when {
+            effective.meanLuminance >= 0.18f -> FrostedGlassPolarity.LIGHT_GLASS
+            effective.meanLuminance <= 0.10f -> FrostedGlassPolarity.DARK_GLASS
+            else -> previous
+        }
+    }
+
     fun resolveSurfacePlan(
         darkTheme: Boolean,
         adaptiveSmokedFrost: Boolean,
         wallpaperScrimAlpha: Float,
         reducedEffects: Boolean,
         localMetrics: FrostedBackdropMetrics?,
-        globalMetrics: FrostedBackdropMetrics?
+        globalMetrics: FrostedBackdropMetrics?,
+        wallpaperPolarity: FrostedGlassPolarity? = null
     ): FrostedSurfacePlan {
-        if (reducedEffects) {
-            return FrostedSurfacePlan(
-                polarity = if (darkTheme) FrostedGlassPolarity.DARK_GLASS else FrostedGlassPolarity.LIGHT_GLASS
-            )
-        }
-
-        val combined = blendMetrics(localMetrics, globalMetrics)
-            ?: return if (!darkTheme) {
-                FrostedSurfacePlan(
-                    polarity = FrostedGlassPolarity.LIGHT_GLASS,
-                    pearlOverlayAlpha = 0.24f
-                )
-            } else {
-                FrostedSurfacePlan(
-                    polarity = FrostedGlassPolarity.DARK_GLASS,
-                    smokeOverlayAlpha = if (adaptiveSmokedFrost) 0.28f else 0f
-                )
-            }
-
-        val postScrim = effectivePostScrimMetrics(combined, wallpaperScrimAlpha)
-
-        if (!darkTheme) {
-            val lift = ((0.40f - postScrim.lowerLuminance) / 0.56f).coerceIn(0.10f, 0.54f)
-            return FrostedSurfacePlan(
-                polarity = FrostedGlassPolarity.LIGHT_GLASS,
-                pearlOverlayAlpha = lift
-            )
-        }
-
-        if (adaptiveSmokedFrost) {
-            val effectiveBright = max(postScrim.meanLuminance, postScrim.upperLuminance * 0.90f)
-            val smoke = if (effectiveBright <= DARK_TARGET_LUMINANCE) {
-                0f
-            } else {
-                val neededFactor = (DARK_TARGET_LUMINANCE / effectiveBright).coerceIn(0.06f, 1f)
-                (1f - neededFactor.pow(1f / 2.2f)).coerceIn(0.24f, 0.78f)
-            }
-            return FrostedSurfacePlan(
-                polarity = FrostedGlassPolarity.DARK_GLASS,
-                smokeOverlayAlpha = smoke
-            )
-        }
-
-        // Option B (Adaptive Light/Dark Glass): preserve luminous pearlescent glass over medium/bright
-        // wallpapers with crisp dark ink (#141822), and use dark glass over genuinely dark or dimmed areas.
-        val effectiveBright = max(postScrim.meanLuminance, postScrim.upperLuminance * 0.88f)
-        return if (effectiveBright >= BRIGHT_GLASS_THRESHOLD) {
-            val pearlLift = ((0.38f - postScrim.lowerLuminance) / 0.56f).coerceIn(0.14f, 0.52f)
-            FrostedSurfacePlan(
-                polarity = FrostedGlassPolarity.LIGHT_GLASS,
-                pearlOverlayAlpha = pearlLift
-            )
+        val polarity = wallpaperPolarity ?: if (darkTheme) FrostedGlassPolarity.DARK_GLASS else FrostedGlassPolarity.LIGHT_GLASS
+        val darkMaterial = polarity == FrostedGlassPolarity.DARK_GLASS
+        if (reducedEffects) return FrostedSurfacePlan(polarity)
+        // Actual crop samples take precedence. Mixing a bright patch with a global average hides it.
+        // Without pixels, the conservative white/black fallback remains readable over unknown content.
+        val metrics = localMetrics ?: globalMetrics
+        val protection = if (darkMaterial) {
+            (if (adaptiveSmokedFrost) metrics?.strongDarkVeilAlpha else metrics?.darkVeilAlpha)
+                ?: solveVeil(1f, 1f, 1f, true, if (adaptiveSmokedFrost) 0.075f else 0.10f)
         } else {
-            val guardSmoke = if (effectiveBright > DARK_TARGET_LUMINANCE) {
-                (((effectiveBright - DARK_TARGET_LUMINANCE) / (BRIGHT_GLASS_THRESHOLD - DARK_TARGET_LUMINANCE)) * 0.22f)
-                    .coerceIn(0f, 0.22f)
-            } else {
-                0f
-            }
-            FrostedSurfacePlan(
-                polarity = FrostedGlassPolarity.DARK_GLASS,
-                smokeOverlayAlpha = guardSmoke
-            )
+            metrics?.lightVeilAlpha ?: solveVeil(0f, 0f, 0f, false, 0.50f)
         }
+        // Do not subtract Home Readability Dim here: keeping an independently safe veil avoids
+        // transient under-protection as dimming or wallpaper changes. The renderer still applies dim.
+        return FrostedSurfacePlan(
+            polarity = polarity,
+            smokeOverlayAlpha = if (darkMaterial) protection else 0f,
+            pearlOverlayAlpha = if (darkMaterial) 0f else protection
+        )
     }
 
     private fun linearizeChannel(component: Float): Float {

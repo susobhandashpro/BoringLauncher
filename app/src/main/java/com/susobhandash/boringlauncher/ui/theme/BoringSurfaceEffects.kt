@@ -30,7 +30,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.PaintingStyle
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.addOutline
@@ -86,27 +85,27 @@ fun rememberSurfaceBrushes(tokens: BoringSurfaceTokens): BoringSurfaceBrushes {
     )
     return when (tokens.style) {
         SurfaceStyle.FROSTED -> {
-            // Option B Adaptive Frosted glass: pearlescent light film + dark-slate specular rim for bright
-            // surfaces, or cool smoked obsidian film + bright highlight rim for dark surfaces.
+            // Glass identity follows appearance. The backdrop owns contrast protection;
+            // the decorative film must not add a second heavy smoke layer.
             val isLightGlass = tokens.contentOnOverlay.luminance() < 0.5f
             if (isLightGlass) {
                 BoringSurfaceBrushes(
                     dockFill = Brush.verticalGradient(
-                        listOf(Color(0x66FAFCFF), Color(0x52E6EDF8))
+                        listOf(Color(0x14FAFCFF), Color(0x08E6EDF8))
                     ),
                     dockBorder = Brush.linearGradient(
                         listOf(
-                            Color(0xD4FFFFFF),
+                            Color(0x80FFFFFF),
                             Color(0x36141822),
                             Color(0x90FFFFFF)
                         )
                     ),
                     cardFill = Brush.verticalGradient(
-                        listOf(Color(0x56FAFCFF), Color(0x3CF2F6FE), Color(0x4AE8EFFA))
+                        listOf(Color(0x14FAFCFF), Color(0x08F2F6FE), Color(0x10E8EFFA))
                     ),
                     cardBorder = Brush.linearGradient(
                         listOf(
-                            Color(0xC8FFFFFF),
+                            Color(0x70FFFFFF),
                             Color(0x33141822),
                             Color(0x6EFFFFFF)
                         )
@@ -115,7 +114,7 @@ fun rememberSurfaceBrushes(tokens: BoringSurfaceTokens): BoringSurfaceBrushes {
             } else {
                 BoringSurfaceBrushes(
                     dockFill = Brush.verticalGradient(
-                        listOf(Color(0x47283242), Color(0x66141A24))
+                        listOf(Color(0x08FFFFFF), Color(0x030C1119))
                     ),
                     dockBorder = Brush.linearGradient(
                         listOf(
@@ -125,7 +124,7 @@ fun rememberSurfaceBrushes(tokens: BoringSurfaceTokens): BoringSurfaceBrushes {
                         )
                     ),
                     cardFill = Brush.verticalGradient(
-                        listOf(Color(0x4418212E), Color(0x36141B26), Color(0x46101620))
+                        listOf(Color(0x08FFFFFF), Color(0x03FFFFFF), Color(0x050C1119))
                     ),
                     cardBorder = Brush.linearGradient(
                         listOf(
@@ -413,13 +412,13 @@ fun rememberFrostedLayerState(
         }
     }
 
-    val localMetrics = remember(backdrop, cropMetrics, hasLiveWindowBlur) {
-        if (backdrop != null && cropMetrics != null && !hasLiveWindowBlur) {
+    val localMetrics = remember(backdrop, cropMetrics, ambientColors) {
+        if (backdrop != null && cropMetrics != null) {
             sampleFrostedBackdropMetrics(
                 backdrop = backdrop,
                 ambientColors = ambientColors,
                 cropMetrics = cropMetrics,
-                gridSteps = 6
+                gridSteps = 12
             )
         } else {
             null
@@ -432,7 +431,8 @@ fun rememberFrostedLayerState(
         scrimAlpha,
         reducedEffects,
         localMetrics,
-        globalMetrics
+        globalMetrics,
+        globalPlan.polarity
     ) {
         FrostedContrastSolver.resolveSurfacePlan(
             darkTheme = darkTheme,
@@ -440,13 +440,26 @@ fun rememberFrostedLayerState(
             wallpaperScrimAlpha = scrimAlpha,
             reducedEffects = reducedEffects,
             localMetrics = localMetrics,
-            globalMetrics = globalMetrics
+            globalMetrics = globalMetrics,
+            wallpaperPolarity = globalPlan.polarity
         )
     }
+    val animatedSmoke by animateFloatAsState(
+        targetValue = plan.smokeOverlayAlpha,
+        animationSpec = tween(if (reducedEffects) 0 else 280), label = "frostSmoke"
+    )
+    val animatedPearl by animateFloatAsState(
+        targetValue = plan.pearlOverlayAlpha,
+        animationSpec = tween(if (reducedEffects) 0 else 280), label = "frostPearl"
+    )
+    val safePlan = plan.copy(
+        smokeOverlayAlpha = if (plan.polarity == FrostedGlassPolarity.DARK_GLASS) maxOf(plan.smokeOverlayAlpha, animatedSmoke) else 0f,
+        pearlOverlayAlpha = if (plan.polarity == FrostedGlassPolarity.LIGHT_GLASS) maxOf(plan.pearlOverlayAlpha, animatedPearl) else 0f
+    )
     val resolvedTokens = remember(plan.polarity) { frostedSurfaceTokens(plan.polarity) }
 
     return FrostedLayerState(
-        plan = plan,
+        plan = safePlan,
         tokens = resolvedTokens,
         cropMetrics = cropMetrics,
         onBoundsChanged = { newBounds ->
@@ -487,8 +500,8 @@ fun FrostedGlassBackdropLayer(
     fun diffuseTone(color: Color): Color {
         val hsv = FloatArray(3)
         android.graphics.Color.colorToHSV(color.toArgb(), hsv)
-        hsv[1] = hsv[1].coerceIn(0.16f, 0.42f)
-        hsv[2] = if (isDarkGlass) 0.24f else 0.94f
+        hsv[1] = (hsv[1] * 0.70f).coerceIn(0f, 0.65f)
+        hsv[2] = if (isDarkGlass) hsv[2] else maxOf(hsv[2], 0.82f)
         if (!isDarkGlass) hsv[1] *= 0.28f
         return Color(android.graphics.Color.HSVToColor(hsv))
     }
@@ -514,19 +527,18 @@ fun FrostedGlassBackdropLayer(
             // avoid opaque 0.94f blocks so cards & folders stay genuinely frosted over the live wallpaper.
             val primaryTone = ambientColors.getOrElse(0) { Color(0xFF4C5E73) }
             val secondaryTone = ambientColors.getOrElse(1) { Color(0xFF66788D) }
-            val panelAlpha = if (isDarkGlass) 0.28f else 0.22f
+            val panelAlpha = if (isDarkGlass) 0.12f else 0.18f
             drawRect(
                 brush = Brush.linearGradient(
                     colors = listOf(
-                        if (panel) diffuseTone(primaryTone).copy(alpha = panelAlpha) else primaryTone.copy(alpha = 0.16f),
-                        if (panel) diffuseTone(secondaryTone).copy(alpha = panelAlpha * 0.78f) else secondaryTone.copy(alpha = 0.12f),
-                        if (panel) diffuseTone(primaryTone).copy(alpha = panelAlpha) else primaryTone.copy(alpha = 0.16f)
+                        if (panel) diffuseTone(primaryTone).copy(alpha = panelAlpha) else primaryTone.copy(alpha = 0.08f),
+                        if (panel) diffuseTone(secondaryTone).copy(alpha = panelAlpha * 0.78f) else secondaryTone.copy(alpha = 0.06f),
+                        if (panel) diffuseTone(primaryTone).copy(alpha = panelAlpha) else primaryTone.copy(alpha = 0.08f)
                     )
                 )
             )
-            if (scrimAlpha > 0.005f) {
-                drawRect(color = Color.Black.copy(alpha = scrimAlpha))
-            }
+            // Live wallpaper is already dimmed by Home Readability Dim. Applying it
+            // again to a translucent fallback double-darkens the same underlying wallpaper.
         }
 
         if (plan.smokeOverlayAlpha > 0.005f) {
@@ -538,16 +550,16 @@ fun FrostedGlassBackdropLayer(
 
         // Delicate diagonal crystal sheen tuned per polarity
         val topSheen = if (isDarkGlass) {
-            if (plan.smokeOverlayAlpha > 0.15f) 0.04f else 0.08f
+            0.025f
         } else {
-            0.12f
+            0.04f
         }
         drawRect(
             brush = Brush.linearGradient(
                 colors = listOf(
                     Color.White.copy(alpha = topSheen),
                     Color.White.copy(alpha = 0.02f),
-                    Color.White.copy(alpha = if (isDarkGlass) 0.03f else 0.06f)
+                    Color.White.copy(alpha = if (isDarkGlass) 0.02f else 0.025f)
                 )
             )
         )
@@ -607,29 +619,8 @@ fun Modifier.neonGlowBorder(
     }
 }
 
-/**
- * Subtle text drop-shadow for crisp legibility over bright or high-contrast wallpapers.
- */
-fun TextStyle.withWallpaperShadow(): TextStyle = copy(
-    shadow = Shadow(
-        color = Color.Black.copy(alpha = 0.55f),
-        offset = Offset(0f, 1.5f),
-        blurRadius = 4f
-    )
-)
+/** Text always stays crisp; readability is supplied by the surface material. */
+fun TextStyle.withWallpaperShadow(): TextStyle = copy(shadow = null)
 
-/**
- * Polarity-aware wallpaper contrast shadow: light halo behind dark ink, dark scrim behind white ink.
- */
-fun TextStyle.withContrastWallpaperShadow(ink: Color): TextStyle =
-    if (ink.luminance() < 0.45f) {
-        copy(
-            shadow = Shadow(
-                color = Color(0xA6F7FAFF),
-                offset = Offset(0f, 0.8f),
-                blurRadius = 5f
-            )
-        )
-    } else {
-        withWallpaperShadow()
-    }
+@Suppress("UNUSED_PARAMETER")
+fun TextStyle.withContrastWallpaperShadow(ink: Color): TextStyle = copy(shadow = null)
