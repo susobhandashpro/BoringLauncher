@@ -46,36 +46,60 @@ object WallpaperPlanner {
         lastIndex: Int,
         forceAdvanceInSameSlot: Boolean = false,
         lastSlot: String? = null
-    ): WallpaperPick? {
-        if (candidates.isEmpty()) return null
-        val sorted = candidates.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.displayName })
+    ): WallpaperPick? = pickWallpaperAttemptOrder(
+        candidates = candidates,
+        mode = mode,
+        hourOfDay = hourOfDay,
+        lastIndex = lastIndex,
+        forceAdvanceInSameSlot = forceAdvanceInSameSlot,
+        lastSlot = lastSlot
+    ).firstOrNull()
 
-        return when (mode) {
+    /**
+     * Returns the primary next pick followed by wrap-around fallback candidates in the same pool so
+     * one stale or unreadable item never traps rotation at a fixed index.
+     */
+    fun pickWallpaperAttemptOrder(
+        candidates: List<WallpaperCandidate>,
+        mode: WallpaperScheduleMode,
+        hourOfDay: Int,
+        lastIndex: Int,
+        forceAdvanceInSameSlot: Boolean = false,
+        lastSlot: String? = null
+    ): List<WallpaperPick> {
+        if (candidates.isEmpty()) return emptyList()
+        val sorted = candidates.sortedWith(
+            compareBy<WallpaperCandidate, String>(String.CASE_INSENSITIVE_ORDER) { it.displayName }
+                .thenBy { it.uriString }
+        )
+
+        val (pool, slotTag, startIndex) = when (mode) {
             WallpaperScheduleMode.DAY_NIGHT -> {
                 val slot = resolveDayNightSlot(hourOfDay)
-                val pool = resolvePoolForDayNight(sorted, slot)
-                val slotTag = slot.name
-                val shouldKeepIndex = !forceAdvanceInSameSlot && lastSlot == slotTag && lastIndex in pool.indices
+                val dayNightPool = resolvePoolForDayNight(sorted, slot)
+                val tag = slot.name
+                val shouldKeepIndex = !forceAdvanceInSameSlot && lastSlot == tag && lastIndex in dayNightPool.indices
                 val nextIndex = if (shouldKeepIndex) {
                     lastIndex
                 } else {
-                    (lastIndex + 1).mod(pool.size)
+                    (lastIndex + 1).mod(dayNightPool.size)
                 }
-                WallpaperPick(
-                    candidate = pool[nextIndex],
-                    slotTag = slotTag,
-                    indexInPool = nextIndex
-                )
+                Triple(dayNightPool, tag, nextIndex)
             }
 
             WallpaperScheduleMode.INTERVAL -> {
                 val nextIndex = (lastIndex + 1).mod(sorted.size)
-                WallpaperPick(
-                    candidate = sorted[nextIndex],
-                    slotTag = "INTERVAL",
-                    indexInPool = nextIndex
-                )
+                Triple(sorted, "INTERVAL", nextIndex)
             }
+        }
+
+        return List(pool.size) { offset ->
+            val idx = (startIndex + offset).mod(pool.size)
+            WallpaperPick(
+                candidate = pool[idx],
+                slotTag = slotTag,
+                indexInPool = idx
+            )
         }
     }
 

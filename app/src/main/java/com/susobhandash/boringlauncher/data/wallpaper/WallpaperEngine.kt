@@ -140,11 +140,19 @@ class WallpaperEngine(
                 }
             }
 
+            if (candidates.isEmpty() && !securityDenied && isContentUriReadable(artworkUri.toString())) {
+                candidates += WallpaperCandidate(
+                    uriString = artworkUri.toString(),
+                    displayName = "Current Muzei artwork",
+                    subfolderTag = null
+                )
+            }
+
             if (candidates.isEmpty()) {
                 lastMuzeiFailureReason = if (securityDenied) {
                     "Open Muzei → Sources → select Backdrops so Muzei syncs wallpapers, then tap Rotate Wallpaper Now."
                 } else {
-                    "Open Muzei → Sources → Backdrops to load artworks, or use Local Folder with downloaded Backdrops wallpapers."
+                    "Open Muzei → Sources → Backdrops to ensure readable artworks are cached, or use Local Folder."
                 }
             }
             candidates
@@ -157,13 +165,15 @@ class WallpaperEngine(
         sourceFilter: String?,
         out: MutableList<WallpaperCandidate>
     ): QueryStatus = try {
+        val seenImageKeys = mutableSetOf<String>()
         context.contentResolver.query(contentUri, null, null, null, null)?.use { cursor ->
             val idCol = cursor.getColumnIndex("_id")
             val titleCol = cursor.getColumnIndex("title")
             val sourceCol = cursor.getColumnIndex("sourceComponentName")
             val componentCol = cursor.getColumnIndex("component_name")
             val persistentUriCol = cursor.getColumnIndex("persistent_uri")
-            val imageUriCol = cursor.getColumnIndex("image_uri")
+            val imageUriCamelCol = cursor.getColumnIndex("imageUri")
+            val imageUriSnakeCol = cursor.getColumnIndex("image_uri")
             val dataCol = cursor.getColumnIndex("_data")
             while (cursor.moveToNext() && out.size < MAX_MUZEI_CANDIDATES) {
                 if (sourceFilter != null) {
@@ -179,8 +189,17 @@ class WallpaperEngine(
                     null
                 }
                 val persistent = if (persistentUriCol >= 0) cursor.getString(persistentUriCol) else null
-                val imageUri = if (imageUriCol >= 0) cursor.getString(imageUriCol) else null
+                val imageUri = (if (imageUriCamelCol >= 0) cursor.getString(imageUriCamelCol) else null)
+                    ?: (if (imageUriSnakeCol >= 0) cursor.getString(imageUriSnakeCol) else null)
                 val dataPath = if (dataCol >= 0) cursor.getString(dataCol) else null
+
+                val dedupeKey = listOfNotNull(
+                    persistent?.takeIf { it.isNotBlank() },
+                    imageUri?.takeIf { it.isNotBlank() },
+                    dataPath?.takeIf { it.isNotBlank() },
+                    rowContentUri
+                ).firstOrNull() ?: continue
+                if (!seenImageKeys.add(dedupeKey)) continue
 
                 val resolvedUri = listOfNotNull(
                     rowContentUri,
@@ -188,6 +207,8 @@ class WallpaperEngine(
                     imageUri?.takeIf { it.isNotBlank() && !it.isHttpScheme() },
                     dataPath?.takeIf { it.isNotBlank() }?.let { Uri.fromFile(File(it)).toString() }
                 ).firstOrNull() ?: continue
+
+                if (!isContentUriReadable(resolvedUri)) continue
 
                 out += WallpaperCandidate(
                     uriString = resolvedUri,
@@ -201,6 +222,18 @@ class WallpaperEngine(
         QueryStatus.SECURITY_DENIED
     } catch (_: Throwable) {
         QueryStatus.FAILED
+    }
+
+    private fun isContentUriReadable(uriString: String): Boolean {
+        val uri = runCatching { Uri.parse(uriString) }.getOrNull() ?: return false
+        if (uri.scheme.equals("file", ignoreCase = true)) {
+            return uri.path?.let { File(it).canRead() } == true
+        }
+        return runCatching {
+            context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { afd ->
+                afd.length != 0L
+            } == true
+        }.getOrDefault(false)
     }
 
     private fun String.isHttpScheme(): Boolean =
@@ -300,20 +333,36 @@ class WallpaperEngine(
                 return@withLock Result.failure(IllegalStateException(errMsg))
             }
 
-            val pick = WallpaperPlanner.pickNextWallpaper(
+            val attempts = WallpaperPlanner.pickWallpaperAttemptOrder(
                 candidates = candidates,
                 mode = prefs.wallpaperScheduleMode,
                 hourOfDay = currentHour,
                 lastIndex = prefs.wallpaperLastIndex,
                 forceAdvanceInSameSlot = forceAdvance,
                 lastSlot = prefs.wallpaperLastSlot
-            ) ?: return@withLock Result.failure(IllegalStateException("Unable to select wallpaper"))
+            )
+            if (attempts.isEmpty()) {
+                return@withLock Result.failure(IllegalStateException("Unable to select wallpaper"))
+            }
 
-            val uri = Uri.parse(pick.candidate.uriString)
-            val bitmap = decodeScaledBitmap(uri)
-                ?: return@withLock Result.failure(
-                    IllegalStateException("Could not decode ${pick.candidate.displayName}")
-                )
+            var pick: WallpaperPick? = null
+            var bitmap: Bitmap? = null
+            for (attempt in attempts) {
+                val decoded = decodeScaledBitmap(Uri.parse(attempt.candidate.uriString))
+                if (decoded != null) {
+                    pick = attempt
+                    bitmap = decoded
+                    break
+                }
+            }
+            if (pick == null || bitmap == null) {
+                val msg = if (prefs.wallpaperSourceMode == WallpaperSourceMode.MUZEI_PROVIDER) {
+                    "No readable Muzei artwork files available (${attempts.size} checked)"
+                } else {
+                    "Could not decode ${attempts.first().candidate.displayName}"
+                }
+                return@withLock Result.failure(IllegalStateException(msg))
+            }
 
             val wallpaperManager = WallpaperManager.getInstance(context)
             val flags = when (prefs.wallpaperTarget) {
@@ -763,7 +812,7 @@ class WallpaperEngine(
         private const val FROSTED_BACKDROP_FILE = "frosted_backdrop.jpg"
         private const val WORK_NAME = "boring_launcher_wallpaper_rotation"
         private const val MAX_WALLPAPER_DIM_PX = 2560
-        private const val MAX_MUZEI_CANDIDATES = 200
+        private const val MAX_MUZEI_CANDIDATES = 48
         private const val MIN_AUTO_SWITCH_COOLDOWN_MS = 120_000L // 2 minutes anti-bounce guard
         private const val INTERVAL_TOLERANCE_MS = 120_000L // 2 minutes WorkManager jitter margin
     }
