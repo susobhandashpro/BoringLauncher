@@ -14,7 +14,7 @@
 2. **Minimal & Focus Mode (`MinimalShell`):**
    - Pure AMOLED `#000000` (Dark) and eggshell cream `#F5F2EA` (Light) 4-screen matte launcher with a subtle burnt-orange accent:
      - **Screen 1 (`Clock & Sound`):** Clock, centered compact week strip, equal-width `Media | Ring` switcher directly above enlarged rotary volume dial, and matching vertical `Ring | Vibrate | Silent` sliding capsule toggle.
-     - **Screen 2 (`Essentials & Tools`):** `6/9` quick app links, 7-segment monotonic Stopwatch with laps, 4-tile utility row (**Torch**, **Settings**, **Calculator**, biometric-safe **Lock**), synced **Quick Scratchpad** (shared with Shelf notes), and **Daily Top-3 Checklist**.
+     - **Screen 2 (`Essentials & Tools`):** `6/9` quick app links, 7-segment monotonic Stopwatch with laps, 4-tile utility row (**Torch**, **Settings**, **Calculator**, **Lock**), synced **Quick Scratchpad** (shared with Shelf notes), and **Daily Top-3 Checklist**.
      - **Screen 3 (`Apps & Notifications`):** Borderless swipeable active notification card stack + typographic A–Z app list with section scroll haptics.
      - **Screen 4 (`Appearance, Usage & Focus`):** Light/Dark theme switch, today's screen-time summary, timed **Focus Mode** (Expressive wavy progress bar, immersive status bar hiding, semantically concealed notifications, non-tappable status pill, 2s completion confetti), and **Smart Auto-Rules** (zero-location time & charging schedules).
 3. **Zero-Network Privacy Guarantee:**

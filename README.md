@@ -8,7 +8,7 @@ Minimalist, privacy-first, deeply customizable **Android 14+ (API 34+)** launche
 
 - **Package:** `com.susobhandash.boringlauncher`
 - **Minimum Android:** Android 14 (API 34) · **Target:** API 36 · **Compile:** API 37
-- **Current Build:** `v0.6.3` — Build `12`
+- **Current Build:** `v0.6.4` — Build `13`
 - **Privacy Stance:** Zero `INTERNET` permission, zero analytics/telemetry, zero location permissions.
 
 > Live handoff, tech stack details, and backlog: [PROJECT.md](./PROJECT.md) · [NEXT-BUILD-CHECKLIST.md](./docs/NEXT-BUILD-CHECKLIST.md) · [PHASE-LOG.md](./docs/PHASE-LOG.md)
@@ -29,10 +29,10 @@ Minimalist, privacy-first, deeply customizable **Android 14+ (API 34+)** launche
 - **9 Theme-Synced Built-In Widgets** (all supporting `Transparent Background`):
   - **Search:** Theme-synced search bar that hands off queries directly to your default browser (`Google`, `DuckDuckGo`, `Startpage`, `Bing`).
   - **Clock:** 10 Digital + 9 Analog faces (`Split Bar`, `Big Stack`, `Retro 7-Seg`, `Pop Sticker`, `Cyber HUD`, `Dayline`, quirky `Bold Day`, `Soft Digits`, Pixel-style `Bubble Time`, `Handwritten`, `Swiss Dial`, `Pure Dot`, `Bauhaus Pop`, `Disco Gold`, `Aero Chrono`, `Bold Dial`, `Orbit Pop`, `Jelly Bloom`, `Memphis Pop`).
-  - **Quick Actions:** Hardware Torch, Android Settings, biometric-safe Screen Lock.
+  - **Quick Actions:** Hardware Torch, Android Settings, Device Admin Screen Lock.
   - **Scribble Pad:** Typed notes persisted locally in Room across reboots.
   - **Photo Slider:** Resizable photo slideshow (`Fade`, `Slide`, `Zoom Drift`, `0s Manual` or interval autoplay, double-tap system viewer).
-  - **Next Wallpaper:** Instant 1-tap wallpaper advance for Local SAF folders or Muzei providers.
+  - **Next Wallpaper:** Instant 1-tap wallpaper advance with live upcoming wallpaper preview for Local SAF folders or Muzei (Backdrops).
   - **Media Player:** Offline `MediaSessionManager` now-playing bar (`Play`/`Pause`/`Previous`/`Next`) powered via existing Notification Listener access.
   - **Screen-Time:** Scrollable list of all apps used today against customizable `1h–5h` daily goals, plus an expandable full breakdown dialog.
   - **Widget Stack Container:** Resizable Home container (`HorizontalPager` + interactive bottom dots) holding an ordered stack of **both Built-in and 3rd-party Android widgets**.
@@ -55,7 +55,9 @@ BoringLauncher requests permissions **strictly opt-in** when you enable the feat
 | --- | --- | --- |
 | Default Home Role (`ROLE_HOME`) | Act as your device launcher | Optional |
 | Notification Listener (`ShelfNotificationTracker`) | Notification card stack, Shelf previews, Media Player controls | Optional |
-| Accessibility Service (`BoringAccessibilityService`) | Optional biometric-safe Screen Lock & notification-shade gestures only | Optional |
+| Device Admin (`BoringDeviceAdminReceiver`) | Minimal `force-lock` Screen Lock via double-tap / Lock buttons without Accessibility (keeps GPay unblocked) | Optional |
+| Accessibility Service (`BoringAccessibilityService`) | Optional notification-shade gesture fallback only (off by default so payment apps stay unblocked) | Optional |
+| Expand Status Bar (`EXPAND_STATUS_BAR`) | Attempt notification-shade expansion without Accessibility on compatible ROMs | Install-time |
 | Usage Access (`PACKAGE_USAGE_STATS`) | Screen-time summary, Screen-Time widget & outside-launcher App Lock monitoring | Optional |
 | Display Over Other Apps (`SYSTEM_ALERT_WINDOW`) | Present outside-launcher App Lock PIN screen automatically without Accessibility | Optional |
 | Notification Policy Access (`ACCESS_NOTIFICATION_POLICY`) | Switching ringer profile to `Silent` (DND) on Minimal Screen 1 | Optional |
