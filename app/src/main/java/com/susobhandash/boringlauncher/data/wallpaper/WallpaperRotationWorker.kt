@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.susobhandash.boringlauncher.BoringApplication
+import com.susobhandash.boringlauncher.core.model.WallpaperSourceMode
 import kotlinx.coroutines.flow.first
 
 /**
@@ -17,7 +18,12 @@ class WallpaperRotationWorker(
     override suspend fun doWork(): Result {
         val app = applicationContext as? BoringApplication ?: return Result.success()
         val prefs = app.preferencesRepository.preferences.first()
-        if (!prefs.wallpaperEngineEnabled || prefs.wallpaperFolderUri.isNullOrBlank()) {
+        val hasValidSource = when (prefs.wallpaperSourceMode) {
+            WallpaperSourceMode.MANUAL -> false
+            WallpaperSourceMode.LOCAL_FOLDER -> !prefs.wallpaperFolderUri.isNullOrBlank()
+            WallpaperSourceMode.MUZEI_PROVIDER -> !prefs.wallpaperMuzeiAuthority.isNullOrBlank()
+        }
+        if (!prefs.wallpaperEngineEnabled || !hasValidSource) {
             return Result.success()
         }
 

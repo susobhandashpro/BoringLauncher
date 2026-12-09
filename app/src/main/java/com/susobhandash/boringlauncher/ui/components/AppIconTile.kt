@@ -40,7 +40,7 @@ import com.susobhandash.boringlauncher.data.db.AppOverrideEntity
 import com.susobhandash.boringlauncher.ui.theme.BoringThemeTokens
 import com.susobhandash.boringlauncher.ui.theme.rememberExpressivePressShape
 import com.susobhandash.boringlauncher.ui.theme.tactilePressScale
-import com.susobhandash.boringlauncher.ui.theme.withWallpaperShadow
+import com.susobhandash.boringlauncher.ui.theme.withContrastWallpaperShadow
 
 /**
  * Reusable app icon + optional label tile for Home grid, Dock, Folders, and App Drawer.
@@ -89,8 +89,8 @@ fun AppIconTile(
         flatCorner = 14.dp
     )
     val resolvedLabelColor = labelColor ?: tokens.contentOnOverlay
-    val labelStyle = if (labelColor == Color.White) {
-        MaterialTheme.typography.labelSmall.withWallpaperShadow()
+    val labelStyle = if (labelColor != null) {
+        MaterialTheme.typography.labelSmall.withContrastWallpaperShadow(resolvedLabelColor)
     } else {
         MaterialTheme.typography.labelSmall
     }
@@ -124,7 +124,10 @@ fun AppIconTile(
                     )
                 }
             )
-            .padding(horizontal = 4.dp, vertical = 6.dp),
+            .padding(
+                horizontal = if (iconSize < 38.dp) 2.dp else 4.dp,
+                vertical = if (iconSize < 38.dp) 2.dp else 6.dp
+            ),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -159,7 +162,7 @@ fun AppIconTile(
         }
 
         if (showLabel) {
-            Spacer(modifier = Modifier.height(5.dp))
+            Spacer(modifier = Modifier.height(if (iconSize < 38.dp) 2.dp else 5.dp))
             Text(
                 text = resolvedLabel,
                 style = labelStyle,

@@ -2,6 +2,7 @@ package com.susobhandash.boringlauncher.data.notifications
 
 import android.app.ActivityOptions
 import android.app.Notification
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
@@ -81,10 +82,15 @@ class ShelfNotificationTracker : NotificationListenerService() {
             val notif = sbn.notification ?: continue
             val extras = notif.extras
             val title = extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
+            val textLines = extras?.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
+                ?.mapNotNull { it?.toString()?.trim()?.takeIf { line -> line.isNotEmpty() } }
+                ?.joinToString(" · ")
+                ?.takeIf { it.isNotEmpty() }
             val bodyText = (
                 extras?.getCharSequence(Notification.EXTRA_BIG_TEXT)
                     ?: extras?.getCharSequence(Notification.EXTRA_TEXT)
                     ?: extras?.getCharSequence(Notification.EXTRA_SUB_TEXT)
+                    ?: textLines
                 )?.toString()?.trim().orEmpty()
             val isOngoing = (notif.flags and Notification.FLAG_ONGOING_EVENT) != 0
             val isSummary = (notif.flags and Notification.FLAG_GROUP_SUMMARY) != 0
@@ -166,7 +172,16 @@ class ShelfNotificationTracker : NotificationListenerService() {
                 clearSnapshots()
                 return
             }
-            activeInstance?.publishSnapshot()
+            val instance = activeInstance
+            if (instance != null) {
+                _listenerConnected.value = true
+                instance.publishSnapshot()
+            } else {
+                // Access was granted in Settings but OS has not finished binding the service yet.
+                runCatching {
+                    requestRebind(ComponentName(context, ShelfNotificationTracker::class.java))
+                }
+            }
         }
 
         fun launchNotification(item: ActiveNotificationItem): Boolean {
@@ -197,12 +212,25 @@ class ShelfNotificationTracker : NotificationListenerService() {
         }
 
         fun isPermissionGranted(context: Context): Boolean {
+            val componentName = ComponentName(context, ShelfNotificationTracker::class.java)
+            val grantedByManager = runCatching {
+                context.getSystemService(NotificationManager::class.java)
+                    ?.isNotificationListenerAccessGranted(componentName) == true
+            }.getOrDefault(false)
+            if (grantedByManager) return true
+
             val enabled = Settings.Secure.getString(
                 context.contentResolver,
                 "enabled_notification_listeners"
             ).orEmpty()
-            val flat = ComponentName(context, ShelfNotificationTracker::class.java).flattenToString()
-            return enabled.contains(flat)
+            return enabled.split(':').any { token ->
+                val trimmed = token.trim()
+                trimmed.isNotEmpty() && (
+                    ComponentName.unflattenFromString(trimmed) == componentName ||
+                        trimmed.equals(componentName.flattenToString(), ignoreCase = true) ||
+                        trimmed.equals(componentName.flattenToShortString(), ignoreCase = true)
+                    )
+            }
         }
     }
 }

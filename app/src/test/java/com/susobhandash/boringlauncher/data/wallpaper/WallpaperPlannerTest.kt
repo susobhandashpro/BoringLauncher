@@ -91,4 +91,57 @@ class WallpaperPlannerTest {
         )
         assertEquals("a.jpg", wrapped?.candidate?.displayName)
     }
+
+    @Test
+    fun syncDecider_ignoresColorsCallbackOnRestartWhenSystemIdUnchanged() {
+        val decision = WallpaperSyncDecider.evaluate(
+            sourceMode = com.susobhandash.boringlauncher.core.model.WallpaperSourceMode.MUZEI_PROVIDER,
+            inMemorySystemId = -1,
+            persistedSystemId = 42,
+            currentSystemId = 42,
+            fromColorsCallback = true,
+            elapsedSinceInternalApplyMs = Long.MAX_VALUE,
+            isMuzeiLiveWallpaper = false
+        )
+        assertEquals(WallpaperSyncDecision.NO_OP, decision)
+    }
+
+    @Test
+    fun syncDecider_preservesMuzeiLiveWallpaperUpdatesAndInternalGraceWindow() {
+        val liveMuzei = WallpaperSyncDecider.evaluate(
+            sourceMode = com.susobhandash.boringlauncher.core.model.WallpaperSourceMode.MUZEI_PROVIDER,
+            inMemorySystemId = -1,
+            persistedSystemId = 10,
+            currentSystemId = -1,
+            fromColorsCallback = true,
+            elapsedSinceInternalApplyMs = Long.MAX_VALUE,
+            isMuzeiLiveWallpaper = true
+        )
+        assertEquals(WallpaperSyncDecision.INTERNAL_OR_MUZEI_UPDATE, liveMuzei)
+
+        val internalGrace = WallpaperSyncDecider.evaluate(
+            sourceMode = com.susobhandash.boringlauncher.core.model.WallpaperSourceMode.LOCAL_FOLDER,
+            inMemorySystemId = 10,
+            persistedSystemId = 10,
+            currentSystemId = 11,
+            fromColorsCallback = true,
+            elapsedSinceInternalApplyMs = 1_500L,
+            isMuzeiLiveWallpaper = false
+        )
+        assertEquals(WallpaperSyncDecision.INTERNAL_OR_MUZEI_UPDATE, internalGrace)
+    }
+
+    @Test
+    fun syncDecider_resetsOnlyOnGenuineExternalSystemIdChange() {
+        val external = WallpaperSyncDecider.evaluate(
+            sourceMode = com.susobhandash.boringlauncher.core.model.WallpaperSourceMode.LOCAL_FOLDER,
+            inMemorySystemId = 10,
+            persistedSystemId = 10,
+            currentSystemId = 11,
+            fromColorsCallback = true,
+            elapsedSinceInternalApplyMs = 30_000L,
+            isMuzeiLiveWallpaper = false
+        )
+        assertEquals(WallpaperSyncDecision.EXTERNAL_RESET_TO_MANUAL, external)
+    }
 }

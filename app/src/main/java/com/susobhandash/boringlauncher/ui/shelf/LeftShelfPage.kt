@@ -61,18 +61,23 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -89,6 +94,7 @@ import com.susobhandash.boringlauncher.data.widgets.LauncherWidgetHost
 import com.susobhandash.boringlauncher.ui.components.AppIconTile
 import com.susobhandash.boringlauncher.ui.theme.BoringThemeTokens
 import com.susobhandash.boringlauncher.ui.theme.FrostedGlassBackdropLayer
+import com.susobhandash.boringlauncher.ui.theme.ProvideFrostedSurfaceContrast
 import com.susobhandash.boringlauncher.ui.theme.adaptiveCardCorner
 import com.susobhandash.boringlauncher.ui.theme.neonGlowBorder
 import com.susobhandash.boringlauncher.ui.theme.overlayFilterChipBorder
@@ -96,6 +102,8 @@ import com.susobhandash.boringlauncher.ui.theme.overlayFilterChipColors
 import com.susobhandash.boringlauncher.ui.theme.rememberAdaptiveCardShape
 import com.susobhandash.boringlauncher.ui.theme.rememberBoringHaptics
 import com.susobhandash.boringlauncher.ui.theme.rememberExpressivePressShape
+import com.susobhandash.boringlauncher.ui.theme.rememberFrostedLayerState
+import com.susobhandash.boringlauncher.ui.theme.rememberResolvedSurfaceTokensAndBrushes
 import com.susobhandash.boringlauncher.ui.theme.rememberSurfaceBrushes
 import com.susobhandash.boringlauncher.ui.theme.tactilePressScale
 import com.susobhandash.boringlauncher.ui.widgets.HostedAppWidgetCard
@@ -162,6 +170,8 @@ fun LeftShelfPage(
     val haptics = rememberBoringHaptics()
     val recentAppKeys by appsRepository.recentAppKeys.collectAsStateWithLifecycle()
     val activeNotifications by ShelfNotificationTracker.activePreviews.collectAsStateWithLifecycle()
+    val listenerConnected by ShelfNotificationTracker.listenerConnected.collectAsStateWithLifecycle()
+    val lifecycleOwner = LocalLifecycleOwner.current
 
     var showCustomizeCards by remember { mutableStateOf(false) }
     var now by remember { mutableStateOf(LocalDateTime.now()) }
@@ -198,9 +208,41 @@ fun LeftShelfPage(
 
     val batteryStatus = remember(now.minute) { readBatterySummary(context) }
     val freeStorageGb = remember(now.minute) { readFreeStorageGb() }
-    val notifAccessGranted = remember(now.minute) {
-        ShelfNotificationTracker.isPermissionGranted(context)
+    var notifAccessGranted by remember {
+        mutableStateOf(ShelfNotificationTracker.isPermissionGranted(context))
     }
+
+    fun syncNotificationPermissionAndSnapshot() {
+        val granted = ShelfNotificationTracker.isPermissionGranted(context)
+        notifAccessGranted = granted
+        ShelfNotificationTracker.refreshSnapshotIfConnected(context)
+    }
+
+    LaunchedEffect(Unit) {
+        syncNotificationPermissionAndSnapshot()
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                syncNotificationPermissionAndSnapshot()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(notifAccessGranted, listenerConnected) {
+        if (notifAccessGranted) {
+            ShelfNotificationTracker.refreshSnapshotIfConnected(context)
+            if (!listenerConnected) {
+                delay(500L)
+                ShelfNotificationTracker.refreshSnapshotIfConnected(context)
+            }
+        }
+    }
+
+    val hasNotificationAccess = notifAccessGranted || listenerConnected
 
     val recentApps = remember(recentAppKeys, appsByKey) {
         val tracked = recentAppKeys.mapNotNull { appsByKey[it] }.take(8)
@@ -269,10 +311,11 @@ fun LeftShelfPage(
 
                 AnimatedVisibility(visible = showCustomizeCards) {
                     ShelfCardContainer {
+                        val cardTokens = BoringThemeTokens.surfaces
                         Text(
                             text = "Show or hide Shelf cards",
                             style = MaterialTheme.typography.labelLarge,
-                            color = tokens.contentOnOverlay,
+                            color = cardTokens.contentOnOverlay,
                             fontWeight = FontWeight.SemiBold
                         )
                         FlowRow(
@@ -288,10 +331,10 @@ fun LeftShelfPage(
                                         onToggleCardHidden(card.id, visible)
                                     },
                                     label = { Text(card.label) },
-                                    colors = overlayFilterChipColors(tokens.contentOnOverlay),
+                                    colors = overlayFilterChipColors(cardTokens.contentOnOverlay),
                                     border = overlayFilterChipBorder(
                                         selected = visible,
-                                        ink = tokens.contentOnOverlay
+                                        ink = cardTokens.contentOnOverlay
                                     )
                                 )
                             }
@@ -304,10 +347,11 @@ fun LeftShelfPage(
         if (ShelfCardType.TODAY.id !in hiddenCardIds) {
             item(key = ShelfCardType.TODAY.id) {
                 ShelfCardContainer {
+                    val cardTokens = BoringThemeTokens.surfaces
                     Text(
                         text = "Today's Briefing",
                         style = MaterialTheme.typography.titleSmall,
-                        color = tokens.contentOnOverlay,
+                        color = cardTokens.contentOnOverlay,
                         fontWeight = FontWeight.SemiBold
                     )
                     Row(
@@ -327,13 +371,13 @@ fun LeftShelfPage(
                             Text(
                                 text = now.format(DateTimeFormatter.ofPattern("h:mm")),
                                 style = MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = "tnum"),
-                                color = tokens.contentOnOverlay,
+                                color = cardTokens.contentOnOverlay,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
                                 text = now.format(DateTimeFormatter.ofPattern("a")).uppercase(),
                                 style = MaterialTheme.typography.titleMedium,
-                                color = tokens.contentOnOverlay,
+                                color = cardTokens.contentOnOverlay,
                                 fontWeight = FontWeight.Medium,
                                 modifier = Modifier.padding(bottom = 5.dp)
                             )
@@ -341,7 +385,7 @@ fun LeftShelfPage(
                         Icon(
                             imageVector = Icons.Outlined.CalendarToday,
                             contentDescription = null,
-                            tint = tokens.contentOnOverlay.copy(alpha = 0.85f),
+                            tint = cardTokens.contentOnOverlay.copy(alpha = 0.85f),
                             modifier = Modifier.size(21.dp)
                         )
                     }
@@ -349,8 +393,13 @@ fun LeftShelfPage(
                     if (!calendarGranted) {
                         Surface(
                             shape = RoundedCornerShape(16.dp),
-                            color = tokens.badgeContainer,
-                            border = BorderStroke(1.dp, tokens.cardBorder.copy(alpha = 0.45f)),
+                            color = cardTokens.badgeContainer,
+                            border = BorderStroke(
+                                1.dp,
+                                cardTokens.cardBorder.copy(
+                                    alpha = if (cardTokens.contentOnOverlay.luminance() < 0.5f) 0.72f else 0.45f
+                                )
+                            ),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(16.dp))
@@ -373,7 +422,7 @@ fun LeftShelfPage(
                                 Text(
                                     text = "Tap to display upcoming calendar events",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = tokens.badgeContent
+                                    color = cardTokens.badgeContent
                                 )
                             }
                         }
@@ -381,13 +430,18 @@ fun LeftShelfPage(
                         Text(
                             text = "No upcoming events in the next 7 days",
                             style = MaterialTheme.typography.bodySmall,
-                            color = tokens.mutedOnOverlay
+                            color = cardTokens.mutedOnOverlay
                         )
                     } else {
                         Surface(
                             shape = RoundedCornerShape(16.dp),
-                            color = tokens.badgeContainer,
-                            border = BorderStroke(0.75.dp, tokens.cardBorder.copy(alpha = 0.35f)),
+                            color = cardTokens.badgeContainer,
+                            border = BorderStroke(
+                                0.75.dp,
+                                cardTokens.cardBorder.copy(
+                                    alpha = if (cardTokens.contentOnOverlay.luminance() < 0.5f) 0.65f else 0.35f
+                                )
+                            ),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
@@ -410,7 +464,7 @@ fun LeftShelfPage(
                                         Text(
                                             text = "${event.title} • $timeTag",
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = tokens.badgeContent,
+                                            color = cardTokens.badgeContent,
                                             fontWeight = FontWeight.Medium,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
@@ -420,7 +474,7 @@ fun LeftShelfPage(
                                         Text(
                                             text = timeTag,
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = tokens.mutedOnOverlay
+                                            color = cardTokens.mutedOnOverlay
                                         )
                                     }
                                 }
@@ -434,6 +488,7 @@ fun LeftShelfPage(
         if (ShelfCardType.NOTIFICATIONS.id !in hiddenCardIds) {
             item(key = ShelfCardType.NOTIFICATIONS.id) {
                 ShelfCardContainer {
+                    val cardTokens = BoringThemeTokens.surfaces
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -446,20 +501,20 @@ fun LeftShelfPage(
                             Icon(
                                 imageVector = Icons.Outlined.Notifications,
                                 contentDescription = null,
-                                tint = tokens.contentOnOverlay,
+                                tint = cardTokens.contentOnOverlay,
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
                                 text = "Notifications",
                                 style = MaterialTheme.typography.titleSmall,
-                                color = tokens.contentOnOverlay,
+                                color = cardTokens.contentOnOverlay,
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
                         Text(
                             text = "Open Shade",
                             style = MaterialTheme.typography.labelMedium,
-                            color = tokens.mutedOnOverlay,
+                            color = cardTokens.mutedOnOverlay,
                             fontWeight = FontWeight.Medium,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
@@ -471,7 +526,7 @@ fun LeftShelfPage(
                         )
                     }
 
-                    if (!notifAccessGranted) {
+                    if (!hasNotificationAccess) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -491,20 +546,29 @@ fun LeftShelfPage(
                             Text(
                                 text = "Optional: enable Notification Access to preview active alerts here",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = tokens.mutedOnOverlay
+                                color = cardTokens.mutedOnOverlay
                             )
                         }
                     } else if (activeNotifications.isEmpty()) {
                         Text(
-                            text = "All clear — no unread alerts",
+                            text = if (!listenerConnected) {
+                                "Connecting notification service…"
+                            } else {
+                                "All clear — no unread alerts"
+                            },
                             style = MaterialTheme.typography.bodySmall,
-                            color = tokens.mutedOnOverlay
+                            color = cardTokens.mutedOnOverlay
                         )
                     } else {
                         Surface(
                             shape = RoundedCornerShape(18.dp),
-                            color = tokens.badgeContainer,
-                            border = BorderStroke(0.75.dp, tokens.cardBorder.copy(alpha = 0.28f)),
+                            color = cardTokens.badgeContainer,
+                            border = BorderStroke(
+                                0.75.dp,
+                                cardTokens.cardBorder.copy(
+                                    alpha = if (cardTokens.contentOnOverlay.luminance() < 0.5f) 0.65f else 0.28f
+                                )
+                            ),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(modifier = Modifier.fillMaxWidth()) {
@@ -522,7 +586,7 @@ fun LeftShelfPage(
                                         Text(
                                             text = "${notif.appName} • ${notif.title}",
                                             style = MaterialTheme.typography.labelMedium,
-                                            color = tokens.badgeContent,
+                                            color = cardTokens.badgeContent,
                                             fontWeight = FontWeight.SemiBold,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -531,7 +595,7 @@ fun LeftShelfPage(
                                             Text(
                                                 text = notif.text,
                                                 style = MaterialTheme.typography.bodySmall,
-                                                color = tokens.mutedOnOverlay,
+                                                color = cardTokens.mutedOnOverlay,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
@@ -540,7 +604,7 @@ fun LeftShelfPage(
                                     if (idx < shown.lastIndex) {
                                         HorizontalDivider(
                                             thickness = 0.5.dp,
-                                            color = tokens.cardBorder.copy(alpha = 0.25f)
+                                            color = cardTokens.cardBorder.copy(alpha = 0.25f)
                                         )
                                     }
                                 }
@@ -559,6 +623,7 @@ fun LeftShelfPage(
                         onEditShelfScribble()
                     }
                 ) {
+                    val cardTokens = BoringThemeTokens.surfaces
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -571,13 +636,13 @@ fun LeftShelfPage(
                             Icon(
                                 imageVector = Icons.Outlined.EditNote,
                                 contentDescription = null,
-                                tint = tokens.contentOnOverlay,
+                                tint = cardTokens.contentOnOverlay,
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
                                 text = "Quick Notes",
                                 style = MaterialTheme.typography.titleSmall,
-                                color = tokens.contentOnOverlay,
+                                color = cardTokens.contentOnOverlay,
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
@@ -585,18 +650,20 @@ fun LeftShelfPage(
                             Text(
                                 text = "Tap to edit",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = tokens.mutedOnOverlay
+                                color = cardTokens.mutedOnOverlay
                             )
                         }
                     }
                     Text(
                         text = scribbleNoteContent.ifBlank { "Tap to jot a quick note, checklist, or reminder..." },
                         style = MaterialTheme.typography.bodyMedium,
-                        color = if (scribbleNoteContent.isBlank()) tokens.mutedOnOverlay else tokens.contentOnOverlay,
+                        color = if (scribbleNoteContent.isBlank()) cardTokens.mutedOnOverlay else cardTokens.contentOnOverlay,
                         maxLines = 5,
                         overflow = TextOverflow.Ellipsis
                     )
-                    val dashColor = tokens.cardBorder.copy(alpha = 0.42f)
+                    val dashColor = cardTokens.cardBorder.copy(
+                        alpha = if (cardTokens.contentOnOverlay.luminance() < 0.5f) 0.72f else 0.42f
+                    )
                     Canvas(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -618,10 +685,16 @@ fun LeftShelfPage(
         if (ShelfCardType.CONTROLS.id !in hiddenCardIds) {
             item(key = ShelfCardType.CONTROLS.id) {
                 ShelfCardContainer {
+                    val cardTokens = BoringThemeTokens.surfaces
+                    val torchActiveColor = if (cardTokens.contentOnOverlay.luminance() < 0.5f) {
+                        Color(0xFFD97706)
+                    } else {
+                        Color(0xFFFFB74D)
+                    }
                     Text(
                         text = "System & Utilities",
                         style = MaterialTheme.typography.titleSmall,
-                        color = tokens.contentOnOverlay,
+                        color = cardTokens.contentOnOverlay,
                         fontWeight = FontWeight.SemiBold
                     )
 
@@ -640,8 +713,13 @@ fun LeftShelfPage(
                         )
                         Surface(
                             shape = batteryShape,
-                            color = tokens.badgeContainer,
-                            border = BorderStroke(0.75.dp, tokens.cardBorder.copy(alpha = 0.38f)),
+                            color = cardTokens.badgeContainer,
+                            border = BorderStroke(
+                                0.75.dp,
+                                cardTokens.cardBorder.copy(
+                                    alpha = if (cardTokens.contentOnOverlay.luminance() < 0.5f) 0.72f else 0.38f
+                                )
+                            ),
                             modifier = Modifier
                                 .weight(1.35f)
                                 .fillMaxHeight()
@@ -654,7 +732,7 @@ fun LeftShelfPage(
                                 Text(
                                     text = "${batteryStatus.first}%${if (batteryStatus.second) " ⚡" else ""}",
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = tokens.badgeContent,
+                                    color = cardTokens.badgeContent,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
                                     softWrap = false,
@@ -664,7 +742,7 @@ fun LeftShelfPage(
                                 Text(
                                     text = "${freeStorageGb} GB free",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = tokens.mutedOnOverlay,
+                                    color = cardTokens.mutedOnOverlay,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -675,7 +753,7 @@ fun LeftShelfPage(
                             icon = if (isTorchOn) Icons.Outlined.FlashlightOn else Icons.Outlined.FlashlightOff,
                             label = if (isTorchOn) "On" else "Torch",
                             active = isTorchOn,
-                            activeColor = Color(0xFFFFB74D),
+                            activeColor = torchActiveColor,
                             enabled = torchAvailable,
                             onClick = {
                                 haptics.confirm()
@@ -713,10 +791,11 @@ fun LeftShelfPage(
         if (ShelfCardType.RECENT_APPS.id !in hiddenCardIds && recentApps.isNotEmpty()) {
             item(key = ShelfCardType.RECENT_APPS.id) {
                 ShelfCardContainer {
+                    val cardTokens = BoringThemeTokens.surfaces
                     Text(
                         text = "Recent & Frequent",
                         style = MaterialTheme.typography.titleSmall,
-                        color = tokens.contentOnOverlay,
+                        color = cardTokens.contentOnOverlay,
                         fontWeight = FontWeight.SemiBold
                     )
                     recentApps.take(5).chunked(5).forEach { rowApps ->
@@ -772,6 +851,7 @@ fun LeftShelfPage(
                         ?: placement.packageName.substringAfterLast('.')
                 }
                 ShelfCardContainer(padding = 8.dp) {
+                    val cardTokens = BoringThemeTokens.surfaces
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -780,7 +860,7 @@ fun LeftShelfPage(
                         Text(
                             text = widgetLabel,
                             style = MaterialTheme.typography.labelSmall,
-                            color = tokens.mutedOnOverlay,
+                            color = cardTokens.mutedOnOverlay,
                             maxLines = 1,
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
@@ -792,7 +872,7 @@ fun LeftShelfPage(
                             Surface(
                                 shape = RoundedCornerShape(999.dp),
                                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
-                                border = BorderStroke(0.75.dp, tokens.cardBorder),
+                                border = BorderStroke(0.75.dp, cardTokens.cardBorder),
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(999.dp))
                                     .clickable {
@@ -804,7 +884,7 @@ fun LeftShelfPage(
                                 Text(
                                     text = "Size · $sizeLabel",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = tokens.contentOnOverlay,
+                                    color = cardTokens.contentOnOverlay,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                 )
                             }
@@ -820,7 +900,7 @@ fun LeftShelfPage(
                                     Icon(
                                         imageVector = Icons.Outlined.KeyboardArrowUp,
                                         contentDescription = "Move widget up",
-                                        tint = if (index > 0) tokens.contentOnOverlay else tokens.mutedOnOverlay.copy(alpha = 0.4f),
+                                        tint = if (index > 0) cardTokens.contentOnOverlay else cardTokens.mutedOnOverlay.copy(alpha = 0.4f),
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
@@ -835,7 +915,7 @@ fun LeftShelfPage(
                                     Icon(
                                         imageVector = Icons.Outlined.KeyboardArrowDown,
                                         contentDescription = "Move widget down",
-                                        tint = if (index < shelfWidgets.lastIndex) tokens.contentOnOverlay else tokens.mutedOnOverlay.copy(alpha = 0.4f),
+                                        tint = if (index < shelfWidgets.lastIndex) cardTokens.contentOnOverlay else cardTokens.mutedOnOverlay.copy(alpha = 0.4f),
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
@@ -850,7 +930,7 @@ fun LeftShelfPage(
                                 Icon(
                                     imageVector = Icons.Outlined.Close,
                                     contentDescription = "Remove shelf widget",
-                                    tint = tokens.mutedOnOverlay,
+                                    tint = cardTokens.mutedOnOverlay,
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
@@ -921,8 +1001,8 @@ private fun ShelfCardContainer(
     onClick: (() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
-    val tokens = BoringThemeTokens.surfaces
-    val brushes = rememberSurfaceBrushes(tokens)
+    val frostedState = rememberFrostedLayerState()
+    val (panelTokens, brushes) = rememberResolvedSurfaceTokensAndBrushes(frostedState)
     val interaction = remember { MutableInteractionSource() }
     val shape = if (onClick != null) {
         rememberExpressivePressShape(
@@ -941,25 +1021,35 @@ private fun ShelfCardContainer(
             .neonGlowBorder(shape, glowRadius = 11.dp, strokeWidth = 1.3.dp)
             .clip(shape)
     ) {
-        FrostedGlassBackdropLayer(modifier = Modifier.matchParentSize(), panel = true)
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(brushes.cardFill)
-                .border(if (tokens.style == SurfaceStyle.FROSTED) 0.85.dp else 1.dp, brushes.cardBorder, shape)
-                .then(
-                    if (onClick != null) {
-                        Modifier.clickable(
-                            interactionSource = interaction,
-                            indication = null,
-                            onClick = onClick
-                        )
-                    } else Modifier
-                )
-                .padding(padding),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            content()
+        FrostedGlassBackdropLayer(
+            modifier = Modifier.matchParentSize(),
+            panel = true,
+            state = frostedState
+        )
+        ProvideFrostedSurfaceContrast(frostedState.plan) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(brushes.cardFill)
+                    .border(
+                        if (panelTokens.style == SurfaceStyle.FROSTED) 0.85.dp else 1.dp,
+                        brushes.cardBorder,
+                        shape
+                    )
+                    .then(
+                        if (onClick != null) {
+                            Modifier.clickable(
+                                interactionSource = interaction,
+                                indication = null,
+                                onClick = onClick
+                            )
+                        } else Modifier
+                    )
+                    .padding(padding),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                content()
+            }
         }
     }
 }
@@ -987,7 +1077,8 @@ private fun ShelfControlChip(
         color = if (active) activeColor.copy(alpha = 0.24f) else tokens.badgeContainer,
         border = BorderStroke(
             0.9.dp,
-            if (active) activeColor else tokens.cardBorder.copy(alpha = 0.38f)
+            if (active) activeColor
+            else tokens.cardBorder.copy(alpha = if (tokens.contentOnOverlay.luminance() < 0.5f) 0.72f else 0.38f)
         ),
         modifier = modifier
             .tactilePressScale(interaction, pressedScale = 0.92f)

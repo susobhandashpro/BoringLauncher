@@ -17,8 +17,10 @@ import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.os.Build
+import androidx.core.graphics.ColorUtils
 import org.xmlpull.v1.XmlPullParser
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.roundToInt
 
 data class IconPackInfo(
     val packageName: String,
@@ -117,7 +119,7 @@ class IconPackManager(private val context: Context) {
             if (monochrome != null) {
                 val tinted = monochrome.mutate()
                 tinted.colorFilter = PorterDuffColorFilter(foregroundTint, PorterDuff.Mode.SRC_IN)
-                val inset = (sizePx * 0.04f).toInt()
+                val inset = (sizePx * 0.22f).roundToInt()
                 tinted.setBounds(-inset, -inset, sizePx + inset, sizePx + inset)
                 tinted.draw(canvas)
                 return bitmap
@@ -134,6 +136,105 @@ class IconPackManager(private val context: Context) {
         val monoBitmap = drawMonochromeFallback(drawable, foregroundTint, sizePx)
         canvas.drawBitmap(monoBitmap, 0f, 0f, null)
         return bitmap
+    }
+
+    /**
+     * Renders an unmasked full-bleed bitmap suitable for Compose shape clipping (`Circle`, `Squircle`,
+     * `Rounded`, `Teardrop`, `Pebble`). Adaptive icons bypass Android's default system mask by drawing
+     * `background` and `foreground` layers at their 108dp->72dp safe viewport scale.
+     */
+    fun renderShapeReadyIconBitmap(
+        drawable: Drawable,
+        targetSizePx: Int = 192,
+        normalizeLegacy: Boolean = true
+    ): Bitmap {
+        if (drawable is AdaptiveIconDrawable) {
+            val bitmap = Bitmap.createBitmap(targetSizePx, targetSizePx, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bitmap)
+            val inset = (targetSizePx * 0.25f).roundToInt()
+            val bg = drawable.background?.constantState?.newDrawable()?.mutate() ?: drawable.background
+            if (bg != null) {
+                bg.setBounds(-inset, -inset, targetSizePx + inset, targetSizePx + inset)
+                bg.draw(canvas)
+            } else {
+                val fallbackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFF5F6FA.toInt() }
+                canvas.drawRect(0f, 0f, targetSizePx.toFloat(), targetSizePx.toFloat(), fallbackPaint)
+            }
+            val fg = drawable.foreground?.constantState?.newDrawable()?.mutate() ?: drawable.foreground
+            if (fg != null) {
+                fg.setBounds(-inset, -inset, targetSizePx + inset, targetSizePx + inset)
+                fg.draw(canvas)
+            }
+            return bitmap
+        }
+
+        val raw = drawableToBitmap(drawable, targetSizePx)
+        if (!normalizeLegacy) return raw
+
+        val scaledRaw = if (raw.width != targetSizePx || raw.height != targetSizePx) {
+            Bitmap.createScaledBitmap(raw, targetSizePx, targetSizePx, true)
+        } else {
+            raw
+        }
+        val probeMargin = (targetSizePx * 0.04f).roundToInt().coerceAtLeast(1)
+        val cornerCoords = listOf(
+            probeMargin to probeMargin,
+            (targetSizePx - 1 - probeMargin) to probeMargin,
+            probeMargin to (targetSizePx - 1 - probeMargin),
+            (targetSizePx - 1 - probeMargin) to (targetSizePx - 1 - probeMargin)
+        )
+        val cornersOpaque = cornerCoords.all { (x, y) ->
+            ((scaledRaw.getPixel(x, y) ushr 24) and 0xFF) >= 245
+        }
+        if (cornersOpaque) {
+            return scaledRaw
+        }
+
+        // Legacy non-adaptive icon with transparent corners: normalize onto a subtle adaptive plate
+        // so custom icon shapes reshape the outer boundary cleanly.
+        val plateColor = estimateLegacyPlateColor(scaledRaw)
+        val normalized = Bitmap.createBitmap(targetSizePx, targetSizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(normalized)
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = plateColor }
+        canvas.drawRect(0f, 0f, targetSizePx.toFloat(), targetSizePx.toFloat(), bgPaint)
+        val inset = (targetSizePx * 0.14f).roundToInt()
+        val dst = android.graphics.Rect(inset, inset, targetSizePx - inset, targetSizePx - inset)
+        canvas.drawBitmap(scaledRaw, null, dst, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+        if (scaledRaw !== raw) {
+            scaledRaw.recycle()
+        }
+        return normalized
+    }
+
+    private fun estimateLegacyPlateColor(bitmap: Bitmap): Int {
+        val w = bitmap.width
+        val h = bitmap.height
+        if (w <= 0 || h <= 0) return 0xFFF5F6FA.toInt()
+        var rSum = 0L
+        var gSum = 0L
+        var bSum = 0L
+        var count = 0L
+        val step = (w / 12).coerceAtLeast(1)
+        for (y in 0 until h step step) {
+            for (x in 0 until w step step) {
+                val px = bitmap.getPixel(x, y)
+                val alpha = (px ushr 24) and 0xFF
+                if (alpha >= 200) {
+                    rSum += (px ushr 16) and 0xFF
+                    gSum += (px ushr 8) and 0xFF
+                    bSum += px and 0xFF
+                    count++
+                }
+            }
+        }
+        if (count == 0L) return 0xFFF5F6FA.toInt()
+        val avgColor = android.graphics.Color.rgb(
+            (rSum / count).toInt(),
+            (gSum / count).toInt(),
+            (bSum / count).toInt()
+        )
+        // Blend lightly with clean off-white so foreground glyphs stay distinct and crisp
+        return ColorUtils.blendARGB(0xFFF6F7FB.toInt(), avgColor, 0.16f)
     }
 
     fun drawableToBitmap(drawable: Drawable, targetSizePx: Int = 192): Bitmap {

@@ -4,14 +4,18 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,14 +27,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.OpenWith
 import androidx.compose.material.icons.outlined.RemoveCircleOutline
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -65,22 +74,26 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.susobhandash.boringlauncher.data.apps.InstalledAppsRepository
+import com.susobhandash.boringlauncher.data.db.FolderEntity
 import com.susobhandash.boringlauncher.data.db.HomePlacementEntity
 import com.susobhandash.boringlauncher.ui.theme.BoringThemeTokens
 import com.susobhandash.boringlauncher.ui.theme.FrostedGlassBackdropLayer
+import com.susobhandash.boringlauncher.ui.theme.ProvideFrostedSurfaceContrast
 import com.susobhandash.boringlauncher.ui.theme.ThemedActionPill
 import com.susobhandash.boringlauncher.ui.theme.ThemedLauncherDialog
 import com.susobhandash.boringlauncher.ui.theme.adaptiveCardCorner
 import com.susobhandash.boringlauncher.ui.theme.neonGlowBorder
 import com.susobhandash.boringlauncher.ui.theme.rememberBoringHaptics
 import com.susobhandash.boringlauncher.ui.theme.rememberExpressivePressShape
+import com.susobhandash.boringlauncher.ui.theme.rememberFrostedLayerState
+import com.susobhandash.boringlauncher.ui.theme.rememberResolvedSurfaceTokensAndBrushes
 import com.susobhandash.boringlauncher.ui.theme.rememberSurfaceBrushes
 import com.susobhandash.boringlauncher.ui.theme.tactilePressScale
-import com.susobhandash.boringlauncher.ui.theme.withWallpaperShadow
+import com.susobhandash.boringlauncher.ui.theme.withContrastWallpaperShadow
 import kotlin.math.roundToInt
 
 /**
- * Tile rendering a pinned web/app shortcut (`PlacementItemType.SHORTCUT`) on Home or Dock.
+ * Tile rendering a pinned web/app shortcut (`PlacementItemType.SHORTCUT`) on Home, Dock, or inside Folders.
  */
 @Composable
 fun ShortcutIconTile(
@@ -91,7 +104,46 @@ fun ShortcutIconTile(
     showLabel: Boolean = true,
     iconSize: Dp = 48.dp,
     labelColor: Color? = null,
-    isMoveSource: Boolean = false
+    isMoveSource: Boolean = false,
+    enableLongPress: Boolean = false,
+    onLongPress: () -> Unit = {}
+) {
+    PinnedShortcutTile(
+        packageName = placement.packageName,
+        shortcutId = placement.activityName,
+        userSerial = placement.userSerial,
+        label = placement.customLabel?.takeIf { it.isNotBlank() } ?: placement.packageName,
+        appsRepository = appsRepository,
+        onClick = onClick,
+        modifier = modifier,
+        showLabel = showLabel,
+        iconSize = iconSize,
+        labelColor = labelColor,
+        isMoveSource = isMoveSource,
+        enableLongPress = enableLongPress,
+        onLongPress = onLongPress
+    )
+}
+
+/**
+ * Shared pinned-shortcut tile composable used on Home, Dock, and inside open Folder popups.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun PinnedShortcutTile(
+    packageName: String,
+    shortcutId: String,
+    userSerial: Long,
+    label: String,
+    appsRepository: InstalledAppsRepository,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    showLabel: Boolean = true,
+    iconSize: Dp = 48.dp,
+    labelColor: Color? = null,
+    isMoveSource: Boolean = false,
+    enableLongPress: Boolean = false,
+    onLongPress: () -> Unit = {}
 ) {
     val tokens = BoringThemeTokens.surfaces
     val visuals = BoringThemeTokens.visuals
@@ -99,18 +151,19 @@ fun ShortcutIconTile(
 
     val iconBitmap by produceState<ImageBitmap?>(
         initialValue = null,
-        key1 = placement.packageName,
-        key2 = placement.activityName,
-        key3 = placement.userSerial
+        key1 = packageName,
+        key2 = shortcutId,
+        key3 = userSerial to visuals.iconShapePreset
     ) {
         value = appsRepository.getPinnedShortcutIcon(
-            packageName = placement.packageName,
-            shortcutId = placement.activityName,
-            userSerial = placement.userSerial
+            packageName = packageName,
+            shortcutId = shortcutId,
+            userSerial = userSerial,
+            iconShapePreset = visuals.iconShapePreset
         )
     }
 
-    val resolvedLabel = placement.customLabel?.takeIf { it.isNotBlank() } ?: placement.packageName
+    val resolvedLabel = label.ifBlank { packageName }
     val scaledIconSize = iconSize * visuals.iconScale
     val highlightShape = rememberExpressivePressShape(
         interactionSource = interactionSource,
@@ -119,8 +172,8 @@ fun ShortcutIconTile(
         flatCorner = 14.dp
     )
     val resolvedLabelColor = labelColor ?: tokens.contentOnOverlay
-    val labelStyle = if (labelColor == Color.White) {
-        MaterialTheme.typography.labelSmall.withWallpaperShadow()
+    val labelStyle = if (labelColor != null) {
+        MaterialTheme.typography.labelSmall.withContrastWallpaperShadow(resolvedLabelColor)
     } else {
         MaterialTheme.typography.labelSmall
     }
@@ -138,12 +191,26 @@ fun ShortcutIconTile(
                     Modifier
                 }
             )
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick
+            .then(
+                if (enableLongPress) {
+                    Modifier.combinedClickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                        onClick = onClick,
+                        onLongClick = onLongPress
+                    )
+                } else {
+                    Modifier.clickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                        onClick = onClick
+                    )
+                }
             )
-            .padding(horizontal = 4.dp, vertical = 6.dp),
+            .padding(
+                horizontal = if (iconSize < 38.dp) 2.dp else 4.dp,
+                vertical = if (iconSize < 38.dp) 2.dp else 6.dp
+            ),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -171,14 +238,14 @@ fun ShortcutIconTile(
                         imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
                         contentDescription = resolvedLabel,
                         tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(22.dp)
+                        modifier = Modifier.size((iconSize * 0.45f).coerceIn(14.dp, 22.dp))
                     )
                 }
             }
         }
 
         if (showLabel) {
-            Spacer(modifier = Modifier.height(5.dp))
+            Spacer(modifier = Modifier.height(if (iconSize < 38.dp) 2.dp else 5.dp))
             Text(
                 text = resolvedLabel,
                 style = labelStyle,
@@ -193,14 +260,17 @@ fun ShortcutIconTile(
 }
 
 /**
- * Long-press context sheet for pinned shortcuts (Move, Rename, App Info, Remove).
+ * Long-press context sheet for pinned shortcuts (Move, Folder, Rename, Add to Folder, App Info, Remove).
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ShortcutActionSheet(
     placement: HomePlacementEntity,
+    folders: List<FolderEntity> = emptyList(),
     appsRepository: InstalledAppsRepository,
     onStartMove: () -> Unit,
+    onAddToFolder: ((FolderEntity) -> Unit)? = null,
+    onCreateFolderFromShortcut: (() -> Unit)? = null,
     onRename: (String) -> Unit,
     onOpenHostAppInfo: () -> Unit,
     onRemove: () -> Unit,
@@ -211,15 +281,17 @@ fun ShortcutActionSheet(
         initialValue = null,
         key1 = placement.packageName,
         key2 = placement.activityName,
-        key3 = placement.userSerial
+        key3 = placement.userSerial to visuals.iconShapePreset
     ) {
         value = appsRepository.getPinnedShortcutIcon(
             packageName = placement.packageName,
             shortcutId = placement.activityName,
-            userSerial = placement.userSerial
+            userSerial = placement.userSerial,
+            iconShapePreset = visuals.iconShapePreset
         )
     }
     var showRenameDialog by remember { mutableStateOf(false) }
+    var showFolderPicker by remember { mutableStateOf(false) }
     val title = placement.customLabel?.takeIf { it.isNotBlank() } ?: placement.packageName
 
     ModalBottomSheet(
@@ -231,6 +303,7 @@ fun ShortcutActionSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -248,6 +321,7 @@ fun ShortcutActionSheet(
                         Image(
                             bitmap = iconBitmap!!,
                             contentDescription = title,
+                            contentScale = ContentScale.Crop,
                             modifier = Modifier.size(44.dp)
                         )
                     } else {
@@ -286,17 +360,18 @@ fun ShortcutActionSheet(
                         }
                     ),
                     QuickBarAction(
+                        icon = Icons.Outlined.CreateNewFolder,
+                        label = "Folder",
+                        enabled = onCreateFolderFromShortcut != null,
+                        onClick = {
+                            onCreateFolderFromShortcut?.invoke()
+                            onDismiss()
+                        }
+                    ),
+                    QuickBarAction(
                         icon = Icons.Outlined.Edit,
                         label = "Rename",
                         onClick = { showRenameDialog = true }
-                    ),
-                    QuickBarAction(
-                        icon = Icons.Outlined.Info,
-                        label = "App Info",
-                        onClick = {
-                            onDismiss()
-                            onOpenHostAppInfo()
-                        }
                     ),
                     QuickBarAction(
                         icon = Icons.Outlined.RemoveCircleOutline,
@@ -310,6 +385,45 @@ fun ShortcutActionSheet(
                 )
             )
             HorizontalDivider()
+
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (onAddToFolder != null && folders.isNotEmpty()) {
+                    ActionRow(
+                        icon = Icons.Outlined.FolderOpen,
+                        label = "Add to Folder",
+                        onClick = { showFolderPicker = !showFolderPicker }
+                    )
+                    if (showFolderPicker) {
+                        FlowRow(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 12.dp, bottom = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            folders.forEach { folder ->
+                                FilterChip(
+                                    selected = false,
+                                    onClick = {
+                                        onAddToFolder(folder)
+                                        onDismiss()
+                                    },
+                                    label = { Text(folder.title) }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                ActionRow(
+                    icon = Icons.Outlined.Info,
+                    label = "Host App Info",
+                    onClick = {
+                        onDismiss()
+                        onOpenHostAppInfo()
+                    }
+                )
+            }
             Spacer(modifier = Modifier.height(6.dp))
         }
     }
@@ -446,6 +560,8 @@ fun PlacementQuickActionOverlay(
                 }
             )
     ) {
+        val overlayFrostedState = rememberFrostedLayerState()
+        val (_, overlayBrushes) = rememberResolvedSurfaceTokensAndBrushes(overlayFrostedState)
         Surface(
             shape = shape,
             color = Color.Transparent,
@@ -461,95 +577,102 @@ fun PlacementQuickActionOverlay(
                 }
                 .neonGlowBorder(shape, glowRadius = 12.dp, strokeWidth = 1.25.dp)
                 .clip(shape)
-                .border(1.dp, brushes.cardBorder, shape)
+                .border(1.dp, overlayBrushes.cardBorder, shape)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                     onClick = {}
                 )
         ) {
-            Box(modifier = Modifier.background(brushes.cardFill)) {
-                FrostedGlassBackdropLayer(modifier = Modifier.matchParentSize(), panel = true)
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+            Box(modifier = Modifier.background(overlayBrushes.cardFill)) {
+                FrostedGlassBackdropLayer(
+                    modifier = Modifier.matchParentSize(),
+                    panel = true,
+                    state = overlayFrostedState
+                )
+                ProvideFrostedSurfaceContrast(overlayFrostedState.plan) {
+                    val cardTokens = BoringThemeTokens.surfaces
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = title,
-                                style = MaterialTheme.typography.titleSmall,
-                                color = tokens.contentOnOverlay,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            if (subtitle != null || isFingerStillDown) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = if (isFingerStillDown) {
-                                        "Slide to move • Release for options"
-                                    } else {
-                                        subtitle.orEmpty()
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = tokens.mutedOnOverlay,
+                                    text = title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = cardTokens.contentOnOverlay,
+                                    fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                            }
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        actions.forEach { action ->
-                            val itemBg = when {
-                                !action.enabled -> tokens.badgeContainer.copy(alpha = 0.25f)
-                                action.destructive -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f)
-                                else -> tokens.badgeContainer.copy(alpha = 0.78f)
-                            }
-                            val itemInk = when {
-                                !action.enabled -> tokens.mutedOnOverlay.copy(alpha = 0.45f)
-                                action.destructive -> MaterialTheme.colorScheme.onErrorContainer
-                                else -> tokens.badgeContent
-                            }
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = itemBg,
-                                border = BorderStroke(0.75.dp, tokens.cardBorder.copy(alpha = 0.55f)),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .clickable(enabled = action.enabled && !isFingerStillDown) {
-                                        haptics.tap()
-                                        action.onClick()
-                                    }
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 9.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = action.icon,
-                                        contentDescription = action.label,
-                                        tint = itemInk,
-                                        modifier = Modifier.size(18.dp)
-                                    )
+                                if (subtitle != null || isFingerStillDown) {
                                     Text(
-                                        text = action.label,
+                                        text = if (isFingerStillDown) {
+                                            "Slide to move • Release for options"
+                                        } else {
+                                            subtitle.orEmpty()
+                                        },
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = itemInk,
-                                        fontWeight = FontWeight.Medium,
+                                        color = cardTokens.mutedOnOverlay,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
+                                }
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            actions.forEach { action ->
+                                val itemBg = when {
+                                    !action.enabled -> cardTokens.badgeContainer.copy(alpha = 0.25f)
+                                    action.destructive -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f)
+                                    else -> cardTokens.badgeContainer.copy(alpha = 0.82f)
+                                }
+                                val itemInk = when {
+                                    !action.enabled -> cardTokens.mutedOnOverlay.copy(alpha = 0.45f)
+                                    action.destructive -> MaterialTheme.colorScheme.onErrorContainer
+                                    else -> cardTokens.badgeContent
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = itemBg,
+                                    border = BorderStroke(0.75.dp, cardTokens.cardBorder.copy(alpha = 0.65f)),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .clickable(enabled = action.enabled && !isFingerStillDown) {
+                                            haptics.tap()
+                                            action.onClick()
+                                        }
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 9.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = action.icon,
+                                            contentDescription = action.label,
+                                            tint = itemInk,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Text(
+                                            text = action.label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = itemInk,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                 }
                             }
                         }

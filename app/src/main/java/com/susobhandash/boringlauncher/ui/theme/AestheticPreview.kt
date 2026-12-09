@@ -47,13 +47,21 @@ fun rememberSystemReducedMotion(): Boolean {
 fun AestheticPreview(style: SurfaceStyle, preferences: LauncherPreferences) {
     val backdrop = BoringThemeTokens.frostedBackdrop
     val ambient = BoringThemeTokens.wallpaperAmbientColors
-    BoringTheme(surfaceStyle = style, neonPrimaryArgb = preferences.neonPrimaryArgb,
-        reducedEffects = preferences.reducedEffects, fontPreset = preferences.fontPreset, fontScale = preferences.fontScale,
-        frostedBackdrop = backdrop, wallpaperAmbientColors = ambient) {
+    BoringTheme(
+        surfaceStyle = style,
+        neonPrimaryArgb = preferences.neonPrimaryArgb,
+        reducedEffects = preferences.reducedEffects,
+        fontPreset = preferences.fontPreset,
+        fontScale = preferences.fontScale,
+        frostedBackdrop = backdrop,
+        wallpaperAmbientColors = ambient,
+        adaptiveSmokedFrost = preferences.adaptiveSmokedFrost,
+        wallpaperScrimAlpha = preferences.wallpaperScrimAlpha
+    ) {
         val tokens = BoringThemeTokens.surfaces
-        val brushes = rememberSurfaceBrushes(tokens)
         val sampleWallpaper = Brush.linearGradient(ambient.takeIf { it.size >= 2 }
             ?: listOf(Color(0xFF27374B), Color(0xFF716875), Color(0xFF47546A)))
+        val scrimAlpha = preferences.wallpaperScrimAlpha.coerceIn(0f, 1f)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 repeat(2) { pane ->
@@ -61,11 +69,25 @@ fun AestheticPreview(style: SurfaceStyle, preferences: LauncherPreferences) {
                         Box(Modifier.fillMaxWidth().height(204.dp).clip(RoundedCornerShape(20.dp))
                             .background(sampleWallpaper).border(0.75.dp, tokens.cardBorder, RoundedCornerShape(20.dp))) {
                             if (backdrop != null) Image(backdrop, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+                            if (scrimAlpha > 0.005f) {
+                                Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = scrimAlpha)))
+                            }
                             if (pane == 0) {
+                                val clockInk = if (style == SurfaceStyle.FROSTED) tokens.contentOnOverlay else Color.White
+                                val dateInk = if (style == SurfaceStyle.FROSTED) tokens.mutedOnOverlay else Color.White.copy(alpha = 0.8f)
                                 Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.SpaceBetween) {
                                     Column {
-                                        Text("09:41", style = MaterialTheme.typography.headlineMedium, color = Color.White, fontWeight = FontWeight.SemiBold)
-                                        Text("SATURDAY", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.8f))
+                                        Text(
+                                            "09:41",
+                                            style = MaterialTheme.typography.headlineMedium.withContrastWallpaperShadow(clockInk),
+                                            color = clockInk,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Text(
+                                            "SATURDAY",
+                                            style = MaterialTheme.typography.labelSmall.withContrastWallpaperShadow(clockInk),
+                                            color = dateInk
+                                        )
                                     }
                                     Surface(shape = RoundedCornerShape(24.dp), color = tokens.dockContainer, border = androidx.compose.foundation.BorderStroke(0.7.dp, tokens.dockBorder)) {
                                         Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -76,23 +98,42 @@ fun AestheticPreview(style: SurfaceStyle, preferences: LauncherPreferences) {
                                     }
                                 }
                             } else {
-                                Column(Modifier.fillMaxSize().padding(top = 28.dp).clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
-                                    .background(tokens.cardContainer.copy(alpha = if (style == SurfaceStyle.FROSTED) 0.82f else 1f)).padding(12.dp)) {
-                                    Text("Apps", style = MaterialTheme.typography.titleSmall, color = tokens.contentOnOverlay)
-                                    Spacer(Modifier.height(12.dp))
-                                    repeat(2) { row ->
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                            listOf(Icons.Outlined.Photo, Icons.Outlined.Event, Icons.Outlined.Settings).forEach { icon ->
-                                                Surface(shape = CircleShape, color = tokens.badgeContainer) {
-                                                    Icon(icon, null, tint = tokens.badgeContent, modifier = Modifier.padding(7.dp).size(18.dp))
+                                ProvideFrostedSurfaceContrast(BoringThemeTokens.frostedGlobalPlan) {
+                                    val cardTokens = BoringThemeTokens.surfaces
+                                    val brushes = rememberSurfaceBrushes(cardTokens)
+                                    Box(
+                                        Modifier.fillMaxSize()
+                                            .padding(top = 28.dp)
+                                            .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
+                                    ) {
+                                        if (style == SurfaceStyle.FROSTED) {
+                                            FrostedGlassBackdropLayer(modifier = Modifier.matchParentSize(), panel = true)
+                                        }
+                                        Column(
+                                            Modifier.fillMaxSize()
+                                                .background(
+                                                    if (style == SurfaceStyle.FROSTED) brushes.cardFill
+                                                    else Brush.verticalGradient(listOf(cardTokens.cardContainer, cardTokens.cardContainer))
+                                                )
+                                                .padding(12.dp)
+                                        ) {
+                                            Text("Apps", style = MaterialTheme.typography.titleSmall, color = cardTokens.contentOnOverlay)
+                                            Spacer(Modifier.height(12.dp))
+                                            repeat(2) { row ->
+                                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                                    listOf(Icons.Outlined.Photo, Icons.Outlined.Event, Icons.Outlined.Settings).forEach { icon ->
+                                                        Surface(shape = CircleShape, color = cardTokens.badgeContainer) {
+                                                            Icon(icon, null, tint = cardTokens.badgeContent, modifier = Modifier.padding(7.dp).size(18.dp))
+                                                        }
+                                                    }
                                                 }
+                                                Spacer(Modifier.height(10.dp))
+                                            }
+                                            Surface(shape = RoundedCornerShape(16.dp), color = cardTokens.badgeContainer) {
+                                                Text("Search apps", style = MaterialTheme.typography.labelSmall, color = cardTokens.badgeContent,
+                                                    modifier = Modifier.fillMaxWidth().padding(10.dp))
                                             }
                                         }
-                                        Spacer(Modifier.height(10.dp))
-                                    }
-                                    Surface(shape = RoundedCornerShape(16.dp), color = tokens.badgeContainer) {
-                                        Text("Search apps", style = MaterialTheme.typography.labelSmall, color = tokens.badgeContent,
-                                            modifier = Modifier.fillMaxWidth().padding(10.dp))
                                     }
                                 }
                             }

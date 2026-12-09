@@ -576,7 +576,9 @@ class LauncherWorkspaceRepository(private val dao: LauncherDao) {
                 packageName = sourcePlacement.packageName,
                 activityName = sourcePlacement.activityName,
                 userSerial = sourcePlacement.userSerial,
-                sortOrder = 0
+                sortOrder = 0,
+                itemType = sourcePlacement.itemType,
+                customLabel = sourcePlacement.customLabel
             )
         )
         dao.insertPlacement(
@@ -649,14 +651,17 @@ class LauncherWorkspaceRepository(private val dao: LauncherDao) {
                     packageName = targetAppPlacement.packageName,
                     activityName = targetAppPlacement.activityName,
                     userSerial = targetAppPlacement.userSerial,
-                    sortOrder = 0
+                    sortOrder = 0,
+                    itemType = targetAppPlacement.itemType,
+                    customLabel = targetAppPlacement.customLabel
                 ),
                 FolderItemEntity(
                     folderId = folderId,
                     packageName = drawerApp.packageName,
                     activityName = drawerApp.activityName,
                     userSerial = drawerApp.userSerial,
-                    sortOrder = 1
+                    sortOrder = 1,
+                    itemType = PlacementItemType.APP.name
                 )
             )
         )
@@ -681,7 +686,8 @@ class LauncherWorkspaceRepository(private val dao: LauncherDao) {
     ) {
         val currentItems = dao.getFolderItems(folderId)
         val alreadyPresent = currentItems.any {
-            it.packageName == movingApp.packageName &&
+            it.itemType == movingApp.itemType &&
+                it.packageName == movingApp.packageName &&
                 it.activityName == movingApp.activityName &&
                 it.userSerial == movingApp.userSerial
         }
@@ -693,7 +699,9 @@ class LauncherWorkspaceRepository(private val dao: LauncherDao) {
                     packageName = movingApp.packageName,
                     activityName = movingApp.activityName,
                     userSerial = movingApp.userSerial,
-                    sortOrder = nextOrder
+                    sortOrder = nextOrder,
+                    itemType = movingApp.itemType,
+                    customLabel = movingApp.customLabel
                 )
             )
         }
@@ -703,7 +711,8 @@ class LauncherWorkspaceRepository(private val dao: LauncherDao) {
     suspend fun addAppToFolder(folderId: Long, app: InstalledApp): Boolean {
         val currentItems = dao.getFolderItems(folderId)
         val alreadyPresent = currentItems.any {
-            it.packageName == app.packageName &&
+            it.itemType == PlacementItemType.APP.name &&
+                it.packageName == app.packageName &&
                 it.activityName == app.activityName &&
                 it.userSerial == app.userSerial
         }
@@ -715,7 +724,8 @@ class LauncherWorkspaceRepository(private val dao: LauncherDao) {
                 packageName = app.packageName,
                 activityName = app.activityName,
                 userSerial = app.userSerial,
-                sortOrder = nextOrder
+                sortOrder = nextOrder,
+                itemType = PlacementItemType.APP.name
             )
         )
         return true

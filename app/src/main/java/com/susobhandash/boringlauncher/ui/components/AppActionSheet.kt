@@ -406,7 +406,7 @@ fun AppActionSheet(
 }
 
 @Composable
-private fun ActionRow(
+internal fun ActionRow(
     icon: ImageVector,
     label: String,
     onClick: () -> Unit,

@@ -12,6 +12,8 @@ import android.content.pm.LauncherApps
 import android.content.pm.ShortcutInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Rect
+import android.graphics.drawable.BitmapDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Process
@@ -19,7 +21,6 @@ import android.os.UserHandle
 import android.os.UserManager
 import android.provider.Settings
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import java.io.File
 import java.io.FileOutputStream
@@ -27,6 +28,7 @@ import java.security.MessageDigest
 import com.susobhandash.boringlauncher.core.model.AppCategoryMapper
 import com.susobhandash.boringlauncher.core.model.AppKey
 import com.susobhandash.boringlauncher.core.model.AppShortcutItem
+import com.susobhandash.boringlauncher.core.model.IconShapePreset
 import com.susobhandash.boringlauncher.core.model.InstalledApp
 import com.susobhandash.boringlauncher.data.db.AppCategoryEntity
 import com.susobhandash.boringlauncher.data.db.AppOverrideEntity
@@ -48,10 +50,12 @@ data class IconRenderConfig(
     val themedBgColor: Int = 0,
     val themedFgColor: Int = 0,
     val customIconPack: String? = null,
-    val customIconDrawable: String? = null
+    val customIconDrawable: String? = null,
+    val iconShapePreset: IconShapePreset = IconShapePreset.DEFAULT
 ) {
     fun cacheKeyFor(appKey: String): String {
-        return "$appKey|pack=$iconPackPackage|themed=$themedIconsEnabled|bg=$themedBgColor|fg=$themedFgColor|cp=$customIconPack|cd=$customIconDrawable"
+        val shaped = iconShapePreset != IconShapePreset.DEFAULT
+        return "$appKey|pack=$iconPackPackage|themed=$themedIconsEnabled|bg=$themedBgColor|fg=$themedFgColor|cp=$customIconPack|cd=$customIconDrawable|shaped=$shaped"
     }
 }
 
@@ -246,6 +250,8 @@ class InstalledAppsRepository(
         iconCache[cacheKey]?.let { return it }
         val info = activityInfoCache[appKey] ?: return null
         return withContext(Dispatchers.Default) {
+            val useCustomShape = config.iconShapePreset != IconShapePreset.DEFAULT
+
             // 1. Per-app custom icon pack override
             if (!config.customIconPack.isNullOrBlank() && !config.customIconDrawable.isNullOrBlank()) {
                 val customDrawable = iconPackManager.loadPackDrawable(
@@ -253,7 +259,11 @@ class InstalledAppsRepository(
                     config.customIconDrawable
                 )
                 if (customDrawable != null) {
-                    val bmp = iconPackManager.drawableToBitmap(customDrawable, 192).asImageBitmap()
+                    val bmp = if (useCustomShape) {
+                        iconPackManager.renderShapeReadyIconBitmap(customDrawable, 192, normalizeLegacy = false)
+                    } else {
+                        iconPackManager.drawableToBitmap(customDrawable, 192)
+                    }.asImageBitmap()
                     iconCache[cacheKey] = bmp
                     return@withContext bmp
                 }
@@ -268,29 +278,63 @@ class InstalledAppsRepository(
                     activityName = component.className
                 )
                 if (packDrawable != null) {
-                    val bmp = iconPackManager.drawableToBitmap(packDrawable, 192).asImageBitmap()
+                    val bmp = if (useCustomShape) {
+                        iconPackManager.renderShapeReadyIconBitmap(packDrawable, 192, normalizeLegacy = false)
+                    } else {
+                        iconPackManager.drawableToBitmap(packDrawable, 192)
+                    }.asImageBitmap()
                     iconCache[cacheKey] = bmp
                     return@withContext bmp
                 }
             }
 
             // 3. Default icon (optionally themed in default mode)
-            val drawable = runCatching {
-                info.getBadgedIcon(context.resources.displayMetrics.densityDpi)
-            }.getOrNull() ?: return@withContext null
+            val dpi = context.resources.displayMetrics.densityDpi
+            val drawable = if (useCustomShape) {
+                runCatching { info.getIcon(dpi) }.getOrNull()
+                    ?: runCatching { info.getBadgedIcon(dpi) }.getOrNull()
+            } else {
+                runCatching { info.getBadgedIcon(dpi) }.getOrNull()
+            } ?: return@withContext null
 
-            val bitmap = if (config.iconPackPackage.isNullOrBlank() && config.themedIconsEnabled) {
+            val baseBitmap = if (config.iconPackPackage.isNullOrBlank() && config.themedIconsEnabled) {
                 iconPackManager.renderThemedIconBitmap(
                     drawable = drawable,
                     backgroundColor = config.themedBgColor,
                     foregroundTint = config.themedFgColor,
                     sizePx = 192
-                ).asImageBitmap()
+                )
+            } else if (useCustomShape) {
+                iconPackManager.renderShapeReadyIconBitmap(
+                    drawable = drawable,
+                    targetSizePx = 192,
+                    normalizeLegacy = true
+                )
             } else {
-                iconPackManager.drawableToBitmap(drawable, targetSizePx = 192).asImageBitmap()
+                iconPackManager.drawableToBitmap(drawable, targetSizePx = 192)
             }
-            iconCache[cacheKey] = bitmap
-            bitmap
+
+            val finalBitmap = if (useCustomShape && info.user != Process.myUserHandle()) {
+                val badgeBounds = Rect(108, 108, 170, 170)
+                val badged = runCatching {
+                    context.packageManager.getUserBadgedDrawableForDensity(
+                        BitmapDrawable(context.resources, baseBitmap),
+                        info.user,
+                        badgeBounds,
+                        dpi
+                    )
+                }.getOrNull()
+                if (badged != null) {
+                    iconPackManager.drawableToBitmap(badged, targetSizePx = 192)
+                } else {
+                    baseBitmap
+                }
+            } else {
+                baseBitmap
+            }.asImageBitmap()
+
+            iconCache[cacheKey] = finalBitmap
+            finalBitmap
         }
     }
 
@@ -398,9 +442,11 @@ class InstalledAppsRepository(
     suspend fun getPinnedShortcutIcon(
         packageName: String,
         shortcutId: String,
-        userSerial: Long
+        userSerial: Long,
+        iconShapePreset: IconShapePreset = IconShapePreset.DEFAULT
     ): ImageBitmap? {
-        val key = shortcutCacheKey(packageName, shortcutId, userSerial)
+        val shaped = iconShapePreset != IconShapePreset.DEFAULT
+        val key = shortcutCacheKey(packageName, shortcutId, userSerial, shaped)
         iconCache[key]?.let { return it }
 
         return withContext(Dispatchers.IO) {
@@ -420,12 +466,23 @@ class InstalledAppsRepository(
                 if (info != null) {
                     val dpi = context.resources.displayMetrics.densityDpi
                     val drawable = runCatching {
-                        service.getShortcutBadgedIconDrawable(info, dpi)
-                            ?: service.getShortcutIconDrawable(info, dpi)
+                        if (shaped) {
+                            service.getShortcutIconDrawable(info, dpi)
+                                ?: service.getShortcutBadgedIconDrawable(info, dpi)
+                        } else {
+                            service.getShortcutBadgedIconDrawable(info, dpi)
+                                ?: service.getShortcutIconDrawable(info, dpi)
+                        }
                     }.getOrNull()
                     if (drawable != null) {
-                        val bmp = iconPackManager.drawableToBitmap(drawable, targetSizePx = 192)
-                        saveShortcutBitmapToDisk(packageName, shortcutId, userSerial, bmp)
+                        val bmp = if (shaped) {
+                            iconPackManager.renderShapeReadyIconBitmap(drawable, targetSizePx = 192, normalizeLegacy = true)
+                        } else {
+                            iconPackManager.drawableToBitmap(drawable, targetSizePx = 192)
+                        }
+                        if (!shaped) {
+                            saveShortcutBitmapToDisk(packageName, shortcutId, userSerial, bmp)
+                        }
                         val image = bmp.asImageBitmap()
                         iconCache[key] = image
                         return@withContext image
@@ -435,7 +492,16 @@ class InstalledAppsRepository(
 
             val diskBmp = loadShortcutBitmapFromDisk(packageName, shortcutId, userSerial)
             if (diskBmp != null) {
-                val image = diskBmp.asImageBitmap()
+                val finalBmp = if (shaped) {
+                    iconPackManager.renderShapeReadyIconBitmap(
+                        BitmapDrawable(context.resources, diskBmp),
+                        targetSizePx = 192,
+                        normalizeLegacy = true
+                    )
+                } else {
+                    diskBmp
+                }
+                val image = finalBmp.asImageBitmap()
                 iconCache[key] = image
                 return@withContext image
             }
@@ -443,14 +509,22 @@ class InstalledAppsRepository(
             val fallbackDrawable = runCatching {
                 context.packageManager.getApplicationIcon(packageName)
             }.getOrNull() ?: return@withContext null
-            val image = iconPackManager.drawableToBitmap(fallbackDrawable, targetSizePx = 192).asImageBitmap()
+            val image = if (shaped) {
+                iconPackManager.renderShapeReadyIconBitmap(fallbackDrawable, targetSizePx = 192, normalizeLegacy = true)
+            } else {
+                iconPackManager.drawableToBitmap(fallbackDrawable, targetSizePx = 192)
+            }.asImageBitmap()
             iconCache[key] = image
             image
         }
     }
 
-    private fun shortcutCacheKey(packageName: String, shortcutId: String, userSerial: Long): String =
-        "shortcut:$userSerial:$packageName/$shortcutId"
+    private fun shortcutCacheKey(
+        packageName: String,
+        shortcutId: String,
+        userSerial: Long,
+        shaped: Boolean = false
+    ): String = "shortcut:$userSerial:$packageName/$shortcutId|shaped=$shaped"
 
     private fun shortcutDiskFile(packageName: String, shortcutId: String, userSerial: Long): File {
         val dir = File(context.filesDir, "shortcut_icons").apply { mkdirs() }

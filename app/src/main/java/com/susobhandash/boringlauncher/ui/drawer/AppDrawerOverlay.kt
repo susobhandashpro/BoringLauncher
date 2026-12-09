@@ -31,15 +31,19 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -92,7 +96,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -106,6 +109,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -138,6 +142,7 @@ import com.susobhandash.boringlauncher.ui.theme.launcherControlColors
 import com.susobhandash.boringlauncher.ui.theme.launcherTextFieldColors
 import com.susobhandash.boringlauncher.ui.theme.BoringThemeTokens
 import com.susobhandash.boringlauncher.ui.theme.FrostedGlassBackdropLayer
+import com.susobhandash.boringlauncher.ui.theme.ProvideFrostedSurfaceContrast
 import com.susobhandash.boringlauncher.ui.theme.ThemedActionPill
 import com.susobhandash.boringlauncher.ui.theme.neonGlowBorder
 import com.susobhandash.boringlauncher.ui.theme.ThemedLauncherDialog
@@ -147,6 +152,8 @@ import kotlin.math.atan2
 import kotlin.math.sqrt
 import com.susobhandash.boringlauncher.ui.theme.rememberExpressivePressShape
 import com.susobhandash.boringlauncher.ui.theme.rememberExpressiveShapeMorph
+import com.susobhandash.boringlauncher.ui.theme.rememberFrostedLayerState
+import com.susobhandash.boringlauncher.ui.theme.rememberResolvedSurfaceTokensAndBrushes
 import com.susobhandash.boringlauncher.ui.theme.rememberSurfaceBrushes
 import com.susobhandash.boringlauncher.ui.theme.tactilePressScale
 import kotlinx.coroutines.launch
@@ -375,23 +382,32 @@ fun AppDrawerOverlay(
     }
     val activeCategoryRows = if (activeCategoryAppCount == 0) 1 else (activeCategoryAppCount + columns - 1) / columns
 
+    val outerInsets = WindowInsets.statusBars
+        .union(WindowInsets.displayCutout)
+        .union(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))
+    val bottomClearanceInsets = WindowInsets.navigationBars
+        .union(WindowInsets.ime)
+        .only(WindowInsetsSides.Bottom)
+    val bottomNavInsetDp = with(density) {
+        WindowInsets.navigationBars.getBottom(this).toDp()
+    }
+
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
-            .imePadding(),
+            .windowInsetsPadding(outerInsets),
         contentAlignment = Alignment.BottomCenter
     ) {
         val maxViewportHeight = maxHeight
         val isCategoriesMode = mode == DrawerMode.CATEGORIES && searchQuery.isEmpty()
         val targetSheetHeight = if (isCategoriesMode) {
-            val chromeHeight = 254.dp // DrawerTopHeader + category title row + bottom category bar + padding
+            val chromeHeight = 254.dp + bottomNavInsetDp // DrawerTopHeader + category title row + bottom category bar + nav clearance
             val gridHeight = if (activeCategoryAppCount == 0) {
                 136.dp
             } else {
                 (activeCategoryRows * 112).dp + 20.dp
             }
-            (chromeHeight + gridHeight).coerceIn(minOf(280.dp, maxViewportHeight * 0.94f), maxViewportHeight * 0.94f)
+            (chromeHeight + gridHeight).coerceIn(minOf(280.dp + bottomNavInsetDp, maxViewportHeight * 0.94f), maxViewportHeight * 0.94f)
         } else {
             maxViewportHeight
         }
@@ -425,6 +441,8 @@ fun AppDrawerOverlay(
         }
 
         val isFrosted = tokens.style == SurfaceStyle.FROSTED
+        val drawerFrostedState = if (isFrosted) rememberFrostedLayerState(hasLiveWindowBlur = true) else null
+        val (_, drawerBrushes) = rememberResolvedSurfaceTokensAndBrushes(drawerFrostedState)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -440,22 +458,31 @@ fun AppDrawerOverlay(
                     onClick = {}
                 )
         ) {
-            FrostedGlassBackdropLayer(
-                modifier = Modifier.matchParentSize(),
-                hasLiveWindowBlur = true
-            )
+            if (drawerFrostedState != null) {
+                FrostedGlassBackdropLayer(
+                    modifier = Modifier.matchParentSize(),
+                    hasLiveWindowBlur = true,
+                    state = drawerFrostedState
+                )
+            }
             Surface(
                 color = Color.Transparent,
                 shape = drawerShape,
-                border = BorderStroke(if (isFrosted) 0.85.dp else 1.dp, brushes.cardBorder),
+                border = BorderStroke(if (isFrosted) 0.85.dp else 1.dp, drawerBrushes.cardBorder),
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(if (isFrosted || tokens.style == SurfaceStyle.NEON) brushes.cardFill
-                        else androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.surfaceContainerLow))
+                    .background(
+                        if (isFrosted || tokens.style == SurfaceStyle.NEON) drawerBrushes.cardFill
+                        else androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.surfaceContainerLow)
+                    )
             ) {
+            ProvideFrostedSurfaceContrast(drawerFrostedState?.plan ?: BoringThemeTokens.frostedGlobalPlan) {
+            val tokens = BoringThemeTokens.surfaces
+            val brushes = rememberSurfaceBrushes(tokens)
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .windowInsetsPadding(bottomClearanceInsets)
                     .widthIn(max = if (formFactor == DeviceFormFactor.TABLET) 1040.dp else 560.dp)
                     .padding(horizontal = if (formFactor == DeviceFormFactor.TABLET) 28.dp else 16.dp)
             ) {
@@ -1213,6 +1240,7 @@ fun AppDrawerOverlay(
                     }
                 }
             }
+            }
         }
         }
     }
@@ -1432,10 +1460,12 @@ private fun DrawerIndexScrollerRail(
                 contentAlignment = Alignment.CenterEnd
             ) {
                 // Continuous pill rail with exact concentric tangent-fillet circular ear around active knob
-                val railFillColor = if (tokens.style == SurfaceStyle.FROSTED) {
-                    Color(0x6E2E3949)
-                } else {
-                    tokens.badgeContainer.copy(alpha = 0.30f)
+                val isLightFrostedRail = tokens.style == SurfaceStyle.FROSTED &&
+                    tokens.contentOnOverlay.luminance() < 0.5f
+                val railFillColor = when {
+                    isLightFrostedRail -> Color(0xA6F5F8FE)
+                    tokens.style == SurfaceStyle.FROSTED -> Color(0x6E2E3949)
+                    else -> tokens.badgeContainer.copy(alpha = 0.30f)
                 }
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val stripW = 24.dp.toPx()
@@ -1524,15 +1554,15 @@ private fun DrawerIndexScrollerRail(
                         val isActive = index == activeIndex
                         val knobSize = if (isActive) 24.dp else 21.dp
                         val knobShiftX = if (isActive) (-10).dp else (-1.5).dp
-                        val activeBg = if (tokens.style == SurfaceStyle.FROSTED) {
-                            Color.White
-                        } else {
-                            MaterialTheme.colorScheme.primary
+                        val activeBg = when {
+                            isLightFrostedRail -> Color(0xFF1F2024)
+                            tokens.style == SurfaceStyle.FROSTED -> Color.White
+                            else -> MaterialTheme.colorScheme.primary
                         }
-                        val activeFg = if (tokens.style == SurfaceStyle.FROSTED) {
-                            Color(0xFF141822)
-                        } else {
-                            MaterialTheme.colorScheme.onPrimary
+                        val activeFg = when {
+                            isLightFrostedRail -> Color.White
+                            tokens.style == SurfaceStyle.FROSTED -> Color(0xFF141822)
+                            else -> MaterialTheme.colorScheme.onPrimary
                         }
                         Box(
                             modifier = Modifier

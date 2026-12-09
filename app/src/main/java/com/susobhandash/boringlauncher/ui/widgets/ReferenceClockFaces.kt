@@ -35,6 +35,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.res.ResourcesCompat
 import com.susobhandash.boringlauncher.R
+import com.susobhandash.boringlauncher.core.model.BubbleClockPaletteResolver
+import com.susobhandash.boringlauncher.core.model.SurfaceStyle
 import com.susobhandash.boringlauncher.ui.theme.BoringThemeTokens
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -174,6 +176,10 @@ private fun BubbleTimeClockFace(
     val context = LocalContext.current
     val tokens = BoringThemeTokens.surfaces
     val scheme = MaterialTheme.colorScheme
+    val ambientColors = BoringThemeTokens.wallpaperAmbientColors
+    val dynamicContainers = BoringThemeTokens.wallpaperDynamicContainers
+    val isNeon = tokens.style == SurfaceStyle.NEON
+    val isDarkSurface = BoringThemeTokens.isDarkTheme
     val locale = Locale.getDefault()
     val hourDigits = now.format(DateTimeFormatter.ofPattern(if (config.use24Hour) "HH" else "hh", locale))
     val minDigits = now.format(DateTimeFormatter.ofPattern("mm", locale))
@@ -185,19 +191,34 @@ private fun BubbleTimeClockFace(
         poppins ?: Typeface.create("sans-serif-rounded", Typeface.BOLD)
     }
 
-    val outlineInk = lerp(tokens.contentOnOverlay, Color(0xFF14151A), 0.35f)
-    val bubbleFills = listOf(
-        scheme.primaryContainer,
-        scheme.tertiaryContainer,
-        scheme.secondaryContainer,
-        scheme.primary
-    )
-    val bubbleInks = listOf(
-        scheme.onPrimaryContainer,
-        scheme.onTertiaryContainer,
-        scheme.onSecondaryContainer,
-        scheme.onPrimary
-    )
+    val bubblePalette = remember(ambientColors, dynamicContainers, isDarkSurface, isNeon, scheme) {
+        if (isNeon) {
+            BubbleClockPaletteResolver.resolve(
+                ambientColorsArgb = emptyList(),
+                dynamicContainersArgb = listOf(
+                    scheme.primaryContainer.toArgb(),
+                    scheme.tertiaryContainer.toArgb(),
+                    scheme.secondaryContainer.toArgb(),
+                    scheme.primary.toArgb()
+                ),
+                isDarkSurface = true,
+                preferExplicitScheme = true
+            )
+        } else {
+            BubbleClockPaletteResolver.resolve(
+                ambientColorsArgb = ambientColors.map { it.toArgb() },
+                dynamicContainersArgb = dynamicContainers.map { it.toArgb() },
+                isDarkSurface = isDarkSurface,
+                preferExplicitScheme = false
+            )
+        }
+    }
+
+    val outlineInk = Color(bubblePalette.outlineInkArgb)
+    val bubbleFills = bubblePalette.bubbleFillsArgb.map(::Color)
+    val bubbleInks = bubblePalette.bubbleInksArgb.map(::Color)
+    val badgeBg = Color(bubblePalette.badgeFillArgb)
+    val badgeFg = Color(bubblePalette.badgeInkArgb)
 
     val paint = remember(bubbleTypeface) {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -379,7 +400,7 @@ private fun BubbleTimeClockFace(
             if (showDateBadge) {
                 Surface(
                     shape = RoundedCornerShape(999.dp),
-                    color = scheme.secondaryContainer.copy(alpha = if (config.transparentBackground) 0.85f else 0.92f)
+                    color = badgeBg.copy(alpha = if (config.transparentBackground) 0.88f else 0.94f)
                 ) {
                     Text(
                         text = if (period.isEmpty()) dateTag else "$dateTag  ·  $period",
@@ -388,7 +409,7 @@ private fun BubbleTimeClockFace(
                             letterSpacing = 0.6.sp,
                             fontFeatureSettings = "tnum"
                         ),
-                        color = scheme.onSecondaryContainer,
+                        color = badgeFg,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 2.dp)

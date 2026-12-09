@@ -23,4 +23,14 @@ class VisualCustomizationTest {
         assertEquals(4, keys.size)
         assertNotEquals(withThemed.cacheKeyFor("0:a/b"), withThemed.copy(themedBgColor = 101).cacheKeyFor("0:a/b"))
     }
+
+    @Test
+    fun iconRenderConfig_cacheKeySeparatesDefaultVsCustomShape() {
+        val defaultShape = IconRenderConfig(iconShapePreset = IconShapePreset.DEFAULT)
+        val squircle = IconRenderConfig(iconShapePreset = IconShapePreset.SQUIRCLE)
+        val circle = IconRenderConfig(iconShapePreset = IconShapePreset.CIRCLE)
+
+        assertNotEquals(defaultShape.cacheKeyFor("0:a/b"), squircle.cacheKeyFor("0:a/b"))
+        assertEquals(squircle.cacheKeyFor("0:a/b"), circle.cacheKeyFor("0:a/b"))
+    }
 }

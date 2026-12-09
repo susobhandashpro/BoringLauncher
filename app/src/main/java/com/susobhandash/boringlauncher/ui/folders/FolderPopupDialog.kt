@@ -95,14 +95,19 @@ import com.susobhandash.boringlauncher.data.db.FolderItemEntity
 import com.susobhandash.boringlauncher.data.db.HomePlacementEntity
 import com.susobhandash.boringlauncher.data.db.PlacementContainer
 import com.susobhandash.boringlauncher.ui.components.AppIconTile
+import com.susobhandash.boringlauncher.ui.components.PinnedShortcutTile
+import com.susobhandash.boringlauncher.core.model.FrostedGlassPolarity
 import com.susobhandash.boringlauncher.ui.theme.BoringThemeTokens
 import com.susobhandash.boringlauncher.ui.theme.FrostedGlassBackdropLayer
+import com.susobhandash.boringlauncher.ui.theme.ProvideFrostedSurfaceContrast
 import com.susobhandash.boringlauncher.ui.theme.ThemedActionPill
 import com.susobhandash.boringlauncher.ui.theme.ThemedLauncherDialog
 import com.susobhandash.boringlauncher.ui.theme.overlayFilterChipBorder
 import com.susobhandash.boringlauncher.ui.theme.overlayFilterChipColors
 import com.susobhandash.boringlauncher.ui.theme.rememberBoringHaptics
 import com.susobhandash.boringlauncher.ui.theme.rememberExpressivePressShape
+import com.susobhandash.boringlauncher.ui.theme.rememberFrostedLayerState
+import com.susobhandash.boringlauncher.ui.theme.rememberResolvedSurfaceTokensAndBrushes
 import com.susobhandash.boringlauncher.ui.theme.rememberSurfaceBrushes
 import com.susobhandash.boringlauncher.ui.theme.tactilePressScale
 import com.susobhandash.boringlauncher.ui.theme.toComposeShape
@@ -129,6 +134,7 @@ fun FolderPopupDialog(
     sourceBoundsInWindow: Rect? = null,
     startInCustomizeMode: Boolean = false,
     onLaunchApp: (InstalledApp) -> Unit,
+    onLaunchShortcut: (FolderItemEntity) -> Unit = {},
     onRemoveFolderItem: (FolderItemEntity) -> Unit,
     onAddAppToFolder: (InstalledApp) -> Unit,
     onUpdateFolder: (
@@ -153,7 +159,7 @@ fun FolderPopupDialog(
     }
     var showRenameDialog by remember { mutableStateOf(false) }
     var showAddAppsDialog by remember { mutableStateOf(false) }
-    var selectedItemForAction by remember { mutableStateOf<Pair<FolderItemEntity, InstalledApp>?>(null) }
+    var selectedItemForAction by remember { mutableStateOf<FolderMemberEntry?>(null) }
 
     val openProgress = remember(placement.id) { Animatable(0f) }
     var isClosing by remember(placement.id) { mutableStateOf(false) }
@@ -197,12 +203,8 @@ fun FolderPopupDialog(
         requestClose()
     }
 
-    val resolvedItems = remember(folderItems, appsByKey) {
-        folderItems.mapNotNull { item ->
-            val key = "${item.userSerial}:${item.packageName}/${item.activityName}"
-            val app = appsByKey[key] ?: return@mapNotNull null
-            item to app
-        }
+    val resolvedEntries = remember(folderItems, appsByKey) {
+        resolveFolderMemberEntries(folderItems, appsByKey)
     }
 
     val coverStyle = FolderCoverStyle.entries.firstOrNull { it.name == folder.coverStyle }
@@ -217,11 +219,13 @@ fun FolderPopupDialog(
     val useFrostedThemeBrush = bgPreset == FolderBackgroundPreset.THEME_DEFAULT ||
         bgPreset == FolderBackgroundPreset.TRANSPARENT ||
         bgPreset == FolderBackgroundPreset.OUTLINE
-    val brushes = rememberSurfaceBrushes(tokens)
-    val popupInk = if (bgPreset == FolderBackgroundPreset.TRANSPARENT ||
-        bgPreset == FolderBackgroundPreset.OUTLINE
+    val frostedState = if (useFrostedThemeBrush) rememberFrostedLayerState(hasLiveWindowBlur = true) else null
+    val (_, brushes) = rememberResolvedSurfaceTokensAndBrushes(frostedState)
+    val basePopupInk = if (bgPreset == FolderBackgroundPreset.TRANSPARENT ||
+        bgPreset == FolderBackgroundPreset.OUTLINE ||
+        bgPreset == FolderBackgroundPreset.THEME_DEFAULT
     ) {
-        tokens.contentOnOverlay
+        frostedState?.tokens?.contentOnOverlay ?: tokens.contentOnOverlay
     } else {
         folderInk
     }
@@ -245,7 +249,11 @@ fun FolderPopupDialog(
     val heroOffsetY = (sourceCenter.y - targetCenter.y) * (1f - progress)
     val cardAlpha = (clampedProgress / 0.22f).coerceIn(0f, 1f)
     val scrimColor = if (tokens.style == SurfaceStyle.FROSTED) {
-        Color(0x18FFFFFF).copy(alpha = 0.14f * clampedProgress)
+        if (frostedState?.plan?.polarity == FrostedGlassPolarity.LIGHT_GLASS) {
+            Color.Black.copy(alpha = 0.24f * clampedProgress)
+        } else {
+            Color(0x18FFFFFF).copy(alpha = 0.14f * clampedProgress)
+        }
     } else {
         Color.Black.copy(alpha = 0.45f * clampedProgress)
     }
@@ -306,18 +314,21 @@ fun FolderPopupDialog(
                         else Modifier
                     )
             ) {
-                if (useFrostedThemeBrush) {
+                if (frostedState != null) {
                     FrostedGlassBackdropLayer(
                         modifier = Modifier.matchParentSize(),
-                        hasLiveWindowBlur = true
+                        hasLiveWindowBlur = true,
+                        state = frostedState
                     )
                 }
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
+                val popupBody: @Composable () -> Unit = {
+                    val popupInk = if (useFrostedThemeBrush) BoringThemeTokens.surfaces.contentOnOverlay else basePopupInk
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -605,7 +616,9 @@ fun FolderPopupDialog(
                                         }
                                     }
                                 }
-                            } else if (coverStyle == FolderCoverStyle.CUSTOM_ICON && resolvedItems.isNotEmpty()) {
+                            } else if (coverStyle == FolderCoverStyle.CUSTOM_ICON &&
+                                resolvedEntries.any { it is FolderMemberEntry.App }
+                            ) {
                                 Text(
                                     text = "Cover App Icon",
                                     style = MaterialTheme.typography.labelMedium,
@@ -615,7 +628,8 @@ fun FolderPopupDialog(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    resolvedItems.forEach { (_, app) ->
+                                    resolvedEntries.filterIsInstance<FolderMemberEntry.App>().forEach { appEntry ->
+                                        val app = appEntry.app
                                         val selected = folder.customCoverAppKey == app.appKey
                                         FilterChip(
                                             selected = selected,
@@ -637,7 +651,7 @@ fun FolderPopupDialog(
                                 }
                             }
                         }
-                    } else if (resolvedItems.isEmpty()) {
+                    } else if (resolvedEntries.isEmpty()) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -652,7 +666,7 @@ fun FolderPopupDialog(
                         }
                     } else {
                         val perPage = (folder.popupColumns * folder.popupRows).coerceAtLeast(1)
-                        val pageCount = ceil(resolvedItems.size / perPage.toDouble()).toInt().coerceAtLeast(1)
+                        val pageCount = ceil(resolvedEntries.size / perPage.toDouble()).toInt().coerceAtLeast(1)
                         val pagerState = rememberPagerState(pageCount = { pageCount })
 
                         HorizontalPager(
@@ -660,9 +674,9 @@ fun FolderPopupDialog(
                             modifier = Modifier.fillMaxWidth()
                         ) { page ->
                             val start = page * perPage
-                            val pageEntries = resolvedItems.subList(
+                            val pageEntries = resolvedEntries.subList(
                                 start,
-                                (start + perPage).coerceAtMost(resolvedItems.size)
+                                (start + perPage).coerceAtMost(resolvedEntries.size)
                             )
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 for (r in 0 until folder.popupRows) {
@@ -674,29 +688,52 @@ fun FolderPopupDialog(
                                             val slotIdx = r * folder.popupColumns + c
                                             val entry = pageEntries.getOrNull(slotIdx)
                                             if (entry != null) {
-                                                val (item, app) = entry
                                                 val itemThreshold = (slotIdx * 0.04f).coerceAtMost(0.45f)
                                                 val itemReveal = ((clampedProgress - itemThreshold) / (1f - itemThreshold))
                                                     .coerceIn(0f, 1f)
-                                                AppIconTile(
-                                                    app = app,
-                                                    override = overrides[app.appKey],
-                                                    appsRepository = appsRepository,
-                                                    labelColor = popupInk,
-                                                    onClick = {
-                                                        onLaunchApp(app)
-                                                        onDismiss()
-                                                    },
-                                                    onLongPress = { selectedItemForAction = item to app },
-                                                    modifier = Modifier
-                                                        .weight(1f)
-                                                        .graphicsLayer {
-                                                            val s = lerp(0.78f, 1f, itemReveal)
-                                                            scaleX = s
-                                                            scaleY = s
-                                                            alpha = itemReveal
-                                                        }
-                                                )
+                                                val revealModifier = Modifier
+                                                    .weight(1f)
+                                                    .graphicsLayer {
+                                                        val s = lerp(0.78f, 1f, itemReveal)
+                                                        scaleX = s
+                                                        scaleY = s
+                                                        alpha = itemReveal
+                                                    }
+                                                when (entry) {
+                                                    is FolderMemberEntry.App -> {
+                                                        val app = entry.app
+                                                        AppIconTile(
+                                                            app = app,
+                                                            override = overrides[app.appKey],
+                                                            appsRepository = appsRepository,
+                                                            labelColor = popupInk,
+                                                            onClick = {
+                                                                onLaunchApp(app)
+                                                                onDismiss()
+                                                            },
+                                                            onLongPress = { selectedItemForAction = entry },
+                                                            modifier = revealModifier
+                                                        )
+                                                    }
+                                                    is FolderMemberEntry.Shortcut -> {
+                                                        val item = entry.item
+                                                        PinnedShortcutTile(
+                                                            packageName = item.packageName,
+                                                            shortcutId = item.activityName,
+                                                            userSerial = item.userSerial,
+                                                            label = entry.label,
+                                                            appsRepository = appsRepository,
+                                                            labelColor = popupInk,
+                                                            enableLongPress = true,
+                                                            onClick = {
+                                                                onLaunchShortcut(item)
+                                                                onDismiss()
+                                                            },
+                                                            onLongPress = { selectedItemForAction = entry },
+                                                            modifier = revealModifier
+                                                        )
+                                                    }
+                                                }
                                             } else {
                                                 Spacer(modifier = Modifier.weight(1f))
                                             }
@@ -731,6 +768,12 @@ fun FolderPopupDialog(
                     }
                 }
             }
+                }
+                if (frostedState != null) {
+                    ProvideFrostedSurfaceContrast(frostedState.plan, popupBody)
+                } else {
+                    popupBody()
+                }
             }
         }
     }
@@ -741,18 +784,19 @@ fun FolderPopupDialog(
             title = "Rename Folder",
             onDismiss = { showRenameDialog = false }
         ) {
+            val dialogTokens = BoringThemeTokens.surfaces
             OutlinedTextField(
                 value = titleDraft,
                 onValueChange = { titleDraft = it },
                 singleLine = true,
-                label = { Text("Folder name", color = tokens.mutedOnOverlay) },
+                label = { Text("Folder name", color = dialogTokens.mutedOnOverlay) },
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = tokens.contentOnOverlay,
-                    unfocusedTextColor = tokens.contentOnOverlay,
+                    focusedTextColor = dialogTokens.contentOnOverlay,
+                    unfocusedTextColor = dialogTokens.contentOnOverlay,
                     focusedBorderColor = MaterialTheme.colorScheme.primary,
-                    unfocusedBorderColor = tokens.cardBorder,
-                    focusedContainerColor = tokens.badgeContainer.copy(alpha = 0.45f),
-                    unfocusedContainerColor = tokens.badgeContainer.copy(alpha = 0.30f),
+                    unfocusedBorderColor = dialogTokens.cardBorder,
+                    focusedContainerColor = dialogTokens.badgeContainer.copy(alpha = 0.45f),
+                    unfocusedContainerColor = dialogTokens.badgeContainer.copy(alpha = 0.30f),
                     cursorColor = MaterialTheme.colorScheme.primary
                 ),
                 shape = RoundedCornerShape(16.dp),
@@ -788,7 +832,9 @@ fun FolderPopupDialog(
 
     if (showAddAppsDialog) {
         val visuals = BoringThemeTokens.visuals
-        val existingKeys = remember(resolvedItems) { resolvedItems.map { it.second.appKey }.toSet() }
+        val existingKeys = remember(resolvedEntries) {
+            resolvedEntries.filterIsInstance<FolderMemberEntry.App>().map { it.app.appKey }.toSet()
+        }
         var appFilter by remember { mutableStateOf("") }
         val candidates = remember(allApps, existingKeys, appFilter, overrides) {
             val trimmed = appFilter.trim()
@@ -943,10 +989,14 @@ fun FolderPopupDialog(
         }
     }
 
-    selectedItemForAction?.let { (item, app) ->
+    selectedItemForAction?.let { entry ->
+        val itemLabel = when (entry) {
+            is FolderMemberEntry.App -> overrides[entry.app.appKey]?.customLabel ?: entry.app.label
+            is FolderMemberEntry.Shortcut -> entry.label
+        }
         ThemedLauncherDialog(
-            title = app.label,
-            subtitle = "Remove ${app.label} from ${folder.title}?",
+            title = itemLabel,
+            subtitle = "Remove $itemLabel from ${folder.title}?",
             onDismiss = { selectedItemForAction = null }
         ) {
             Row(
@@ -963,7 +1013,7 @@ fun FolderPopupDialog(
                     label = "Remove",
                     destructive = true,
                     onClick = {
-                        onRemoveFolderItem(item)
+                        onRemoveFolderItem(entry.item)
                         selectedItemForAction = null
                     }
                 )

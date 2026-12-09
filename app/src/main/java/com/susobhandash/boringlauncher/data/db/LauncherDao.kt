@@ -159,14 +159,18 @@ interface LauncherDao {
                     packageName = primaryPlacement.packageName,
                     activityName = primaryPlacement.activityName,
                     userSerial = primaryPlacement.userSerial,
-                    sortOrder = 0
+                    sortOrder = 0,
+                    itemType = primaryPlacement.itemType,
+                    customLabel = primaryPlacement.customLabel
                 ),
                 FolderItemEntity(
                     folderId = folderId,
                     packageName = secondaryPlacement.packageName,
                     activityName = secondaryPlacement.activityName,
                     userSerial = secondaryPlacement.userSerial,
-                    sortOrder = 1
+                    sortOrder = 1,
+                    itemType = secondaryPlacement.itemType,
+                    customLabel = secondaryPlacement.customLabel
                 )
             )
         )

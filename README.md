@@ -8,7 +8,7 @@ Minimalist, privacy-first, deeply customizable **Android 14+ (API 34+)** launche
 
 - **Package:** `com.susobhandash.boringlauncher`
 - **Minimum Android:** Android 14 (API 34) · **Target:** API 36 · **Compile:** API 37
-- **Current Build:** `v0.6.0` — Build `9`
+- **Current Build:** `v0.6.3` — Build `12`
 - **Privacy Stance:** Zero `INTERNET` permission, zero analytics/telemetry, zero location permissions.
 
 > Live handoff, tech stack details, and backlog: [PROJECT.md](./PROJECT.md) · [NEXT-BUILD-CHECKLIST.md](./docs/NEXT-BUILD-CHECKLIST.md) · [PHASE-LOG.md](./docs/PHASE-LOG.md)
@@ -18,7 +18,7 @@ Minimalist, privacy-first, deeply customizable **Android 14+ (API 34+)** launche
 ## Key Features
 
 ### Regular Home, Folders, Shelf & Drawer
-- **Adaptive Phone & Tablet Grids:** Independent grid density and dock slots per form factor, plus up to 8 Home pages with cross-page drag-and-drop, immediate long-press quick options across Home & Dock, **browser pinned shortcuts** (`CONFIRM_PIN_SHORTCUT`), and 4-edge live widget/folder resizing.
+- **Adaptive Phone & Tablet Grids:** Independent grid density (up to `12` rows on phones / `14` rows on tablets) and dock slots per form factor, plus up to 8 Home pages with cross-page drag-and-drop, immediate long-press quick options across Home & Dock, **browser pinned shortcuts** (`CONFIRM_PIN_SHORTCUT`), and 4-edge live widget/folder resizing.
 - **Modular Left Shelf (`-1` Page):** Toggleable cards for Calendar Agenda (`READ_CALENDAR` opt-in), Notification Previews, Shelf Scribble Notes, Battery/Storage & Quick Controls, Recent Apps, and resizable/reorderable 3rd-party `AppWidgetHost` slots.
 - **Expandable Folders:** Hero open/close transitions, dual sizing (Home footprint + popup grid), custom cover glyphs/app-icon covers, and distinct `Circle`, `Rounded`, `Pill`, `Squircle`, `Chamfer`, and `Crisp` folder shapes.
 - **Smart App Drawer:** Pull-down-to-close `A–Z` list with curved C1-continuous floating alphabet scrub rail, bottom-anchored `Categories` tab with 48 searchable Material category icons, horizontal pager category swipe, batch category organizer, hidden apps list, and **Android 15+ Private Space** integration.
@@ -39,7 +39,7 @@ Minimalist, privacy-first, deeply customizable **Android 14+ (API 34+)** launche
 
 ### Minimal Mode, Timed Focus, Smart Auto-Rules & Portable Backup
 - **4-Screen Minimal Shell:** Clock & Sound (centered weekday strip + aligned `Media | Ring` switcher + enlarged rotary volume dial + sliding `Ring | Vibrate | Silent`), Essentials & Tools (`6/9` slots + monotonic Stopwatch with Laps + `Torch / Settings / Calculator / Lock` + synced **Quick Scratchpad** + **Daily Top-3 Checklist**), Apps & Notifications (swipeable borderless notification card deck + typographic A–Z list), and Appearance/Usage/Focus.
-- **Per-App Daily Time Limits & Launcher PIN Lock:** Set per-app daily usage allowances in Minimal Screen 4; when an app reaches its daily limit, lock it across all launcher surfaces (and opt-in `BoringAccessibilityService` window monitoring) behind a shared numeric Launcher **App Lock PIN** configured in Regular Settings (separate from your device lock screen PIN).
+- **Per-App Daily Time Limits & Launcher PIN Lock:** Set per-app daily usage allowances in Minimal Screen 4; when an app reaches its daily limit, lock it across all launcher surfaces (and outside-launcher Usage Access monitoring via `AppLockMonitorService`, without requiring Accessibility) behind a shared numeric Launcher **App Lock PIN** configured in Regular Settings (separate from your device lock screen PIN).
 - **Themed Adaptive Launcher Icon:** Native `Capsule Stack & B-Dot` adaptive vector icon with Android 14+ `<monochrome>` Material You & Pixel themed icon support.
 - **Timed Focus Mode:** Hides Screens 1–3, shows a non-tappable `"Focusing · MM:SS"` status pill, renders a Material 3 Expressive wavy progress indicator, hides the status bar in transient immersive mode, keeps notifications blurred & semantically concealed until tapped, and celebrates completion with 2-second panel confetti.
 - **Smart Auto-Rules:** On-device schedules (time/weekday windows and charging/bedtime triggers) to auto-enter and optionally exit Minimal Mode with manual-exit pause protection.
@@ -55,8 +55,9 @@ BoringLauncher requests permissions **strictly opt-in** when you enable the feat
 | --- | --- | --- |
 | Default Home Role (`ROLE_HOME`) | Act as your device launcher | Optional |
 | Notification Listener (`ShelfNotificationTracker`) | Notification card stack, Shelf previews, Media Player controls | Optional |
-| Accessibility Service (`BoringAccessibilityService`) | Biometric-safe Screen Lock gesture & shade expansion | Optional |
-| Usage Access (`PACKAGE_USAGE_STATS`) | Today screen-time summary & Screen-Time Budget widget | Optional |
+| Accessibility Service (`BoringAccessibilityService`) | Optional biometric-safe Screen Lock & notification-shade gestures only | Optional |
+| Usage Access (`PACKAGE_USAGE_STATS`) | Screen-time summary, Screen-Time widget & outside-launcher App Lock monitoring | Optional |
+| Display Over Other Apps (`SYSTEM_ALERT_WINDOW`) | Present outside-launcher App Lock PIN screen automatically without Accessibility | Optional |
 | Notification Policy Access (`ACCESS_NOTIFICATION_POLICY`) | Switching ringer profile to `Silent` (DND) on Minimal Screen 1 | Optional |
 | Read Calendar (`READ_CALENDAR`) | Today's events card on Left Shelf | Optional |
 | Muzei Art Provider (`ACCESS_PROVIDER`) | Fetch wallpaper artwork from installed Muzei/Backdrops providers | Optional |
@@ -108,7 +109,7 @@ Then assemble:
 ```bash
 ./gradlew :app:assembleRelease --no-daemon --console=plain
 ```
-If `keystore.properties` (or `ANDROID_KEYSTORE_PATH` env vars) are omitted, Gradle builds `app/build/outputs/apk/release/app-release-unsigned.apk` cleanly without failing.
+Output APK: `app/build/outputs/apk/release/BoringLauncher.apk`. If `keystore.properties` (or `ANDROID_KEYSTORE_PATH` env vars) are omitted, Gradle builds `app/build/outputs/apk/release/BoringLauncher-unsigned.apk` cleanly without failing.
 
 ---
 
@@ -143,6 +144,10 @@ This repository includes an on-demand workflow at [.github/workflows/release.yml
 | **Build 6** | `v0.3.1` | **Minimal Polish & Portable Backup:** Centered compact week strip, equal-height cardless volume dial & ringer selector, borderless Swipeable Notification Card Stack on Screen 3 & Focus Mode, 2-second Focus-complete confetti celebration, and full `.json` SAF Backup Export/Import. |
 | **Build 7** | `v0.4.0` | **Shelf Fix, Expressive Focus, New Widgets, Auto-Rules & Widget Stack:** Fixed Shelf 3rd-party widget `S/M/L/XL` resize & added persistent Up/Down reorder, Expressive M3 wavy Focus progress bar, transient immersive status-bar hiding during Focus, **Next Wallpaper** / **Media Player** / **Screen-Time Budget** widgets, zero-location **Smart Auto-Rules** (schedules + charging), and **Swipeable Widget Stack** container (Built-in + 3rd-party widgets, Room v7). |
 | **Build 8** | `v0.5.0` | **Logo, Screen 1/2/4 Polish & Haptics:** Adaptive + Pixel Monochrome **Capsule Stack & B-Dot** app icon (`mipmap-anydpi-v26`), Screen 1 enlarged Dial with equal-width `Media \| Ring` + unified horizontal/vertical sliding segmented controls, Screen 2 **Lock Screen** tile + synced **Quick Scratchpad** & **Daily Top-3 Checklist**, Screen 4 declutter (`Backup & Restore` unified in Regular Settings), and app-wide tactile haptic detents. |
+| **Build 9** | `v0.6.0` | **Search Widget, Browser Shortcuts, App Lock PIN & Clocks:** Theme-synced **Search** widget opening default browser, browser **Add to Home screen** pinned shortcuts (`CONFIRM_PIN_SHORTCUT`), **Focus per-app limits & Launcher App Lock PIN**, Digital Wellbeing usage-parity fix, all-apps Screen-Time widget, immediate hold quick-options, pagination alignment, and **Bubble Time** / upgraded **Bold Day** clock faces. |
+| **Build 10** | `v0.6.1` | **Signed Release Delivery, Icon Shapes, Smoked Frost, Wallpaper Sync, Shortcut Folders & Usage-Access App Lock:** Signed end-of-cycle **Release** build (`app-release.apk`), bottom Search IME jitter fix, full-bleed **App Icon Shapes**, optional **Adaptive Smoked Frost**, **Muzei (Backdrops)** + **`Manual`** auto-reset & zero-leak wallpaper sync, **pinned shortcut folder grouping** (Room v8), and **Accessibility-free outside-launcher App Lock** via `PACKAGE_USAGE_STATS`. |
+| **Build 11** | `v0.6.2` | **Option B Adaptive Frosted Contrast & Scrim Sync:** Pure-Kotlin luminance contrast solver (`FrostedContrastSolver`), adaptive light pearl vs. smoked dark Frosted cards/widgets/clock faces/folders/Drawer/Dock with contrast-locked ink, inner pills & light-safe accents, `Home Readability Dim` backdrop scrim propagation, strengthened `Adaptive Smoked Frost`, and `40/40` unit tests passing. |
+| **Build 12** | `v0.6.3` | **Bubble Time Palette, Shelf Notifications Fix, Frosted/Muzei Sync, 12/14-Row Grid, Auto-Hide Page Controls, Edge-to-Edge Drawer & `BoringLauncher.apk`:** Wallpaper-derived contrast-safe Bubble Time clock digits, reactive Left Shelf notification listener & `ON_RESUME` refresh, `WallpaperSyncDecider` + translucent Frosted backdrop fallback preventing `Manual` resets & opaque card boxes, `12`/`14` max Home rows, 2s auto-hiding page indicators & drawer arrow, edge-to-edge gesture navbar fill in App Drawer, `BoringLauncher.apk` release output, and `48/48` unit tests passing. |
 
 ---
 

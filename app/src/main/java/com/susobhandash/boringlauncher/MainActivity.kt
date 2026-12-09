@@ -38,9 +38,11 @@ import com.susobhandash.boringlauncher.core.model.FontFamilyPreset
 import com.susobhandash.boringlauncher.core.model.GridSpec
 import com.susobhandash.boringlauncher.core.model.LauncherMode
 import com.susobhandash.boringlauncher.core.model.SmartAutoRuleEvaluator
+import com.susobhandash.boringlauncher.data.notifications.ShelfNotificationTracker
 import com.susobhandash.boringlauncher.data.preferences.CustomFontStorage
 import com.susobhandash.boringlauncher.data.preferences.LauncherPreferences
 import com.susobhandash.boringlauncher.data.widgets.WidgetProviderEntry
+import com.susobhandash.boringlauncher.system.AppLockMonitorService
 import com.susobhandash.boringlauncher.system.LauncherSystemActions
 import com.susobhandash.boringlauncher.ui.home.HomeShellScreen
 import com.susobhandash.boringlauncher.ui.minimal.MinimalShell
@@ -205,7 +207,24 @@ class MainActivity : ComponentActivity() {
                 isDefaultHome = roleManager?.isRoleHeld(RoleManager.ROLE_HOME) == true
                 isAccessibilityEnabled = LauncherSystemActions.isAccessibilityEnabled(this@MainActivity)
                 mediaPlaybackController.refresh()
+                ShelfNotificationTracker.refreshSnapshotIfConnected(this@MainActivity)
                 appsRepository.refreshApps()
+                wallpaperEngine.syncExternalWallpaperIfChanged()
+            }
+
+            LaunchedEffect(
+                preferences.hasAppLockPin,
+                preferences.minimal.appTimeLimits,
+                triggerValue
+            ) {
+                AppLockMonitorService.syncMonitoringState(
+                    context = this@MainActivity,
+                    preferences = preferences,
+                    hasUsageAccess = usageStatsRepository.hasUsageAccess(),
+                    canStartForegroundService = lifecycle.currentState.isAtLeast(
+                        androidx.lifecycle.Lifecycle.State.STARTED
+                    )
+                )
             }
 
             DisposableEffect(mediaPlaybackController) {
@@ -564,6 +583,8 @@ class MainActivity : ComponentActivity() {
                     neonPrimaryArgb = preferences.neonPrimaryArgb,
                     frostedBackdrop = frostedBackdrop,
                     wallpaperAmbientColors = wallpaperAmbientColors,
+                    adaptiveSmokedFrost = preferences.adaptiveSmokedFrost,
+                    wallpaperScrimAlpha = preferences.wallpaperScrimAlpha,
                     iconShapePreset = preferences.iconShape,
                     iconScale = preferences.iconScale,
                     iconPackPackage = preferences.iconPackPackage,
@@ -664,7 +685,18 @@ class MainActivity : ComponentActivity() {
                             scope.launch { preferencesRepository.setWallpaperEngineEnabled(enabled) }
                         },
                         onSelectWallpaperSourceMode = { mode ->
-                            scope.launch { preferencesRepository.setWallpaperSourceMode(mode) }
+                            scope.launch {
+                                if (mode == com.susobhandash.boringlauncher.core.model.WallpaperSourceMode.MUZEI_PROVIDER) {
+                                    val muzei = wallpaperEngine.discoverMuzeiProviders().firstOrNull()
+                                    if (muzei != null) {
+                                        preferencesRepository.setWallpaperMuzeiProvider(muzei.authority, muzei.label)
+                                    } else {
+                                        preferencesRepository.setWallpaperSourceMode(mode)
+                                    }
+                                } else {
+                                    preferencesRepository.setWallpaperSourceMode(mode)
+                                }
+                            }
                         },
                         onPickWallpaperFolder = {
                             wallpaperFolderLauncher.launch(null)
@@ -689,6 +721,9 @@ class MainActivity : ComponentActivity() {
                         },
                         onSelectWallpaperBlur = { blurDp ->
                             scope.launch { preferencesRepository.setWallpaperBlurDp(blurDp) }
+                        },
+                        onSetAdaptiveSmokedFrost = { enabled ->
+                            scope.launch { preferencesRepository.setAdaptiveSmokedFrost(enabled) }
                         },
                         onApplyWallpaperNow = {
                             scope.launch {
@@ -827,6 +862,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         (application as BoringApplication).appLockManager.onLauncherResumed()
+        AppLockMonitorService.cancelFallbackLockNotification(this)
         requestHighRefreshRate()
         resumeCheckTrigger.value += 1
     }

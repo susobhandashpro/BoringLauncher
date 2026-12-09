@@ -67,7 +67,7 @@ data class LauncherPreferences(
     val fontScale: Float = 1.0f,
     val showHomeLabels: Boolean = true,
     val wallpaperEngineEnabled: Boolean = false,
-    val wallpaperSourceMode: WallpaperSourceMode = WallpaperSourceMode.LOCAL_FOLDER,
+    val wallpaperSourceMode: WallpaperSourceMode = WallpaperSourceMode.MANUAL,
     val wallpaperFolderUri: String? = null,
     val wallpaperFolderName: String? = null,
     val wallpaperMuzeiAuthority: String? = null,
@@ -77,9 +77,11 @@ data class LauncherPreferences(
     val wallpaperTarget: WallpaperTarget = WallpaperTarget.BOTH,
     val wallpaperScrimAlpha: Float = 0.0f,
     val wallpaperBlurDp: Float = 0.0f,
+    val adaptiveSmokedFrost: Boolean = false,
     val wallpaperLastSlot: String? = null,
     val wallpaperLastIndex: Int = -1,
     val wallpaperLastAppliedEpochMs: Long = 0L,
+    val wallpaperLastSystemId: Int = -1,
     val dockEnabled: Boolean = true,
     val dockStyle: DockStylePreset = DockStylePreset.EDGE_SHELF,
     val dockBackground: DockBackgroundPreset = DockBackgroundPreset.THEME_DEFAULT,
@@ -140,7 +142,11 @@ class LauncherPreferencesRepository(private val context: Context) {
 
         val wallpaperSourceMode = prefs[KEY_WALLPAPER_SOURCE_MODE]
             ?.let { raw -> WallpaperSourceMode.entries.firstOrNull { it.name == raw } }
-            ?: WallpaperSourceMode.LOCAL_FOLDER
+            ?: if (!prefs[KEY_WALLPAPER_FOLDER_URI].isNullOrBlank()) {
+                WallpaperSourceMode.LOCAL_FOLDER
+            } else {
+                WallpaperSourceMode.MANUAL
+            }
 
         val scheduleMode = prefs[KEY_WALLPAPER_MODE]
             ?.let { raw -> WallpaperScheduleMode.entries.firstOrNull { it.name == raw } }
@@ -224,9 +230,11 @@ class LauncherPreferencesRepository(private val context: Context) {
             wallpaperTarget = target,
             wallpaperScrimAlpha = (prefs[KEY_WALLPAPER_SCRIM] ?: 0.0f).coerceIn(0.0f, 0.55f),
             wallpaperBlurDp = (prefs[KEY_WALLPAPER_BLUR_DP] ?: 0.0f).coerceIn(0.0f, 25.0f),
+            adaptiveSmokedFrost = prefs[KEY_ADAPTIVE_SMOKED_FROST] ?: false,
             wallpaperLastSlot = prefs[KEY_WALLPAPER_LAST_SLOT],
             wallpaperLastIndex = prefs[KEY_WALLPAPER_LAST_INDEX] ?: -1,
             wallpaperLastAppliedEpochMs = prefs[KEY_WALLPAPER_LAST_APPLIED_MS] ?: 0L,
+            wallpaperLastSystemId = prefs[KEY_WALLPAPER_LAST_SYSTEM_ID] ?: -1,
             dockEnabled = prefs[KEY_DOCK_ENABLED] ?: true,
             dockStyle = dockStyle,
             dockBackground = dockBackground,
@@ -361,9 +369,11 @@ class LauncherPreferencesRepository(private val context: Context) {
                 if (!folderName.isNullOrBlank()) {
                     prefs[KEY_WALLPAPER_FOLDER_NAME] = folderName
                 }
+                prefs[KEY_WALLPAPER_SOURCE_MODE] = WallpaperSourceMode.LOCAL_FOLDER.name
             }
             prefs.remove(KEY_WALLPAPER_LAST_SLOT)
             prefs[KEY_WALLPAPER_LAST_INDEX] = -1
+            prefs[KEY_WALLPAPER_LAST_APPLIED_MS] = 0L
         }
     }
 
@@ -397,9 +407,21 @@ class LauncherPreferencesRepository(private val context: Context) {
         }
     }
 
+    suspend fun setAdaptiveSmokedFrost(enabled: Boolean) {
+        context.launcherDataStore.edit { prefs ->
+            prefs[KEY_ADAPTIVE_SMOKED_FROST] = enabled
+        }
+    }
+
     suspend fun setWallpaperSourceMode(mode: WallpaperSourceMode) {
         context.launcherDataStore.edit { prefs ->
             prefs[KEY_WALLPAPER_SOURCE_MODE] = mode.name
+            if (mode == WallpaperSourceMode.MANUAL) {
+                prefs[KEY_WALLPAPER_ENABLED] = false
+            }
+            prefs.remove(KEY_WALLPAPER_LAST_SLOT)
+            prefs[KEY_WALLPAPER_LAST_INDEX] = -1
+            prefs[KEY_WALLPAPER_LAST_APPLIED_MS] = 0L
         }
     }
 
@@ -415,14 +437,43 @@ class LauncherPreferencesRepository(private val context: Context) {
             }
             prefs.remove(KEY_WALLPAPER_LAST_SLOT)
             prefs[KEY_WALLPAPER_LAST_INDEX] = -1
+            prefs[KEY_WALLPAPER_LAST_APPLIED_MS] = 0L
         }
     }
 
-    suspend fun recordWallpaperApplied(slot: String?, index: Int, appliedAtEpochMs: Long) {
+    suspend fun recordWallpaperApplied(
+        slot: String?,
+        index: Int,
+        appliedAtEpochMs: Long,
+        systemWallpaperId: Int? = null
+    ) {
         context.launcherDataStore.edit { prefs ->
             if (slot != null) prefs[KEY_WALLPAPER_LAST_SLOT] = slot else prefs.remove(KEY_WALLPAPER_LAST_SLOT)
             prefs[KEY_WALLPAPER_LAST_INDEX] = index
             prefs[KEY_WALLPAPER_LAST_APPLIED_MS] = appliedAtEpochMs
+            if (systemWallpaperId != null && systemWallpaperId > 0) {
+                prefs[KEY_WALLPAPER_LAST_SYSTEM_ID] = systemWallpaperId
+            }
+        }
+    }
+
+    suspend fun resetWallpaperToManual(newSystemWallpaperId: Int) {
+        context.launcherDataStore.edit { prefs ->
+            prefs[KEY_WALLPAPER_SOURCE_MODE] = WallpaperSourceMode.MANUAL.name
+            prefs[KEY_WALLPAPER_ENABLED] = false
+            prefs.remove(KEY_WALLPAPER_LAST_SLOT)
+            prefs[KEY_WALLPAPER_LAST_INDEX] = -1
+            prefs[KEY_WALLPAPER_LAST_APPLIED_MS] = 0L
+            if (newSystemWallpaperId > 0) {
+                prefs[KEY_WALLPAPER_LAST_SYSTEM_ID] = newSystemWallpaperId
+            }
+        }
+    }
+
+    suspend fun updateWallpaperLastSystemId(systemWallpaperId: Int) {
+        if (systemWallpaperId <= 0) return
+        context.launcherDataStore.edit { prefs ->
+            prefs[KEY_WALLPAPER_LAST_SYSTEM_ID] = systemWallpaperId
         }
     }
 
@@ -775,6 +826,7 @@ class LauncherPreferencesRepository(private val context: Context) {
             prefs[KEY_WALLPAPER_TARGET] = restored.wallpaperTarget.name
             prefs[KEY_WALLPAPER_SCRIM] = restored.wallpaperScrimAlpha.coerceIn(0.0f, 0.55f)
             prefs[KEY_WALLPAPER_BLUR_DP] = restored.wallpaperBlurDp.coerceIn(0.0f, 25.0f)
+            prefs[KEY_ADAPTIVE_SMOKED_FROST] = restored.adaptiveSmokedFrost
             restored.wallpaperLastSlot?.let { prefs[KEY_WALLPAPER_LAST_SLOT] = it }
             prefs[KEY_WALLPAPER_LAST_INDEX] = restored.wallpaperLastIndex
             prefs[KEY_WALLPAPER_LAST_APPLIED_MS] = restored.wallpaperLastAppliedEpochMs
@@ -853,9 +905,11 @@ class LauncherPreferencesRepository(private val context: Context) {
         private val KEY_WALLPAPER_TARGET = stringPreferencesKey("wallpaper_target")
         private val KEY_WALLPAPER_SCRIM = floatPreferencesKey("wallpaper_scrim_alpha")
         private val KEY_WALLPAPER_BLUR_DP = floatPreferencesKey("wallpaper_blur_dp")
+        private val KEY_ADAPTIVE_SMOKED_FROST = booleanPreferencesKey("adaptive_smoked_frost")
         private val KEY_WALLPAPER_LAST_SLOT = stringPreferencesKey("wallpaper_last_slot")
         private val KEY_WALLPAPER_LAST_INDEX = intPreferencesKey("wallpaper_last_index")
         private val KEY_WALLPAPER_LAST_APPLIED_MS = longPreferencesKey("wallpaper_last_applied_ms")
+        private val KEY_WALLPAPER_LAST_SYSTEM_ID = intPreferencesKey("wallpaper_last_system_id")
         private val KEY_DOCK_ENABLED = booleanPreferencesKey("dock_enabled")
         private val KEY_DOCK_STYLE = stringPreferencesKey("dock_style")
         private val KEY_DOCK_BG = stringPreferencesKey("dock_background")

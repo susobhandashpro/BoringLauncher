@@ -330,3 +330,81 @@ Detailed record of completed phases, UX/usability passes, and verified build mil
 - `./gradlew.bat :app:assembleDebug --no-daemon --console=plain` (`versionCode = 9`, `versionName = "0.6.0"`): **`BUILD SUCCESSFUL`** (Debug build only per owner instruction; automated unit tests, APK install, and runtime device checks intentionally omitted).
 - Debug APK: `app/build/outputs/apk/debug/app-debug.apk` (**73,952,476 bytes**, SHA-256 `27F32DA9CAF0B8B6AA343E1AD7C0992E4EA269ABB3E85E1C0FAEBB941CC72E4D`).
 - `AndroidManifest.xml` re-checked: `INTERNET` and location permissions remain absent (`SET_WALLPAPER`, `READ_CALENDAR`, `ACCESS_HIDDEN_PROFILES`, `ACCESS_NOTIFICATION_POLICY`, `PACKAGE_USAGE_STATS`, `com.google.android.apps.muzei.api.ACCESS_PROVIDER`, plus `<queries>` `https`/`BROWSABLE` for default-browser resolution).
+
+---
+
+## v0.6.1 Build 10 — Release Packaging, Search IME Fix, Icon Shapes, Adaptive Smoked Frost, Wallpaper Engine Isolation, Shortcut Folders & Accessibility-Free App Lock (`2026-12-08`)
+
+**Implemented:**
+- **Bottom Search Widget IME Jitter Fix (`BuiltinWidgets.kt`, `WidgetStackCard.kt`, `HomeShellScreen.kt`):**
+  - Replaced live shifted `boundsInWindow()` updates during active editing with unshifted `restingBounds` compensation (`appliedImeShiftPx`), resetting cleanly on IME dismiss or window size changes so `searchImeShiftPx` holds steady with zero oscillation.
+- **Full-Bleed App Icon Shape Rendering (`IconPackManager.kt`, `InstalledAppsRepository.kt`, `BoringTheme.kt`, `ShortcutComponents.kt`, `PinShortcutActivity.kt`):**
+  - Added `renderShapeReadyIconBitmap` drawing `AdaptiveIconDrawable` `background` and `foreground` layers at `108dp→72dp` scale (`0.25f` bleed) without Android's default circular clip, normalizing legacy non-adaptive icons onto subtle plates, preserving profile badges inside the safe corner zone, and updating `IconRenderConfig` and shortcut cache keys when `IconShapePreset != DEFAULT`.
+- **Optional Per-Card Adaptive Smoked Frost (`BoringSurfaceEffects.kt`, `BoringTheme.kt`, `LauncherSettingsSheet.kt`, `LauncherPreferencesRepository.kt`, `LauncherBackupManager.kt`, `HomeShellScreen.kt`, `MainActivity.kt`):**
+  - Added `adaptiveSmokedFrost` setting (persisted in DataStore + JSON backup) under **Settings → Wallpaper Engine** while keeping `Transparent Background` widgets unchanged. Samples `6×6` crop grid luminance (`mean` + `80th-percentile`, with `ambientColors` fallback) inside `FrostedGlassBackdropLayer` to deepen bright or diagonal-straddling cards/folders without darkening dark wallpaper regions.
+- **Muzei (Backdrops) Restriction, `Manual` Mode Auto-Reset & Zero-Leak Wallpaper Isolation (`WallpaperModels.kt`, `WallpaperEngine.kt`, `WallpaperRotationWorker.kt`, `LauncherPreferencesRepository.kt`, `LauncherSettingsSheet.kt`, `HomeShellScreen.kt`, `MainActivity.kt`):**
+  - Restricted Muzei discovery/queries strictly to `com.google.android.apps.muzei` (**Muzei (Backdrops)**) alongside **Local Folder** and new **`Manual`** mode (`WallpaperSourceMode.MANUAL`).
+  - Added external `WallpaperManager.getWallpaperId(FLAG_SYSTEM)` + `OnColorsChangedListener` sync resetting to `Manual`, cancelling WorkManager rotation, purging stale `frosted_backdrop.jpg`, and rebuilding Frosted backdrops solely from the active system wallpaper (or `ambientColors` fallback).
+  - Isolated source/folder switches cleanly, recorded `recordWallpaperApplied` + `cacheFrostedBackdrop` strictly after `setBitmap` succeeds, fixed `WallpaperRotationWorker` for Muzei mode, updated `setWallpaperFolder` to switch `sourceMode = LOCAL_FOLDER`, and removed all offline `http`/`https` `web_uri` fetches.
+- **Shortcut Folder Grouping & "Add to Folder" (`LauncherEntities.kt`, `BoringDatabase.kt`, `LauncherDao.kt`, `LauncherWorkspaceRepository.kt`, `FolderTile.kt`, `FolderPopupDialog.kt`, `ShortcutComponents.kt`, `AppActionSheet.kt`, `HomeShellScreen.kt`, `LauncherBackupManager.kt`):**
+  - Upgraded `BoringDatabase` to **v8** (`MIGRATION_7_8`) adding `itemType` and `customLabel` to `folder_items` (with `8.json` schema exported and JSON backup/restore parity).
+  - Enabled `SHORTCUT` drag-drop / move-mode grouping with `SHORTCUT`, `APP`, and `FOLDER` on Home & Dock, added `Folder` & `Add to Folder` actions in `PlacementQuickActionOverlay` / `ShortcutActionSheet`, and added `FolderMemberEntry` mixed rendering & shortcut launch gating in `FolderTile` and `FolderPopupDialog`.
+- **Outside-Launcher App Lock Without Accessibility (`UsageStatsRepository.kt`, `AppLockMonitorService.kt`, `BoringAccessibilityService.kt`, `AppLockGateActivity.kt`, `accessibility_service_config.xml`, `AndroidManifest.xml`, `strings.xml`, `LauncherSettingsSheet.kt`, `MinimalFocusScreen.kt`, `MainActivity.kt`):**
+  - Removed `TYPE_WINDOW_STATE_CHANGED` App Lock listening from `BoringAccessibilityService` (keeping `GLOBAL_ACTION_LOCK_SCREEN` and `GLOBAL_ACTION_NOTIFICATIONS` gestures opt-in) and replaced it with `PACKAGE_USAGE_STATS`-based monitoring (`ForegroundPackageTracker` + screen-aware `specialUse` `AppLockMonitorService` + `SYSTEM_ALERT_WINDOW` / fallback notification guidance).
+
+### Build 10 verification
+- `./gradlew.bat testDebugUnitTest --no-daemon --console=plain`: **`BUILD SUCCESSFUL`** (13 unit-test suites / **32 tests**, **0 failures**, **0 errors**, **0 skipped**, including `ForegroundPackageTracker`, `FolderMemberEntryTest`, and `VisualCustomizationTest` shape-cache coverage).
+- `./gradlew.bat :app:assembleRelease --no-daemon --console=plain` (`versionCode = 10`, `versionName = "0.6.1"`): **`BUILD SUCCESSFUL`** (signed Release APK via untracked `keystore.properties`; `isMinifyEnabled = false`; `application-debuggable` absent).
+- Release APK: `app/build/outputs/apk/release/app-release.apk` (**53,884,738 bytes**, SHA-256 `D807069F369DF9A0857A3A102F8029F49110577303615B33666064A539EE1DA3`, APK Signature Scheme v2 verified).
+- `AndroidManifest.xml` & `aapt2 dump permissions` verified: `INTERNET` and location permissions remain absent (added `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`, `POST_NOTIFICATIONS`, and `SYSTEM_ALERT_WINDOW` for Usage-Access App Lock monitoring). Manual device installation and runtime acceptance belong to the owner.
+
+---
+
+## v0.6.2 Build 11 — Option B Adaptive Frosted Contrast, Scrim Propagation & Surface Polish (`2026-12-08`)
+
+**Implemented:**
+- **Pure-Kotlin Luminance & Option-B Contrast Solver (`FrostedContrast.kt`, `FrostedContrastTest.kt`):**
+  - Added `FrostedContrastSolver` resolving `FrostedGlassPolarity` (`LIGHT_GLASS` vs `DARK_GLASS`), `smokeOverlayAlpha`, and `pearlOverlayAlpha` from composited post-scrim wallpaper luminance percentiles (`mean`, `upper 80%`, `lower 20%`), weighted `70%` per-card + `30%` global so adjacent cards stay coherent while adapting over cream, patterned, dimmed, or dark wallpapers.
+  - Lowered bright-glass threshold (`0.22f`) to cover warm cream/beige wallpapers cleanly (`LIGHT_GLASS`), lifted dark splotches behind dark ink with a pearlescent `#F4F7FE` veil, and strengthened `Adaptive Smoked Frost` (`0.24f–0.78f` charcoal smoke) with static `reducedEffects` polarity alignment.
+- **Backdrop Scrim Propagation & Polarity-Locked Theme Tokens (`BoringTheme.kt`, `BoringSurfaceEffects.kt`, `MainActivity.kt`, `AestheticPreview.kt`):**
+  - Passed `wallpaperScrimAlpha` (`Home Readability Dim`) into `BoringTheme` and drew it inside `FrostedGlassBackdropLayer` so Frosted cards dim consistently with the wallpaper and shift cleanly into dark glass at higher dim levels.
+  - Added `frostedSurfaceTokens(...)`, `frostedLightAccentColors()`, `FrostedLayerState` (`rememberFrostedLayerState` + `rememberResolvedSurfaceTokensAndBrushes`), `ProvideFrostedSurfaceContrast`, and `ProvideSurfaceTokens` so light-glass overlays receive dark ink (`#141822` / `#3E4759`), soft light frosted inner `badgeContainer` pills (`#B8F8FAFF`), crisp dark-rim borders, and light-safe `MaterialTheme.colorScheme` accents locally without altering Dark Mode Settings or modal bottom sheets.
+  - Updated `rememberSurfaceBrushes` (`SurfaceStyle.FROSTED`) so dark-mode Frosted cards no longer wash smoked glass out with translucent white `cardFill`, and added `withContrastWallpaperShadow(ink)`.
+- **Full Surface Contrast Integration (`LeftShelfPage.kt`, `BuiltinWidgets.kt`, `PhotoSliderWidget.kt`, `WidgetStackCard.kt`, `ClockWidgetFaces.kt`, `FolderTile.kt`, `FolderPopupDialog.kt`, `AppDrawerOverlay.kt`, `ThemedLauncherDialog.kt`, `ShortcutComponents.kt`, `AppIconTile.kt`, `HomeShellScreen.kt`):**
+  - Wired `FrostedLayerState` + `ProvideFrostedSurfaceContrast` across Shelf cards (`Today's Briefing`, `Notifications`, `Quick Notes`, `System & Utilities`, `Recent & Frequent`, Shelf widgets, Customize card), all built-in widgets (`Clock`, `Quick Actions`, `Scribble Pad`, `Photo Slider`, `Next Wallpaper`, `Media Player`, `Screen Time`, `Search`, `Widget Stack`), Home/Dock Folders + Open Folder popup, App Drawer + curved A–Z scrub rail, `PlacementQuickActionOverlay`, `ThemedLauncherDialog`, and `AdaptiveDockBar` (including `DARK_MATTE` / `ACCENT_TINT` label polarity).
+  - Updated Shelf headers, transparent-background widgets (`resolveWidgetOverlayInk`), transparent/outline folders, and Frosted Home icon labels to follow wallpaper brightness cleanly with polarity-aware shadows.
+
+### Build 11 verification
+- `./gradlew.bat testDebugUnitTest --no-daemon --console=plain`: **`BUILD SUCCESSFUL`** (14 unit-test suites / **40 tests**, **0 failures**, **0 errors**, **0 skipped**, including `8` new tests in `FrostedContrastTest`).
+- `./gradlew.bat :app:assembleRelease --no-daemon --console=plain` (`versionCode = 11`, `versionName = "0.6.2"`): **`BUILD SUCCESSFUL`** (`lintVitalRelease` passed; `isMinifyEnabled = false`; `application-debuggable` absent).
+- Release APK: `app/build/outputs/apk/release/app-release.apk` (**53,933,890 bytes**, SHA-256 `E26DA7A33D29372E5A790EB45C8906F2418874B4F032C6B78ED247AFBBBB0BBC`, `apksigner verify` APK Signature Scheme v2 `Verifies` with the same release certificate as Build 10).
+- `aapt2 dump badging` & `aapt2 dump permissions` verified (`versionCode='11'`, `versionName='0.6.2'`, `INTERNET` and location permissions absent). Incremental install (`adb install -r`) and git commit/push await owner install & verification.
+
+---
+
+## v0.6.3 Build 12 — Bubble Time Wallpaper Palette, Shelf Notification Reactivity, Frosted/Muzei Wallpaper Sync, 12/14-Row Grid, Auto-Hide Page Controls, Edge-to-Edge Drawer & `BoringLauncher.apk` (`2026-12-09`)
+
+**Implemented:**
+- **Wallpaper-Inspired Bubble Time Palette (`BubbleClockPalette.kt`, `BoringTheme.kt`, `ReferenceClockFaces.kt`, `BubbleClockPaletteTest.kt`):**
+  - Added pure-Kotlin `BubbleClockPaletteResolver` and exposed `BoringThemeTokens.wallpaperDynamicContainers` (`dynamicLightColorScheme` / `dynamicDarkColorScheme`) alongside `BoringThemeTokens.wallpaperAmbientColors`.
+  - Updated `BubbleTimeClockFace` (while keeping `SurfaceStyle.NEON` accents explicit) so all 4 inflated bubble digits and the date pill use lively, distinct, WCAG-checked (`>= 4.5:1`) wallpaper-derived tones instead of near-grey monochrome fills inside Light-Glass `Frosted` or `Minimalist` presets.
+- **Left Shelf Notification Access Reactivity (`ShelfNotificationTracker.kt`, `LeftShelfPage.kt`, `MainActivity.kt`):**
+  - Replaced `remember(now.minute)` permission caching with `ON_RESUME` lifecycle observation, `ShelfNotificationTracker.listenerConnected` collection, and `MainActivity` resume sync.
+  - Upgraded `ShelfNotificationTracker.isPermissionGranted` to query `NotificationManager.isNotificationListenerAccessGranted(...)` + `ComponentName.unflattenFromString` matching, added `EXTRA_TEXT_LINES` body extraction fallback, and triggered `requestRebind(...)` when granted before service connection finishes.
+- **Frosted Backdrop Fallback & Muzei Sync Persistence (`WallpaperPlanner.kt`, `WallpaperEngine.kt`, `MainActivity.kt`, `BoringSurfaceEffects.kt`, `WallpaperPlannerTest.kt`):**
+  - Added `WallpaperSyncDecider`, `lastInternalApplyRealtimeMs` grace tracking, direct `setBitmap(...)` wallpaper ID capture, and Muzei Live Wallpaper (`net.nurik.roman.muzei`) awareness so restarts, async color callbacks, and Muzei updates no longer falsely call `resetWallpaperToManual` or cancel `WallpaperRotationWorker`.
+  - Auto-bound `MUZEI_PUBLIC_AUTHORITY` when selecting `Muzei (Backdrops)` in Settings, rebuilt `_frostedBackdrop` via `content://com.google.android.apps.muzei/artwork` when `MUZEI_PROVIDER` updates, and replaced `FrostedGlassBackdropLayer`'s `0.94f`-alpha opaque `diffuseTone` fallback with a translucent ambient frosted veil (`0.22f`–`0.28f`).
+- **12-Row Phone / 14-Row Tablet Home Grid (`DeviceProfile.kt`, `LauncherSettingsSheet.kt`, `LauncherBackupManager.kt`, `HomeShellScreen.kt`, `AppIconTile.kt`, `ShortcutComponents.kt`, `DeviceProfileTest.kt`):**
+  - Raised max rows to `12` (`MAX_PHONE_ROWS`) on phones and `14` (`MAX_TABLET_ROWS`) on tablets across `GridSpec`, `LauncherSettingsSheet`, and JSON backup import/export, increased tablet landscape row cap to `8`, and scaled Home grid row spacing and `AppIconTile`/`ShortcutIconTile` icon sizes (`22.dp`–`48.dp`) cleanly for dense grids.
+- **Auto-Hiding Bottom Page Controls (`HomeShellScreen.kt`):**
+  - Revealed `PageIndicatorRow` + `KeyboardArrowUp` drawer pill during page swipes, drags, page count changes, and open page options, smoothly fading them out after **2 seconds** of inactivity without shifting the Home grid or Dock layout.
+- **Edge-to-Edge Expanded App Drawer Bottom Fill (`HomeShellScreen.kt`, `AppDrawerOverlay.kt`):**
+  - Moved `WindowInsets.systemBars` consumption off `HomeShellScreen`'s outer root `Box` onto the Home `Column`, top status banners, and `SnackbarHost`, extending `AppDrawerOverlay`'s surface and `FrostedGlassBackdropLayer` cleanly behind the gesture navigation bar in both `A–Z` and `Categories` (and `Hidden`) modes while keeping inner content clear of `navigationBars` and `ime`.
+- **`BoringLauncher.apk` Release Naming (`app/build.gradle.kts`, `.github/workflows/release.yml`, `README.md`):**
+  - Configured AGP 9.4 `androidComponents.onVariants` `VariantOutput.outputFileName` to produce `app/build/outputs/apk/release/BoringLauncher.apk` (`BoringLauncher-unsigned.apk` when unsigned) and aligned CI packaging and docs.
+
+### Build 12 verification
+- `./gradlew.bat testDebugUnitTest --no-daemon --console=plain`: **`BUILD SUCCESSFUL`** (15 unit-test suites / **48 tests**, **0 failures**, **0 errors**, **0 skipped**, including `BubbleClockPaletteTest`, expanded `DeviceProfileTest`, and `WallpaperPlannerTest` sync-decider coverage).
+- `./gradlew.bat :app:assembleRelease --no-daemon --console=plain` (`versionCode = 12`, `versionName = "0.6.3"`): **`BUILD SUCCESSFUL`** (`lintVitalRelease` passed; `isMinifyEnabled = false`; `application-debuggable` absent).
+- Release APK: `app/build/outputs/apk/release/BoringLauncher.apk` (**53,966,658 bytes**, SHA-256 `DC366E5C32A61ABDB92E4D717C2D2A863AD789FA3C5B16A5D3839B6FA105F07D`, `apksigner verify` APK Signature Scheme v2 `Verifies` with the existing release certificate).
+- `aapt2 dump badging` & `aapt2 dump permissions` verified (`versionCode='12'`, `versionName='0.6.3'`, `INTERNET` and location permissions absent). Manual device installation and runtime verification deferred to the owner.

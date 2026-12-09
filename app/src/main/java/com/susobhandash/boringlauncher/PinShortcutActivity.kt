@@ -86,11 +86,10 @@ class PinShortcutActivity : ComponentActivity() {
             ?: shortcutInfo.longLabel?.toString()?.trim()?.takeIf { it.isNotEmpty() }
             ?: shortcutInfo.`package`
 
-        val previewBitmap = runCatching {
+        val rawDrawable = runCatching {
             val dpi = resources.displayMetrics.densityDpi
-            val drawable = launcherApps?.getShortcutBadgedIconDrawable(shortcutInfo, dpi)
-                ?: launcherApps?.getShortcutIconDrawable(shortcutInfo, dpi)
-            drawable?.let { appsRepository.iconPackManager.drawableToBitmap(it, 192).asImageBitmap() }
+            launcherApps?.getShortcutIconDrawable(shortcutInfo, dpi)
+                ?: launcherApps?.getShortcutBadgedIconDrawable(shortcutInfo, dpi)
         }.getOrNull()
 
         val hostAppLabel = runCatching {
@@ -105,6 +104,15 @@ class PinShortcutActivity : ComponentActivity() {
             val preferences by app.preferencesRepository.preferences.collectAsStateWithLifecycle(
                 initialValue = LauncherPreferences()
             )
+            val previewBitmap = remember(preferences.iconShape, rawDrawable) {
+                rawDrawable?.let { drawable ->
+                    if (preferences.iconShape != com.susobhandash.boringlauncher.core.model.IconShapePreset.DEFAULT) {
+                        appsRepository.iconPackManager.renderShapeReadyIconBitmap(drawable, 192, normalizeLegacy = true)
+                    } else {
+                        appsRepository.iconPackManager.drawableToBitmap(drawable, 192)
+                    }.asImageBitmap()
+                }
+            }
             var labelDraft by remember { mutableStateOf(initialLabel) }
             var saving by remember { mutableStateOf(false) }
 

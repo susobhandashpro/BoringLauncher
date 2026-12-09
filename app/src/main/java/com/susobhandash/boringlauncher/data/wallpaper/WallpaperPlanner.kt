@@ -1,6 +1,7 @@
 package com.susobhandash.boringlauncher.data.wallpaper
 
 import com.susobhandash.boringlauncher.core.model.WallpaperScheduleMode
+import com.susobhandash.boringlauncher.core.model.WallpaperSourceMode
 
 enum class DayNightSlot {
     DAY,
@@ -101,5 +102,58 @@ object WallpaperPlanner {
             sorted.subList(mid, sorted.size)
         }
         return split.ifEmpty { sorted }
+    }
+}
+
+enum class WallpaperSyncDecision {
+    NO_OP,
+    INIT_KNOWN_ID,
+    INTERNAL_OR_MUZEI_UPDATE,
+    EXTERNAL_RESET_TO_MANUAL
+}
+
+/**
+ * Pure decision table preventing process-restart / live-wallpaper / async-callback races
+ * from spuriously resetting Muzei or Local Folder auto-rotation to Manual.
+ */
+object WallpaperSyncDecider {
+    private const val INTERNAL_APPLY_GRACE_MS = 12_000L
+
+    fun evaluate(
+        sourceMode: WallpaperSourceMode,
+        inMemorySystemId: Int,
+        persistedSystemId: Int,
+        currentSystemId: Int,
+        fromColorsCallback: Boolean,
+        elapsedSinceInternalApplyMs: Long,
+        isMuzeiLiveWallpaper: Boolean
+    ): WallpaperSyncDecision {
+        val knownId = if (inMemorySystemId > 0) inMemorySystemId else persistedSystemId
+        val withinGrace = elapsedSinceInternalApplyMs in 0L..INTERNAL_APPLY_GRACE_MS
+
+        if (withinGrace) {
+            return WallpaperSyncDecision.INTERNAL_OR_MUZEI_UPDATE
+        }
+
+        if (sourceMode == WallpaperSourceMode.MUZEI_PROVIDER && isMuzeiLiveWallpaper) {
+            return if (fromColorsCallback || (currentSystemId > 0 && currentSystemId != knownId)) {
+                WallpaperSyncDecision.INTERNAL_OR_MUZEI_UPDATE
+            } else {
+                WallpaperSyncDecision.NO_OP
+            }
+        }
+
+        if (currentSystemId > 0 && knownId <= 0) {
+            return WallpaperSyncDecision.INIT_KNOWN_ID
+        }
+
+        val idChanged = currentSystemId > 0 && knownId > 0 && currentSystemId != knownId
+        if (idChanged) {
+            return WallpaperSyncDecision.EXTERNAL_RESET_TO_MANUAL
+        }
+
+        // Ignore OnColorsChangedListener noise when system wallpaper ID did not change
+        // (e.g., process restart where inMemorySystemId == -1, or dark-mode/theme palette re-evaluation).
+        return WallpaperSyncDecision.NO_OP
     }
 }

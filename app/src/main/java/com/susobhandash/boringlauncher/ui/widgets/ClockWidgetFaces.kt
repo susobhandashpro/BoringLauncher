@@ -42,8 +42,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.susobhandash.boringlauncher.ui.theme.BoringThemeTokens
-import com.susobhandash.boringlauncher.ui.theme.rememberSurfaceBrushes
 import com.susobhandash.boringlauncher.ui.theme.FrostedGlassBackdropLayer
+import com.susobhandash.boringlauncher.ui.theme.ProvideFrostedSurfaceContrast
+import com.susobhandash.boringlauncher.ui.theme.rememberFrostedLayerState
+import com.susobhandash.boringlauncher.ui.theme.rememberResolvedSurfaceTokensAndBrushes
+import com.susobhandash.boringlauncher.ui.theme.rememberSurfaceBrushes
 import org.json.JSONObject
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -165,8 +168,15 @@ fun ClockFaceContent(
     previewMode: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    val tokens = BoringThemeTokens.surfaces
-    val brushes = rememberSurfaceBrushes(tokens)
+    val isGlassBacked = !config.transparentBackground && config.style !in listOf(
+        ClockStyle.RETRO_LCD,
+        ClockStyle.FUNKY_STICKER,
+        ClockStyle.NEON_CYBER,
+        ClockStyle.RETRO_SUNBURST,
+        ClockStyle.COOL_CHRONO
+    )
+    val frostedState = if (isGlassBacked) rememberFrostedLayerState() else null
+    val (tokens, brushes) = rememberResolvedSurfaceTokensAndBrushes(frostedState)
     val outerShape = RoundedCornerShape(if (previewMode) 16.dp else 24.dp)
 
     val containerBgModifier = when {
@@ -216,25 +226,35 @@ fun ClockFaceContent(
             .then(containerBgModifier)
             .then(containerBorderModifier)
     ) {
-        if (!config.transparentBackground && config.style !in listOf(
-            ClockStyle.RETRO_LCD, ClockStyle.FUNKY_STICKER, ClockStyle.NEON_CYBER,
-            ClockStyle.RETRO_SUNBURST, ClockStyle.COOL_CHRONO
-        )) FrostedGlassBackdropLayer(Modifier.matchParentSize(), panel = true)
-        when (config.style) {
-            ClockStyle.EDITORIAL_BAR -> DigitalEditorialBarFace(now, config.use24Hour, previewMode)
-            ClockStyle.SWISS_STACK -> DigitalSwissStackFace(now, config.use24Hour, previewMode)
-            ClockStyle.RETRO_LCD -> DigitalRetroLcdFace(now, config.use24Hour, previewMode)
-            ClockStyle.FUNKY_STICKER -> DigitalFunkyStickerFace(now, config.use24Hour, previewMode)
-            ClockStyle.NEON_CYBER -> DigitalNeonCyberFace(now, config.use24Hour, previewMode)
-            ClockStyle.OUTLINE_WEEKDAY, ClockStyle.BOLD_WEEKDAY, ClockStyle.SOFT_DIGITS,
-            ClockStyle.BUBBLE_TIME, ClockStyle.SCRIPT_WEEKDAY -> ReferenceDigitalFace(config, now, previewMode)
+        if (frostedState != null) {
+            FrostedGlassBackdropLayer(
+                modifier = Modifier.matchParentSize(),
+                panel = true,
+                state = frostedState
+            )
+        }
+        val clockContent: @Composable () -> Unit = {
+            when (config.style) {
+                ClockStyle.EDITORIAL_BAR -> DigitalEditorialBarFace(now, config.use24Hour, previewMode)
+                ClockStyle.SWISS_STACK -> DigitalSwissStackFace(now, config.use24Hour, previewMode)
+                ClockStyle.RETRO_LCD -> DigitalRetroLcdFace(now, config.use24Hour, previewMode)
+                ClockStyle.FUNKY_STICKER -> DigitalFunkyStickerFace(now, config.use24Hour, previewMode)
+                ClockStyle.NEON_CYBER -> DigitalNeonCyberFace(now, config.use24Hour, previewMode)
+                ClockStyle.OUTLINE_WEEKDAY, ClockStyle.BOLD_WEEKDAY, ClockStyle.SOFT_DIGITS,
+                ClockStyle.BUBBLE_TIME, ClockStyle.SCRIPT_WEEKDAY -> ReferenceDigitalFace(config, now, previewMode)
 
-            ClockStyle.CLASSIC_SWISS -> AnalogClassicSwissFace(now, previewMode, config.transparentBackground)
-            ClockStyle.MINIMAL_DOT -> AnalogMinimalDotFace(now)
-            ClockStyle.FUNKY_BAUHAUS -> AnalogBauhausFace(now, previewMode)
-            ClockStyle.RETRO_SUNBURST -> AnalogRetroSunburstFace(now)
-            ClockStyle.COOL_CHRONO -> AnalogAeroChronoFace(now, previewMode)
-            ClockStyle.GLASS_NUMERAL, ClockStyle.ORBIT_DIAL, ClockStyle.PETAL_DIAL, ClockStyle.MEMPHIS_POP -> ReferenceAnalogFace(config.style, now, previewMode)
+                ClockStyle.CLASSIC_SWISS -> AnalogClassicSwissFace(now, previewMode, config.transparentBackground)
+                ClockStyle.MINIMAL_DOT -> AnalogMinimalDotFace(now)
+                ClockStyle.FUNKY_BAUHAUS -> AnalogBauhausFace(now, previewMode)
+                ClockStyle.RETRO_SUNBURST -> AnalogRetroSunburstFace(now)
+                ClockStyle.COOL_CHRONO -> AnalogAeroChronoFace(now, previewMode)
+                ClockStyle.GLASS_NUMERAL, ClockStyle.ORBIT_DIAL, ClockStyle.PETAL_DIAL, ClockStyle.MEMPHIS_POP -> ReferenceAnalogFace(config.style, now, previewMode)
+            }
+        }
+        if (frostedState != null) {
+            ProvideFrostedSurfaceContrast(frostedState.plan, clockContent)
+        } else {
+            clockContent()
         }
     }
 }

@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -47,7 +48,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
@@ -63,6 +66,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AspectRatio
+import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Info
@@ -124,6 +128,7 @@ import com.susobhandash.boringlauncher.core.model.DeviceProfileDefaults
 import com.susobhandash.boringlauncher.core.model.DockBackgroundPreset
 import com.susobhandash.boringlauncher.core.model.DockCornerPreset
 import com.susobhandash.boringlauncher.core.model.DockStylePreset
+import com.susobhandash.boringlauncher.core.model.FrostedGlassPolarity
 import com.susobhandash.boringlauncher.core.model.DrawerViewMode
 import com.susobhandash.boringlauncher.core.model.FontFamilyPreset
 import com.susobhandash.boringlauncher.core.model.GridSpec
@@ -165,15 +170,18 @@ import com.susobhandash.boringlauncher.ui.drawer.AppDrawerOverlay
 import com.susobhandash.boringlauncher.ui.folders.FolderActionSheet
 import com.susobhandash.boringlauncher.ui.folders.FolderPopupDialog
 import com.susobhandash.boringlauncher.ui.folders.FolderTile
+import com.susobhandash.boringlauncher.ui.folders.resolveFolderMemberEntries
 import com.susobhandash.boringlauncher.ui.settings.LauncherSettingsSheet
 import com.susobhandash.boringlauncher.ui.shelf.LeftShelfPage
 import com.susobhandash.boringlauncher.ui.shelf.SHELF_NOTE_PLACEMENT_ID
 import com.susobhandash.boringlauncher.ui.theme.BoringThemeTokens
 import com.susobhandash.boringlauncher.ui.theme.FrostedGlassBackdropLayer
+import com.susobhandash.boringlauncher.ui.theme.ProvideSurfaceTokens
 import com.susobhandash.boringlauncher.ui.theme.adaptiveCardCorner
 import com.susobhandash.boringlauncher.ui.theme.neonGlowBorder
 import com.susobhandash.boringlauncher.ui.theme.rememberBoringHaptics
 import com.susobhandash.boringlauncher.ui.theme.rememberExpressivePressShape
+import com.susobhandash.boringlauncher.ui.theme.rememberFrostedLayerState
 import com.susobhandash.boringlauncher.ui.theme.rememberSurfaceBrushes
 import com.susobhandash.boringlauncher.ui.theme.tactilePressScale
 import com.susobhandash.boringlauncher.ui.widgets.ClockWidgetCard
@@ -286,6 +294,8 @@ private data class DragSession(
         }
     val isShortcut: Boolean
         get() = source is DragSource.Placed && source.placement.itemType == PlacementItemType.SHORTCUT.name
+    val isGroupableLeaf: Boolean
+        get() = isApp || isShortcut
     val placementIdOrNull: Long?
         get() = (source as? DragSource.Placed)?.placement?.id
     val appKeyOrNull: String?
@@ -353,6 +363,7 @@ fun HomeShellScreen(
     onSelectWallpaperTarget: (WallpaperTarget) -> Unit,
     onSelectWallpaperScrim: (Float) -> Unit,
     onSelectWallpaperBlur: (Float) -> Unit,
+    onSetAdaptiveSmokedFrost: (Boolean) -> Unit,
     onApplyWallpaperNow: () -> Unit,
     onSetShelfEnabled: (Boolean) -> Unit,
     onToggleShelfCardHidden: (String, Boolean) -> Unit,
@@ -384,7 +395,7 @@ fun HomeShellScreen(
     val storedGrid = preferences.gridFor(formFactor)
     val activeGrid = remember(storedGrid, formFactor, isLandscape) {
         if (formFactor == DeviceFormFactor.TABLET && isLandscape) {
-            storedGrid.copy(columns = maxOf(storedGrid.columns, 7), rows = minOf(storedGrid.rows, 5))
+            storedGrid.copy(columns = maxOf(storedGrid.columns, 7), rows = minOf(storedGrid.rows, 8))
         } else {
             storedGrid
         }
@@ -441,6 +452,7 @@ fun HomeShellScreen(
     var dragReleasePending by remember { mutableStateOf(false) }
     var showHomePageMenu by remember { mutableStateOf(false) }
     var holdArmedForDrag by remember { mutableStateOf(false) }
+    var showBottomPageControls by remember { mutableStateOf(true) }
 
     val hasShelf = preferences.shelfEnabled
     val shelfOffset = if (hasShelf) 1 else 0
@@ -472,6 +484,20 @@ fun HomeShellScreen(
                     haptics.tick()
                 }
             }
+        }
+    }
+
+    LaunchedEffect(
+        pagerState.currentPage,
+        pagerState.isScrollInProgress,
+        activeGrid.pageCount,
+        showHomePageMenu,
+        dragSession != null
+    ) {
+        showBottomPageControls = true
+        if (!pagerState.isScrollInProgress && !showHomePageMenu && dragSession == null) {
+            delay(2_000L)
+            showBottomPageControls = false
         }
     }
 
@@ -549,6 +575,8 @@ fun HomeShellScreen(
         preferences.wallpaperMuzeiLabel
     ) {
         when (preferences.wallpaperSourceMode) {
+            com.susobhandash.boringlauncher.core.model.WallpaperSourceMode.MANUAL ->
+                "Manual (System)"
             com.susobhandash.boringlauncher.core.model.WallpaperSourceMode.LOCAL_FOLDER ->
                 preferences.wallpaperFolderName
             com.susobhandash.boringlauncher.core.model.WallpaperSourceMode.MUZEI_PROVIDER ->
@@ -745,7 +773,9 @@ fun HomeShellScreen(
                                     else "Slot is not available"
                                 )
                             }
-                        } else if (occupant.itemType == PlacementItemType.APP.name) {
+                        } else if (occupant.itemType == PlacementItemType.APP.name ||
+                            occupant.itemType == PlacementItemType.SHORTCUT.name
+                        ) {
                             pendingCollision = PendingMoveCollision(
                                 moving = null,
                                 movingDrawerApp = drawerApp,
@@ -785,7 +815,9 @@ fun HomeShellScreen(
                                     snackbarHostState.showSnackbar("Added ${drawerApp.label} to Dock")
                                 }
                             }
-                        } else if (occupant.itemType == PlacementItemType.APP.name) {
+                        } else if (occupant.itemType == PlacementItemType.APP.name ||
+                            occupant.itemType == PlacementItemType.SHORTCUT.name
+                        ) {
                             pendingCollision = PendingMoveCollision(
                                 moving = null,
                                 movingDrawerApp = drawerApp,
@@ -838,7 +870,7 @@ fun HomeShellScreen(
                         if (occupant?.id == moving.id) return
 
                         if (occupant != null &&
-                            moving.itemType == PlacementItemType.APP.name &&
+                            moving.isGroupableItem() &&
                             occupant.itemType == PlacementItemType.FOLDER.name &&
                             occupant.folderId != null
                         ) {
@@ -851,8 +883,8 @@ fun HomeShellScreen(
                         }
 
                         if (occupant != null &&
-                            moving.itemType == PlacementItemType.APP.name &&
-                            occupant.itemType == PlacementItemType.APP.name
+                            moving.isGroupableItem() &&
+                            occupant.isGroupableItem()
                         ) {
                             pendingCollision = PendingMoveCollision(
                                 moving = moving,
@@ -886,7 +918,7 @@ fun HomeShellScreen(
                         if (occupant?.id == moving.id) return
 
                         if (occupant != null &&
-                            moving.itemType == PlacementItemType.APP.name &&
+                            moving.isGroupableItem() &&
                             occupant.itemType == PlacementItemType.FOLDER.name &&
                             occupant.folderId != null
                         ) {
@@ -899,8 +931,8 @@ fun HomeShellScreen(
                         }
 
                         if (occupant != null &&
-                            moving.itemType == PlacementItemType.APP.name &&
-                            occupant.itemType == PlacementItemType.APP.name
+                            moving.isGroupableItem() &&
+                            occupant.isGroupableItem()
                         ) {
                             pendingCollision = PendingMoveCollision(
                                 moving = moving,
@@ -1076,7 +1108,6 @@ fun HomeShellScreen(
                     Modifier
                 }
             )
-            .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
             .pointerInput(
                 showDrawer,
                 showSettings,
@@ -1119,6 +1150,7 @@ fun HomeShellScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
                 .widthIn(max = if (formFactor == DeviceFormFactor.TABLET) 1080.dp else 560.dp)
                 .align(Alignment.Center)
                 .graphicsLayer { translationY = -searchImeShiftPx }
@@ -1136,7 +1168,7 @@ fun HomeShellScreen(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .padding(vertical = 8.dp)
+                    .padding(top = 6.dp, bottom = 2.dp)
                     .onGloballyPositioned { homeGridBounds = it.boundsInWindow() }
             ) {
                 HorizontalPager(
@@ -1254,8 +1286,9 @@ fun HomeShellScreen(
                         resizingPlacementId = resizingPlacementId,
                         activeDragPlacementId = dragSession?.placementIdOrNull,
                         openFolderPlacementId = openFolderState?.placement?.id,
-                        isDraggingApp = dragSession?.isApp == true,
+                        isDraggingApp = dragSession?.isGroupableLeaf == true,
                         holdArmed = holdArmedForDrag,
+                        appliedSearchImeShiftPx = searchImeShiftPx,
                         highlightedTarget = (dragTarget as? DragDropTarget.HomeCell)
                             ?.takeIf { it.pageIndex == pageIndex },
                         onFolderBoundsChanged = { placementId, bounds ->
@@ -1383,8 +1416,8 @@ fun HomeShellScreen(
                         onSelectMoveTarget = { col, row, occupant ->
                             val moving = movingPlacement ?: return@HomeGridPage
                             if (occupant != null && occupant.id != moving.id &&
-                                moving.itemType == PlacementItemType.APP.name &&
-                                (occupant.itemType == PlacementItemType.APP.name ||
+                                moving.isGroupableItem() &&
+                                (occupant.isGroupableItem() ||
                                     occupant.itemType == PlacementItemType.FOLDER.name)
                             ) {
                                 pendingCollision = PendingMoveCollision(
@@ -1459,77 +1492,99 @@ fun HomeShellScreen(
                 }
             }
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Box(
-                    modifier = Modifier.height(48.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .height(48.dp)
-                            .combinedClickable(
-                                onClick = { showHomePageMenu = true },
-                                onLongClick = { showHomePageMenu = true }
-                            )
-                            .semantics { contentDescription = "Home pages and page options" },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        PageIndicatorRow(
-                            pageCount = activeGrid.pageCount,
-                            currentPage = if (isOnShelf) -1 else currentHomePage,
-                            showShelfIndicator = hasShelf,
-                            shelfActive = isOnShelf
-                        )
-                    }
-                    DropdownMenu(expanded = showHomePageMenu, onDismissRequest = { showHomePageMenu = false }) {
-                        DropdownMenuItem(text = { Text("Add home page") }, enabled = storedGrid.pageCount < 8,
-                            onClick = {
-                                showHomePageMenu = false
-                                val nextCount = (storedGrid.pageCount + 1).coerceAtMost(8)
-                                onUpdateGrid(formFactor, storedGrid.copy(pageCount = nextCount))
-                                scope.launch {
-                                    snapshotFlow { pagerState.pageCount }.first { it >= nextCount + shelfOffset }
-                                    pagerState.animateScrollToPage(shelfOffset + nextCount - 1)
-                                }
-                            })
-                        DropdownMenuItem(text = { Text("Launcher settings") }, onClick = {
-                            showHomePageMenu = false; showSettings = true
-                        })
-                    }
-                }
-                val drawerPillInteraction = remember { MutableInteractionSource() }
-                val drawerPillShape = rememberExpressivePressShape(
-                    interactionSource = drawerPillInteraction,
-                    restingCorner = 16.dp,
-                    pressedCorner = 9.dp,
-                    flatCorner = 10.dp
-                )
-                Box(Modifier.size(48.dp).clickable(
-                    interactionSource = drawerPillInteraction, indication = null,
-                    onClick = { haptics.tap(); showDrawer = true }
-                ), contentAlignment = Alignment.Center) {
-                Surface(
-                    shape = drawerPillShape,
-                    color = tokens.badgeContainer,
-                    border = BorderStroke(1.dp, tokens.cardBorder),
-                    modifier = Modifier
-                        .tactilePressScale(drawerPillInteraction, pressedScale = 0.90f)
-                        .neonGlowBorder(drawerPillShape, glowRadius = 8.dp, strokeWidth = 1.2.dp)
-                        .clip(drawerPillShape)
+            val pageControlsAlpha by animateFloatAsState(
+                targetValue = if (showBottomPageControls) 1f else 0f,
+                animationSpec = if (quietEffects) {
+                    tween(durationMillis = 0)
+                } else {
+                    tween(durationMillis = if (showBottomPageControls) 160 else 280)
+                },
+                label = "bottomPageControlsAlpha"
+            )
+            val controlsInteractive = showBottomPageControls || pageControlsAlpha > 0.05f
 
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.KeyboardArrowUp,
-                        contentDescription = "Open app drawer",
-                        tint = tokens.badgeContent,
-                        modifier = Modifier
-                            .padding(horizontal = 10.dp, vertical = 5.dp)
-                            .size(18.dp)
-                    )
-                }
+            Box(
+                modifier = Modifier
+                    .height(48.dp)
+                    .graphicsLayer { alpha = pageControlsAlpha },
+                contentAlignment = Alignment.Center
+            ) {
+                if (controlsInteractive) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier.height(48.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .combinedClickable(
+                                        enabled = showBottomPageControls,
+                                        onClick = { showHomePageMenu = true },
+                                        onLongClick = { showHomePageMenu = true }
+                                    )
+                                    .semantics { contentDescription = "Home pages and page options" },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                PageIndicatorRow(
+                                    pageCount = activeGrid.pageCount,
+                                    currentPage = if (isOnShelf) -1 else currentHomePage,
+                                    showShelfIndicator = hasShelf,
+                                    shelfActive = isOnShelf
+                                )
+                            }
+                            DropdownMenu(expanded = showHomePageMenu, onDismissRequest = { showHomePageMenu = false }) {
+                                DropdownMenuItem(text = { Text("Add home page") }, enabled = storedGrid.pageCount < 8,
+                                    onClick = {
+                                        showHomePageMenu = false
+                                        val nextCount = (storedGrid.pageCount + 1).coerceAtMost(8)
+                                        onUpdateGrid(formFactor, storedGrid.copy(pageCount = nextCount))
+                                        scope.launch {
+                                            snapshotFlow { pagerState.pageCount }.first { it >= nextCount + shelfOffset }
+                                            pagerState.animateScrollToPage(shelfOffset + nextCount - 1)
+                                        }
+                                    })
+                                DropdownMenuItem(text = { Text("Launcher settings") }, onClick = {
+                                    showHomePageMenu = false; showSettings = true
+                                })
+                            }
+                        }
+                        val drawerPillInteraction = remember { MutableInteractionSource() }
+                        val drawerPillShape = rememberExpressivePressShape(
+                            interactionSource = drawerPillInteraction,
+                            restingCorner = 16.dp,
+                            pressedCorner = 9.dp,
+                            flatCorner = 10.dp
+                        )
+                        Box(Modifier.size(48.dp).clickable(
+                            enabled = showBottomPageControls,
+                            interactionSource = drawerPillInteraction,
+                            indication = null,
+                            onClick = { haptics.tap(); showDrawer = true }
+                        ), contentAlignment = Alignment.Center) {
+                            Surface(
+                                shape = drawerPillShape,
+                                color = tokens.badgeContainer,
+                                border = BorderStroke(1.dp, tokens.cardBorder),
+                                modifier = Modifier
+                                    .tactilePressScale(drawerPillInteraction, pressedScale = 0.90f)
+                                    .neonGlowBorder(drawerPillShape, glowRadius = 8.dp, strokeWidth = 1.2.dp)
+                                    .clip(drawerPillShape)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.KeyboardArrowUp,
+                                    contentDescription = "Open app drawer",
+                                    tint = tokens.badgeContent,
+                                    modifier = Modifier
+                                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                                        .size(18.dp)
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
@@ -1553,7 +1608,7 @@ fun HomeShellScreen(
                 movingPlacement = movingPlacement,
                 activeDragPlacementId = dragSession?.placementIdOrNull,
                 openFolderPlacementId = openFolderState?.placement?.id,
-                isDraggingApp = dragSession?.isApp == true,
+                isDraggingApp = dragSession?.isGroupableLeaf == true,
                 highlightedSlot = (dragTarget as? DragDropTarget.DockSlot)?.slot,
                 onFolderBoundsChanged = { placementId, bounds ->
                     folderBoundsMap[placementId] = bounds
@@ -1614,8 +1669,8 @@ fun HomeShellScreen(
                         return@AdaptiveDockBar
                     }
                     if (occupant != null && occupant.id != moving.id &&
-                        moving.itemType == PlacementItemType.APP.name &&
-                        (occupant.itemType == PlacementItemType.APP.name ||
+                        moving.isGroupableItem() &&
+                        (occupant.isGroupableItem() ||
                             occupant.itemType == PlacementItemType.FOLDER.name)
                     ) {
                         pendingCollision = PendingMoveCollision(
@@ -1840,6 +1895,7 @@ fun HomeShellScreen(
             exit = fadeOut(tween(130)) + slideOutVertically(targetOffsetY = { -it / 2 }),
             modifier = Modifier
                 .align(Alignment.TopCenter)
+                .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                 .padding(top = 12.dp, start = 16.dp, end = 16.dp)
         ) {
             if (movingPlacement != null) {
@@ -1899,6 +1955,7 @@ fun HomeShellScreen(
             hostState = snackbarHostState,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
+                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime).only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
                 .padding(bottom = 96.dp)
         )
 
@@ -1941,6 +1998,7 @@ fun HomeShellScreen(
                 onSelectWallpaperTarget = onSelectWallpaperTarget,
                 onSelectWallpaperScrim = onSelectWallpaperScrim,
                 onSelectWallpaperBlur = onSelectWallpaperBlur,
+                onSetAdaptiveSmokedFrost = onSetAdaptiveSmokedFrost,
                 onApplyWallpaperNow = onApplyWallpaperNow,
                 onSetShelfEnabled = onSetShelfEnabled,
                 onUpdateGrid = { updated -> onUpdateGrid(formFactor, updated) },
@@ -2160,6 +2218,9 @@ fun HomeShellScreen(
                     sourceBoundsInWindow = folderBoundsMap[livePlacement.id],
                     startInCustomizeMode = state.startInCustomizeMode,
                     onLaunchApp = { app -> onLaunchApp(app) },
+                    onLaunchShortcut = { item ->
+                        onLaunchPinnedShortcut(item.packageName, item.activityName, item.userSerial)
+                    },
                     onRemoveFolderItem = { item ->
                         scope.launch { workspaceRepository.removeAppFromFolder(item.id) }
                     },
@@ -2307,10 +2368,26 @@ fun HomeShellScreen(
 
         shortcutActionTarget?.let { target ->
             val livePlacement = placements.firstOrNull { it.id == target.id } ?: target
+            val shortcutTitle = resolvePlacementTitle(livePlacement, foldersMap, appsByKey, widgetHost)
             ShortcutActionSheet(
                 placement = livePlacement,
+                folders = foldersMap.values.sortedBy { it.title.lowercase() },
                 appsRepository = appsRepository,
                 onStartMove = { movingPlacement = livePlacement },
+                onAddToFolder = { folder ->
+                    scope.launch {
+                        workspaceRepository.moveHomeAppIntoFolder(livePlacement, folder.id)
+                        snackbarHostState.showSnackbar("Added $shortcutTitle to ${folder.title}")
+                    }
+                },
+                onCreateFolderFromShortcut = {
+                    scope.launch {
+                        workspaceRepository.createFolderFromApp(
+                            title = "Folder",
+                            sourcePlacement = livePlacement
+                        )
+                    }
+                },
                 onRename = { newLabel ->
                     scope.launch {
                         workspaceRepository.updatePlacementLabel(livePlacement.id, newLabel)
@@ -2509,19 +2586,24 @@ fun HomeShellScreen(
                                 }
                             ),
                             QuickOverlayAction(
+                                icon = Icons.Outlined.CreateNewFolder,
+                                label = "Folder",
+                                onClick = {
+                                    quickHoldOverlay = null
+                                    scope.launch {
+                                        workspaceRepository.createFolderFromApp(
+                                            title = "Folder",
+                                            sourcePlacement = livePlacement
+                                        )
+                                    }
+                                }
+                            ),
+                            QuickOverlayAction(
                                 icon = Icons.Outlined.Tune,
                                 label = "Options",
                                 onClick = {
                                     quickHoldOverlay = null
                                     shortcutActionTarget = livePlacement
-                                }
-                            ),
-                            QuickOverlayAction(
-                                icon = Icons.Outlined.Info,
-                                label = "App Info",
-                                onClick = {
-                                    quickHoldOverlay = null
-                                    appsRepository.openPackageAppInfo(livePlacement.packageName)
                                 }
                             ),
                             QuickOverlayAction(
@@ -2565,11 +2647,11 @@ fun HomeShellScreen(
                     Text(
                         when {
                             drawerApp != null ->
-                                "Create a folder containing ${drawerApp.label} and the existing app?"
+                                "Create a folder containing ${drawerApp.label} and the existing item?"
                             targetIsFolder ->
-                                "Choose whether to move this app inside $targetFolderTitle or swap slots."
+                                "Choose whether to move this item inside $targetFolderTitle or swap slots."
                             else ->
-                                "Choose whether to group these two apps into a folder or swap their slots."
+                                "Choose whether to group these two items into a folder or swap their slots."
                         }
                     )
                 },
@@ -2699,6 +2781,7 @@ private fun HomeGridPage(
     openFolderPlacementId: Long?,
     isDraggingApp: Boolean,
     holdArmed: Boolean = false,
+    appliedSearchImeShiftPx: Float = 0f,
     highlightedTarget: DragDropTarget.HomeCell?,
     onFolderBoundsChanged: (Long, Rect) -> Unit,
     onPlacementBoundsChanged: (Long, Rect) -> Unit,
@@ -2750,11 +2833,16 @@ private fun HomeGridPage(
     val density = LocalDensity.current
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val gap = 8.dp
-        val cellWidth = (maxWidth - gap * (grid.columns - 1)) / grid.columns
-        val cellHeight = (maxHeight - gap * (grid.rows - 1)) / grid.rows
-        val cellStepWidthPx = with(density) { (cellWidth + gap).toPx() }
-        val cellStepHeightPx = with(density) { (cellHeight + gap).toPx() }
+        val colGap = if (grid.columns >= 7) 6.dp else 8.dp
+        val rowGap = if (grid.rows >= 10) 4.dp else 8.dp
+        val cellWidth = (maxWidth - colGap * (grid.columns - 1)) / grid.columns
+        val cellHeight = (maxHeight - rowGap * (grid.rows - 1)) / grid.rows
+        val cellIconSize = minOf(
+            48.dp,
+            (minOf(cellWidth, cellHeight) - if (showHomeLabels) 24.dp else 8.dp).coerceIn(22.dp, 48.dp)
+        )
+        val cellStepWidthPx = with(density) { (cellWidth + colGap).toPx() }
+        val cellStepHeightPx = with(density) { (cellHeight + rowGap).toPx() }
 
         val highlightedCell = highlightedTarget?.let { it.column to it.row }
         val isSingleHoverHighlight = highlightedTarget != null &&
@@ -2768,7 +2856,7 @@ private fun HomeGridPage(
 
                 Box(
                     modifier = Modifier
-                        .offset(x = (cellWidth + gap) * col, y = (cellHeight + gap) * row)
+                        .offset(x = (cellWidth + colGap) * col, y = (cellHeight + rowGap) * row)
                         .size(width = cellWidth, height = cellHeight)
                         .clip(RoundedCornerShape(18.dp))
                         .then(
@@ -2818,14 +2906,14 @@ private fun HomeGridPage(
                 spanRows = highlightedTarget.spanRows,
                 excludePlacementId = activeDragPlacementId
             )
-            val spanW = cellWidth * highlightedTarget.spanCols + gap * (highlightedTarget.spanCols - 1)
-            val spanH = cellHeight * highlightedTarget.spanRows + gap * (highlightedTarget.spanRows - 1)
+            val spanW = cellWidth * highlightedTarget.spanCols + colGap * (highlightedTarget.spanCols - 1)
+            val spanH = cellHeight * highlightedTarget.spanRows + rowGap * (highlightedTarget.spanRows - 1)
             val highlightColor = if (validDrop) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
             Box(
                 modifier = Modifier
                     .offset(
-                        x = (cellWidth + gap) * highlightedTarget.column,
-                        y = (cellHeight + gap) * highlightedTarget.row
+                        x = (cellWidth + colGap) * highlightedTarget.column,
+                        y = (cellHeight + rowGap) * highlightedTarget.row
                     )
                     .size(width = spanW, height = spanH)
                     .clip(RoundedCornerShape(22.dp))
@@ -2837,10 +2925,10 @@ private fun HomeGridPage(
         for (placement in pagePlacements) {
             val spanCols = placement.spanCols.coerceIn(1, grid.columns)
             val spanRows = placement.spanRows.coerceIn(1, grid.rows)
-            val itemWidth = cellWidth * spanCols + gap * (spanCols - 1)
-            val itemHeight = cellHeight * spanRows + gap * (spanRows - 1)
+            val itemWidth = cellWidth * spanCols + colGap * (spanCols - 1)
+            val itemHeight = cellHeight * spanRows + rowGap * (spanRows - 1)
             val itemModifier = Modifier
-                .offset(x = (cellWidth + gap) * placement.column, y = (cellHeight + gap) * placement.row)
+                .offset(x = (cellWidth + colGap) * placement.column, y = (cellHeight + rowGap) * placement.row)
                 .size(width = itemWidth, height = itemHeight)
             val isMoveSource = movingPlacement?.id == placement.id
             val isDraggingThis = activeDragPlacementId == placement.id
@@ -2852,9 +2940,10 @@ private fun HomeGridPage(
             when (placement.itemType) {
                 PlacementItemType.FOLDER.name -> {
                     val folder = placement.folderId?.let { foldersMap[it] } ?: continue
-                    val memberApps = folderItemsMap[folder.id].orEmpty().mapNotNull { item ->
-                        appsByKey[AppKey.build(item.userSerial, item.packageName, item.activityName)]
-                    }
+                    val memberEntries = resolveFolderMemberEntries(
+                        folderItems = folderItemsMap[folder.id].orEmpty(),
+                        appsByKey = appsByKey
+                    )
                     val isFolderDropTarget = isDraggingApp &&
                         !isDraggingThis &&
                         highlightedCell != null &&
@@ -2894,7 +2983,7 @@ private fun HomeGridPage(
                         ) {
                             FolderTile(
                                 folder = folder,
-                                memberApps = memberApps,
+                                memberEntries = memberEntries,
                                 overrides = overrides,
                                 appsRepository = appsRepository,
                                 spanCols = spanCols,
@@ -3179,6 +3268,7 @@ private fun HomeGridPage(
                                     },
                                     onSearchSubmit = onSearchSubmit,
                                     onEditingChanged = onSearchEditingChanged,
+                                    appliedImeShiftPx = appliedSearchImeShiftPx,
                                     modifier = Modifier.fillMaxSize()
                                 )
 
@@ -3218,6 +3308,7 @@ private fun HomeGridPage(
                                     onRefreshUsage = onRefreshUsage,
                                     onSearchSubmit = onSearchSubmit,
                                     onSearchEditingChanged = onSearchEditingChanged,
+                                    appliedImeShiftPx = appliedSearchImeShiftPx,
                                     modifier = Modifier.fillMaxSize()
                                 )
                             }
@@ -3250,11 +3341,17 @@ private fun HomeGridPage(
                         onDragCancel = onCancelDrag,
                         modifier = gestureModifier
                     ) {
+                        val homeLabelInk = if (tokens.style == SurfaceStyle.FROSTED) {
+                            tokens.contentOnOverlay
+                        } else {
+                            Color.White
+                        }
                         ShortcutIconTile(
                             placement = placement,
                             appsRepository = appsRepository,
                             showLabel = showHomeLabels,
-                            labelColor = Color.White,
+                            iconSize = cellIconSize,
+                            labelColor = homeLabelInk,
                             isMoveSource = isMoveSource,
                             onClick = {
                                 if (inMoveMode) {
@@ -3285,13 +3382,19 @@ private fun HomeGridPage(
                         onDragCancel = onCancelDrag,
                         modifier = gestureModifier
                     ) {
+                        val homeLabelInk = if (tokens.style == SurfaceStyle.FROSTED) {
+                            tokens.contentOnOverlay
+                        } else {
+                            Color.White
+                        }
                         AppIconTile(
                             app = app,
                             override = overrides[app.appKey],
                             appsRepository = appsRepository,
                             labelOverride = placement.customLabel,
                             showLabel = showHomeLabels,
-                            labelColor = Color.White,
+                            iconSize = cellIconSize,
+                            labelColor = homeLabelInk,
                             isMoveSource = isMoveSource,
                             enableLongPress = false,
                             onClick = {
@@ -3436,10 +3539,34 @@ private fun AdaptiveDockBar(
     onSelectMoveTarget: (Int, HomePlacementEntity?) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val tokens = BoringThemeTokens.surfaces
-    val brushes = rememberSurfaceBrushes(tokens)
+    val baseTokens = BoringThemeTokens.surfaces
     val haptics = rememberBoringHaptics()
-    val isFrosted = tokens.style == SurfaceStyle.FROSTED
+    val isFrosted = baseTokens.style == SurfaceStyle.FROSTED
+    val dockUseFrosted = isFrosted &&
+        dockStyle != DockStylePreset.MINIMAL_TRANSPARENT &&
+        (dockBackground == DockBackgroundPreset.THEME_DEFAULT || dockBackground == DockBackgroundPreset.CLEAR)
+    val dockFrostedState = if (dockUseFrosted) rememberFrostedLayerState(hasLiveWindowBlur = false) else null
+    val dockTokens = when {
+        dockStyle == DockStylePreset.MINIMAL_TRANSPARENT -> baseTokens
+        dockBackground == DockBackgroundPreset.DARK_MATTE -> baseTokens.copy(
+            contentOnOverlay = Color(0xFFF4F4F6),
+            mutedOnOverlay = Color(0xFFB5B6BE),
+            cardContainer = Color(0xE018181B),
+            cardBorder = Color(0x24FFFFFF),
+            badgeContent = Color(0xFFF4F4F6)
+        )
+        dockBackground == DockBackgroundPreset.ACCENT_TINT -> baseTokens.copy(
+            contentOnOverlay = MaterialTheme.colorScheme.onPrimaryContainer,
+            mutedOnOverlay = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
+            badgeContent = MaterialTheme.colorScheme.onPrimaryContainer
+        )
+        dockFrostedState != null -> dockFrostedState.tokens
+        else -> baseTokens
+    }
+    val tokens = dockTokens
+    val brushes = rememberSurfaceBrushes(dockTokens)
+    val dockIsLightGlass = dockFrostedState?.plan?.polarity == FrostedGlassPolarity.LIGHT_GLASS
+    val dockUseLightAccents = dockFrostedState != null && dockIsLightGlass && BoringThemeTokens.isDarkTheme
     val dockHorizontalPadding = if (formFactor == DeviceFormFactor.TABLET) 16.dp else 12.dp
     val inMoveMode = movingPlacement != null
 
@@ -3491,11 +3618,19 @@ private fun AdaptiveDockBar(
         DockStylePreset.MINIMAL_TRANSPARENT -> Color.Transparent
         else -> when (dockBackground) {
             DockBackgroundPreset.THEME_DEFAULT -> when (tokens.style) {
-                SurfaceStyle.FROSTED -> Color(0xFFEDF3FC).copy(alpha = (clampedOpacity * 0.24f).coerceIn(0.16f, 0.30f))
+                SurfaceStyle.FROSTED -> if (dockIsLightGlass) {
+                    Color(0xFFFAFCFF).copy(alpha = (clampedOpacity * 0.44f).coerceIn(0.30f, 0.56f))
+                } else {
+                    Color(0xFF283242).copy(alpha = (clampedOpacity * 0.36f).coerceIn(0.24f, 0.46f))
+                }
                 else -> tokens.dockContainer.copy(alpha = clampedOpacity)
             }
             DockBackgroundPreset.CLEAR -> if (isFrosted) {
-                Color(0xFFEDF3FC).copy(alpha = (clampedOpacity * 0.18f).coerceIn(0.12f, 0.24f))
+                if (dockIsLightGlass) {
+                    Color(0xFFF6F9FF).copy(alpha = (clampedOpacity * 0.30f).coerceIn(0.20f, 0.40f))
+                } else {
+                    Color(0xFF232C3B).copy(alpha = (clampedOpacity * 0.24f).coerceIn(0.16f, 0.34f))
+                }
             } else {
                 Color.White.copy(alpha = clampedOpacity * 0.22f)
             }
@@ -3507,10 +3642,16 @@ private fun AdaptiveDockBar(
     }
     val fillBottom = when {
         fillTop == Color.Transparent -> Color.Transparent
-        dockBackground == DockBackgroundPreset.THEME_DEFAULT && isFrosted ->
-            Color(0xFF2B3543).copy(alpha = (clampedOpacity * 0.42f).coerceIn(0.30f, 0.50f))
-        dockBackground == DockBackgroundPreset.CLEAR && isFrosted ->
-            Color(0xFF2C3645).copy(alpha = (clampedOpacity * 0.34f).coerceIn(0.24f, 0.40f))
+        dockBackground == DockBackgroundPreset.THEME_DEFAULT && isFrosted -> if (dockIsLightGlass) {
+            Color(0xFFE7EEF9).copy(alpha = (clampedOpacity * 0.54f).coerceIn(0.38f, 0.64f))
+        } else {
+            Color(0xFF141A24).copy(alpha = (clampedOpacity * 0.48f).coerceIn(0.34f, 0.58f))
+        }
+        dockBackground == DockBackgroundPreset.CLEAR && isFrosted -> if (dockIsLightGlass) {
+            Color(0xFFEDF2FC).copy(alpha = (clampedOpacity * 0.38f).coerceIn(0.24f, 0.48f))
+        } else {
+            Color(0xFF18202C).copy(alpha = (clampedOpacity * 0.36f).coerceIn(0.24f, 0.44f))
+        }
         else -> fillTop.copy(alpha = (fillTop.alpha * 0.90f).coerceIn(0f, 1f))
     }
     val dockFillBrush = if (tokens.style == SurfaceStyle.MATERIAL && fillTop != Color.Transparent) {
@@ -3560,10 +3701,11 @@ private fun AdaptiveDockBar(
             )
             .clip(dockShape)
     ) {
-        if (dockStyle != DockStylePreset.MINIMAL_TRANSPARENT &&
-            (dockBackground == DockBackgroundPreset.THEME_DEFAULT || dockBackground == DockBackgroundPreset.CLEAR)
-        ) {
-            FrostedGlassBackdropLayer(modifier = Modifier.matchParentSize())
+        if (dockFrostedState != null) {
+            FrostedGlassBackdropLayer(
+                modifier = Modifier.matchParentSize(),
+                state = dockFrostedState
+            )
         }
         Box(
             modifier = Modifier
@@ -3580,7 +3722,7 @@ private fun AdaptiveDockBar(
                         Brush.horizontalGradient(
                             colors = listOf(
                                 Color.Transparent,
-                                Color.White.copy(alpha = 0.28f),
+                                if (dockIsLightGlass) Color.White.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.28f),
                                 Color.Transparent
                             )
                         )
@@ -3604,6 +3746,7 @@ private fun AdaptiveDockBar(
             border = borderStroke,
             modifier = Modifier.fillMaxSize()
         ) {
+        ProvideSurfaceTokens(tokens = dockTokens, useLightColorScheme = dockUseLightAccents) {
         Row(
             modifier = Modifier
                 .fillMaxSize()
@@ -3650,9 +3793,10 @@ private fun AdaptiveDockBar(
                         if (placement.itemType == PlacementItemType.FOLDER.name) {
                             val folder = placement.folderId?.let { foldersMap[it] }
                             if (folder != null) {
-                                val memberApps = folderItemsMap[folder.id].orEmpty().mapNotNull { item ->
-                                    appsByKey[AppKey.build(item.userSerial, item.packageName, item.activityName)]
-                                }
+                                val memberEntries = resolveFolderMemberEntries(
+                                    folderItems = folderItemsMap[folder.id].orEmpty(),
+                                    appsByKey = appsByKey
+                                )
                                 val isDockFolderTarget = isHovered && isDraggingApp && !isDraggingThis
                                 val isDockFolderOpened = openFolderPlacementId == placement.id
                                 val dockSwellScale by animateFloatAsState(
@@ -3692,7 +3836,7 @@ private fun AdaptiveDockBar(
                                     ) {
                                         FolderTile(
                                             folder = folder,
-                                            memberApps = memberApps,
+                                            memberEntries = memberEntries,
                                             overrides = overrides,
                                             appsRepository = appsRepository,
                                             spanCols = 1,
@@ -3813,6 +3957,7 @@ private fun AdaptiveDockBar(
             }
         }
         }
+        }
     }
 }
 
@@ -3841,6 +3986,9 @@ private fun resolvePlacementTitle(
         AppKey.build(placement.userSerial, placement.packageName, placement.activityName)
     ]?.label ?: "App"
 }
+
+private fun HomePlacementEntity.isGroupableItem(): Boolean =
+    itemType == PlacementItemType.APP.name || itemType == PlacementItemType.SHORTCUT.name
 
 private fun openSystemClock(context: Context) {
     MinimalSystemActions.openSystemClock(context)

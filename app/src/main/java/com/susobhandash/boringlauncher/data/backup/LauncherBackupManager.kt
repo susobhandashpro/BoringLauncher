@@ -182,6 +182,8 @@ class LauncherBackupManager(
                             put("activityName", item.activityName)
                             put("userSerial", item.userSerial)
                             put("sortOrder", item.sortOrder)
+                            put("itemType", item.itemType)
+                            putNullableString("customLabel", item.customLabel)
                         }
                     )
                 }
@@ -280,10 +282,14 @@ class LauncherBackupManager(
             parsedFolderItems
         } else {
             parsedFolderItems.filter { item ->
-                val key = "${item.userSerial}:${item.packageName}/${item.activityName}"
-                val installed = key in installedAppKeys
-                if (!installed) skippedMissingApps++
-                installed
+                if (item.itemType == PlacementItemType.SHORTCUT.name) {
+                    true
+                } else {
+                    val key = "${item.userSerial}:${item.packageName}/${item.activityName}"
+                    val installed = key in installedAppKeys
+                    if (!installed) skippedMissingApps++
+                    installed
+                }
             }
         }
 
@@ -411,6 +417,7 @@ class LauncherBackupManager(
         put("wallpaperTarget", prefs.wallpaperTarget.name)
         put("wallpaperScrimAlpha", prefs.wallpaperScrimAlpha.toDouble())
         put("wallpaperBlurDp", prefs.wallpaperBlurDp.toDouble())
+        put("adaptiveSmokedFrost", prefs.adaptiveSmokedFrost)
         putNullableString("wallpaperLastSlot", prefs.wallpaperLastSlot)
         put("wallpaperLastIndex", prefs.wallpaperLastIndex)
         put("wallpaperLastAppliedEpochMs", prefs.wallpaperLastAppliedEpochMs)
@@ -590,6 +597,7 @@ class LauncherBackupManager(
             wallpaperBlurDp = obj.optDouble("wallpaperBlurDp", defaultPrefs.wallpaperBlurDp.toDouble())
                 .toFloat()
                 .coerceIn(0.0f, 25.0f),
+            adaptiveSmokedFrost = obj.optBoolean("adaptiveSmokedFrost", defaultPrefs.adaptiveSmokedFrost),
             wallpaperLastSlot = obj.optStringOrNull("wallpaperLastSlot"),
             wallpaperLastIndex = obj.optInt("wallpaperLastIndex", defaultPrefs.wallpaperLastIndex),
             wallpaperLastAppliedEpochMs = obj.optLong("wallpaperLastAppliedEpochMs", defaultPrefs.wallpaperLastAppliedEpochMs),
@@ -617,8 +625,10 @@ class LauncherBackupManager(
     private fun decodeGrid(obj: JSONObject?, fallback: GridSpec): GridSpec {
         if (obj == null) return fallback
         return GridSpec(
-            columns = obj.optInt("columns", fallback.columns).coerceIn(3, 10),
-            rows = obj.optInt("rows", fallback.rows).coerceIn(3, 10),
+            columns = obj.optInt("columns", fallback.columns)
+                .coerceIn(GridSpec.MIN_GRID_COLUMNS, GridSpec.MAX_GRID_COLUMNS),
+            rows = obj.optInt("rows", fallback.rows)
+                .coerceIn(GridSpec.MIN_GRID_ROWS, GridSpec.MAX_TABLET_ROWS),
             dockCapacity = obj.optInt("dockCapacity", fallback.dockCapacity).coerceIn(3, 8),
             pageCount = obj.optInt("pageCount", fallback.pageCount).coerceIn(1, 9)
         )
@@ -700,7 +710,9 @@ class LauncherBackupManager(
                         packageName = packageName,
                         activityName = activityName,
                         userSerial = obj.optLong("userSerial", 0L),
-                        sortOrder = obj.optInt("sortOrder", i)
+                        sortOrder = obj.optInt("sortOrder", i),
+                        itemType = obj.optStringOrNull("itemType") ?: PlacementItemType.APP.name,
+                        customLabel = obj.optStringOrNull("customLabel")
                     )
                 )
             }

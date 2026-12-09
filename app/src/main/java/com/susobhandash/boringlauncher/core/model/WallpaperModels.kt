@@ -4,8 +4,9 @@ package com.susobhandash.boringlauncher.core.model
  * Wallpaper media source backing the built-in Wallpaper Engine.
  */
 enum class WallpaperSourceMode(val displayName: String) {
+    MANUAL("Manual"),
     LOCAL_FOLDER("Local Folder"),
-    MUZEI_PROVIDER("App / Muzei Source")
+    MUZEI_PROVIDER("Muzei (Backdrops)")
 }
 
 /**

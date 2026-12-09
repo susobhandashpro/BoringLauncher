@@ -67,12 +67,17 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -88,6 +93,7 @@ import androidx.compose.ui.unit.dp
 import com.susobhandash.boringlauncher.BuildConfig
 import com.susobhandash.boringlauncher.R
 import com.susobhandash.boringlauncher.core.model.DeviceFormFactor
+import com.susobhandash.boringlauncher.core.model.DeviceProfileDefaults
 import com.susobhandash.boringlauncher.core.model.DockBackgroundPreset
 import com.susobhandash.boringlauncher.core.model.DockCornerPreset
 import com.susobhandash.boringlauncher.core.model.DockStylePreset
@@ -118,6 +124,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import androidx.compose.material.icons.outlined.Lock
+import com.susobhandash.boringlauncher.system.LauncherSystemActions
 import com.susobhandash.boringlauncher.ui.components.ManageAppLockPinDialog
 import com.susobhandash.boringlauncher.ui.components.PinManageMode
 import kotlin.math.abs
@@ -178,6 +185,7 @@ fun LauncherSettingsSheet(
     onSelectWallpaperTarget: (WallpaperTarget) -> Unit,
     onSelectWallpaperScrim: (Float) -> Unit,
     onSelectWallpaperBlur: (Float) -> Unit,
+    onSetAdaptiveSmokedFrost: (Boolean) -> Unit,
     onApplyWallpaperNow: () -> Unit,
     onSetShelfEnabled: (Boolean) -> Unit,
     onUpdateGrid: (GridSpec) -> Unit,
@@ -904,14 +912,16 @@ fun LauncherSettingsSheet(
 
             // 4. Wallpaper Engine
             val wallpaperSummary = when {
-                preferences.wallpaperEngineEnabled -> {
-                    val srcTag = if (preferences.wallpaperSourceMode == WallpaperSourceMode.MUZEI_PROVIDER) {
-                        preferences.wallpaperMuzeiLabel ?: "App Source"
-                    } else {
-                        preferences.wallpaperScheduleMode.displayName
+                preferences.wallpaperEngineEnabled && preferences.wallpaperSourceMode != WallpaperSourceMode.MANUAL -> {
+                    val srcTag = when (preferences.wallpaperSourceMode) {
+                        WallpaperSourceMode.MUZEI_PROVIDER -> "Muzei (Backdrops)"
+                        WallpaperSourceMode.LOCAL_FOLDER -> preferences.wallpaperScheduleMode.displayName
+                        WallpaperSourceMode.MANUAL -> "Manual"
                     }
                     "$srcTag • ${preferences.wallpaperTarget.displayName}"
                 }
+                preferences.wallpaperSourceMode == WallpaperSourceMode.MANUAL && preferences.wallpaperBlurDp <= 0f && preferences.wallpaperScrimAlpha <= 0f ->
+                    if (preferences.adaptiveSmokedFrost) "Manual • Smoked Frost" else "Manual"
                 preferences.wallpaperBlurDp > 0f -> "Home blur ${preferences.wallpaperBlurDp.roundToInt()}dp"
                 preferences.wallpaperScrimAlpha > 0f -> "Home dim ${(preferences.wallpaperScrimAlpha * 100).roundToInt()}%"
                 else -> "Off"
@@ -924,6 +934,7 @@ fun LauncherSettingsSheet(
                 cardBorder = tokens.cardBorder,
                 onToggle = { toggleSection(SettingsSection.WALLPAPER) }
             ) {
+                val isManualSource = preferences.wallpaperSourceMode == WallpaperSourceMode.MANUAL
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -932,13 +943,18 @@ fun LauncherSettingsSheet(
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Auto-rotate Wallpaper", style = MaterialTheme.typography.bodyMedium)
                         Text(
-                            text = "Local folder or Muzei / Backdrops provider",
+                            text = if (isManualSource) {
+                                "Switch source to Local Folder or Muzei (Backdrops) to enable rotation"
+                            } else {
+                                "Local folder or Muzei (Backdrops)"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     Switch(
-                        checked = preferences.wallpaperEngineEnabled,
+                        checked = preferences.wallpaperEngineEnabled && !isManualSource,
+                        enabled = !isManualSource,
                         onCheckedChange = onSetWallpaperEnabled
                     )
                 }
@@ -954,83 +970,106 @@ fun LauncherSettingsSheet(
                     }
                 }
 
-                if (preferences.wallpaperSourceMode == WallpaperSourceMode.LOCAL_FOLDER) {
-                    OutlinedButton(
-                        onClick = onPickWallpaperFolder,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = if (preferences.wallpaperFolderName != null) {
-                                "Folder: ${preferences.wallpaperFolderName} ($wallpaperImageCount images)"
-                            } else {
-                                "Choose Local Image Folder"
-                            }
-                        )
+                when (preferences.wallpaperSourceMode) {
+                    WallpaperSourceMode.MANUAL -> {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f)
+                        ) {
+                            Text(
+                                text = "Manual mode tracks your active system wallpaper automatically. Changing wallpapers from System Picker, Photos, or Backdrops resets rotation to Manual and syncs Frosted surfaces.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            )
+                        }
                     }
-                } else {
-                    if (muzeiProviders.isEmpty()) {
+
+                    WallpaperSourceMode.LOCAL_FOLDER -> {
+                        OutlinedButton(
+                            onClick = onPickWallpaperFolder,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = if (preferences.wallpaperFolderName != null) {
+                                    "Folder: ${preferences.wallpaperFolderName} ($wallpaperImageCount images)"
+                                } else {
+                                    "Choose Local Image Folder"
+                                }
+                            )
+                        }
                         Text(
-                            text = "No Muzei / Backdrops art provider detected on this device. Install a Muzei-compatible wallpaper source (like Backdrops) or use Local Folder.",
+                            text = "Tip: works directly with Backdrops' downloaded wallpaper folder too.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                    } else {
-                        muzeiProviders.forEach { provider ->
-                            val selected = preferences.wallpaperMuzeiAuthority == provider.authority
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = if (selected) {
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-                                } else {
-                                    MaterialTheme.colorScheme.surface.copy(alpha = 0.55f)
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .clickable { onSelectMuzeiProvider(provider.authority, provider.label) }
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                    }
+
+                    WallpaperSourceMode.MUZEI_PROVIDER -> {
+                        if (muzeiProviders.isEmpty()) {
+                            Text(
+                                text = "Muzei is not installed. Install Muzei and select Backdrops under Muzei → Sources, or choose Local Folder for downloaded Backdrops wallpapers.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        } else {
+                            muzeiProviders.forEach { provider ->
+                                val selected = preferences.wallpaperMuzeiAuthority == provider.authority
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = if (selected) {
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                    } else {
+                                        MaterialTheme.colorScheme.surface.copy(alpha = 0.55f)
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .clickable { onSelectMuzeiProvider(provider.authority, provider.label) }
                                 ) {
-                                    RadioButton(
-                                        selected = selected,
-                                        onClick = { onSelectMuzeiProvider(provider.authority, provider.label) }
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(provider.label, style = MaterialTheme.typography.bodyMedium)
-                                        Text(
-                                            text = provider.packageName,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        RadioButton(
+                                            selected = selected,
+                                            onClick = { onSelectMuzeiProvider(provider.authority, provider.label) }
                                         )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(provider.label, style = MaterialTheme.typography.bodyMedium)
+                                            Text(
+                                                text = "Open Muzei → Sources → Backdrops",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
                                     }
                                 }
                             }
-                        }
-                        if (!muzeiDiagnostic.isNullOrBlank()) {
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.72f)
-                            ) {
-                                Text(
-                                    text = muzeiDiagnostic.orEmpty(),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onErrorContainer,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                                )
+                            if (!muzeiDiagnostic.isNullOrBlank()) {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.72f)
+                                ) {
+                                    Text(
+                                        text = muzeiDiagnostic.orEmpty(),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onErrorContainer,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                    )
+                                }
                             }
                         }
                     }
                 }
 
-                val hasActiveWallpaperSource = if (preferences.wallpaperSourceMode == WallpaperSourceMode.LOCAL_FOLDER) {
-                    preferences.wallpaperFolderUri != null
-                } else {
-                    preferences.wallpaperMuzeiAuthority != null
+                val hasActiveWallpaperSource = when (preferences.wallpaperSourceMode) {
+                    WallpaperSourceMode.MANUAL -> false
+                    WallpaperSourceMode.LOCAL_FOLDER -> preferences.wallpaperFolderUri != null
+                    WallpaperSourceMode.MUZEI_PROVIDER -> preferences.wallpaperMuzeiAuthority != null
                 }
 
-                if (preferences.wallpaperEngineEnabled || hasActiveWallpaperSource) {
+                if (hasActiveWallpaperSource) {
                     Text("Schedule", style = MaterialTheme.typography.labelLarge)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         WallpaperScheduleMode.entries.forEach { mode ->
@@ -1066,13 +1105,11 @@ fun LauncherSettingsSheet(
                         }
                     }
 
-                    if (hasActiveWallpaperSource) {
-                        Button(
-                            onClick = onApplyWallpaperNow,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Rotate Wallpaper Now")
-                        }
+                    Button(
+                        onClick = onApplyWallpaperNow,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Rotate Wallpaper Now")
                     }
                 }
 
@@ -1097,6 +1134,29 @@ fun LauncherSettingsSheet(
                         )
                     }
                 }
+
+                HorizontalDivider()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Adaptive Smoked Frost", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            text = "Automatically deepens Frosted cards & folders over bright or diagonal wallpaper areas",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = preferences.adaptiveSmokedFrost,
+                        onCheckedChange = {
+                            haptics.tap()
+                            onSetAdaptiveSmokedFrost(it)
+                        }
+                    )
+                }
             }
 
             // 5. Grid & Gestures
@@ -1108,18 +1168,20 @@ fun LauncherSettingsSheet(
                 cardBorder = tokens.cardBorder,
                 onToggle = { toggleSection(SettingsSection.GRID_GESTURES) }
             ) {
+                val maxColumns = DeviceProfileDefaults.maxColumnsFor(formFactor)
+                val maxRows = DeviceProfileDefaults.maxRowsFor(formFactor)
                 StepperRow(
                     label = "Columns",
                     value = storedGrid.columns,
-                    min = 3,
-                    max = 8,
+                    min = GridSpec.MIN_GRID_COLUMNS,
+                    max = maxColumns,
                     onChange = { onUpdateGrid(storedGrid.copy(columns = it)) }
                 )
                 StepperRow(
                     label = "Rows",
                     value = storedGrid.rows,
-                    min = 3,
-                    max = 8,
+                    min = GridSpec.MIN_GRID_ROWS,
+                    max = maxRows,
                     onChange = { onUpdateGrid(storedGrid.copy(rows = it)) }
                 )
                 StepperRow(
@@ -1197,7 +1259,7 @@ fun LauncherSettingsSheet(
 
                 if (isAccessibilityEnabled) {
                     Text(
-                        text = "Accessibility gesture service is active",
+                        text = "Accessibility gesture service is active (optional, gestures only)",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -1206,7 +1268,7 @@ fun LauncherSettingsSheet(
                         onClick = onOpenAccessibilitySettings,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Enable Accessibility Gesture Service")
+                        Text("Enable Lock & Shade Gestures (Accessibility)")
                     }
                 }
             }
@@ -1235,6 +1297,25 @@ fun LauncherSettingsSheet(
             }
 
             // App Lock PIN accordion
+            val settingsContext = LocalContext.current
+            val settingsLifecycleOwner = LocalLifecycleOwner.current
+            var hasUsageAccess by remember {
+                mutableStateOf(LauncherSystemActions.hasUsageAccess(settingsContext))
+            }
+            var canDrawOverlays by remember {
+                mutableStateOf(LauncherSystemActions.canDrawOverlays(settingsContext))
+            }
+            DisposableEffect(settingsLifecycleOwner) {
+                val observer = LifecycleEventObserver { _, event ->
+                    if (event == Lifecycle.Event.ON_RESUME) {
+                        hasUsageAccess = LauncherSystemActions.hasUsageAccess(settingsContext)
+                        canDrawOverlays = LauncherSystemActions.canDrawOverlays(settingsContext)
+                    }
+                }
+                settingsLifecycleOwner.lifecycle.addObserver(observer)
+                onDispose { settingsLifecycleOwner.lifecycle.removeObserver(observer) }
+            }
+
             var activePinDialog by remember { mutableStateOf<PinManageMode?>(null) }
             SettingsAccordionCard(
                 title = "App Lock PIN",
@@ -1249,10 +1330,31 @@ fun LauncherSettingsSheet(
                 onToggle = { toggleSection(SettingsSection.APP_LOCK) }
             ) {
                 Text(
-                    text = "Used across all apps that reach their Focus daily time limit. Separate from your phone lock screen PIN.",
+                    text = "Used across all apps that reach their Focus daily time limit. Outside-launcher enforcement uses Usage Access (no Accessibility needed).",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                if (!hasUsageAccess) {
+                    OutlinedButton(
+                        onClick = { LauncherSystemActions.openUsageAccessSettings(settingsContext) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Allow Usage Access for App Time Limits")
+                    }
+                } else if (!canDrawOverlays) {
+                    OutlinedButton(
+                        onClick = { LauncherSystemActions.openOverlayPermissionSettings(settingsContext) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Allow Display Over Other Apps (Auto Lock Gate)")
+                    }
+                } else {
+                    Text(
+                        text = "Usage Access & Display-over-apps active for outside-launcher PIN lock",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
                 if (preferences.hasAppLockPin) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),

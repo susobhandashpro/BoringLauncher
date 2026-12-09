@@ -63,6 +63,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.susobhandash.boringlauncher.data.wallpaper.WallpaperPlanner
 import com.susobhandash.boringlauncher.ui.theme.BoringThemeTokens
+import com.susobhandash.boringlauncher.ui.theme.FrostedGlassBackdropLayer
+import com.susobhandash.boringlauncher.ui.theme.ProvideFrostedSurfaceContrast
+import com.susobhandash.boringlauncher.ui.theme.rememberFrostedLayerState
+import com.susobhandash.boringlauncher.ui.theme.rememberResolvedSurfaceTokensAndBrushes
 import com.susobhandash.boringlauncher.ui.theme.rememberSurfaceBrushes
 import com.susobhandash.boringlauncher.ui.theme.tactilePressScale
 import kotlinx.coroutines.Dispatchers
@@ -175,8 +179,8 @@ fun PhotoSliderWidgetCard(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val tokens = BoringThemeTokens.surfaces
-    val brushes = rememberSurfaceBrushes(tokens)
+    val frostedState = if (!config.transparentBackground) rememberFrostedLayerState() else null
+    val (_, brushes) = rememberResolvedSurfaceTokensAndBrushes(frostedState)
     val interactionSource = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(24.dp)
 
@@ -248,81 +252,93 @@ fun PhotoSliderWidgetCard(
             .padding(3.dp)
             .tactilePressScale(interactionSource, pressedScale = 0.97f)
             .clip(shape)
-            .then(
-                if (config.transparentBackground) {
-                    Modifier.background(Color.Transparent)
-                } else {
-                    Modifier.background(brushes.cardFill)
-                }
-            )
-            .then(
-                when {
-                    isMoveSource -> Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape)
-                    config.transparentBackground -> Modifier
-                    else -> Modifier.border(1.dp, brushes.cardBorder, shape)
-                }
-            )
-            .semantics {
-                customActions = listOf(
-                    CustomAccessibilityAction("Previous photo") { advance(-1); true },
-                    CustomAccessibilityAction("Next photo") { advance(1); true },
-                    CustomAccessibilityAction("Open current photo") { openCurrentPhoto(); true }
-                )
-            }
-            .pointerInput(imageUris) {
-                detectTapGestures(
-                    onTap = { position ->
-                        if (imageUris.isEmpty()) onChooseFolder()
-                        else advance(if (position.x < size.width / 2f) -1 else 1)
-                    },
-                    onDoubleTap = { openCurrentPhoto() }
-                )
-            }
-
     ) {
-        if (config.folderUri == null || imageUris.isEmpty()) {
-            Column(
+        if (frostedState != null) {
+            FrostedGlassBackdropLayer(
+                modifier = Modifier.matchParentSize(),
+                panel = true,
+                state = frostedState
+            )
+        }
+        val innerContent: @Composable () -> Unit = {
+            val tokens = BoringThemeTokens.surfaces
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(14.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = tokens.badgeContainer,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .clickable(onClick = onChooseFolder)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.PhotoLibrary,
-                            contentDescription = "Choose photo folder",
-                            tint = tokens.badgeContent,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = if (config.folderUri == null) "Choose Photo Folder" else "Change Empty Folder",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = tokens.badgeContent,
-                            fontWeight = FontWeight.SemiBold
+                    .then(
+                        if (config.transparentBackground) {
+                            Modifier.background(Color.Transparent)
+                        } else {
+                            Modifier.background(brushes.cardFill)
+                        }
+                    )
+                    .then(
+                        when {
+                            isMoveSource -> Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape)
+                            config.transparentBackground -> Modifier
+                            else -> Modifier.border(1.dp, brushes.cardBorder, shape)
+                        }
+                    )
+                    .semantics {
+                        customActions = listOf(
+                            CustomAccessibilityAction("Previous photo") { advance(-1); true },
+                            CustomAccessibilityAction("Next photo") { advance(1); true },
+                            CustomAccessibilityAction("Open current photo") { openCurrentPhoto(); true }
                         )
                     }
-                }
-                Text(
-                    text = "Hold widget for transition & duration",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = tokens.mutedOnOverlay,
-                    textAlign = TextAlign.Center
-                )
-            }
-        } else {
+                    .pointerInput(imageUris) {
+                        detectTapGestures(
+                            onTap = { position ->
+                                if (imageUris.isEmpty()) onChooseFolder()
+                                else advance(if (position.x < size.width / 2f) -1 else 1)
+                            },
+                            onDoubleTap = { openCurrentPhoto() }
+                        )
+                    }
+            ) {
+                if (config.folderUri == null || imageUris.isEmpty()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(14.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = tokens.badgeContainer,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable(onClick = onChooseFolder)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.PhotoLibrary,
+                                    contentDescription = "Choose photo folder",
+                                    tint = tokens.badgeContent,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = if (config.folderUri == null) "Choose Photo Folder" else "Change Empty Folder",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = tokens.badgeContent,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                        Text(
+                            text = "Hold widget for transition & duration",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = tokens.mutedOnOverlay,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                } else {
             AnimatedContent(
                 targetState = currentBitmap,
                 transitionSpec = {
@@ -366,6 +382,13 @@ fun PhotoSliderWidgetCard(
                     )
                 }
             }
+        }
+        }
+        }
+        if (frostedState != null) {
+            ProvideFrostedSurfaceContrast(frostedState.plan, innerContent)
+        } else {
+            innerContent()
         }
     }
 }

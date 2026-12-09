@@ -91,14 +91,12 @@ fun WidgetStackCard(
     onRefreshUsage: () -> Unit,
     onSearchSubmit: (String, SearchEnginePreset) -> Unit = { _, _ -> },
     onSearchEditingChanged: (Boolean, androidx.compose.ui.geometry.Rect?) -> Unit = { _, _ -> },
+    appliedImeShiftPx: Float = 0f,
     modifier: Modifier = Modifier
 ) {
-    val tokens = BoringThemeTokens.surfaces
     val quietEffects = BoringThemeTokens.reducedEffects
     val haptics = rememberBoringHaptics()
     val scope = rememberCoroutineScope()
-    val ink = if (transparentBackground) Color.White else tokens.contentOnOverlay
-    val mutedInk = if (transparentBackground) Color.White.copy(alpha = 0.78f) else tokens.mutedOnOverlay
 
     ThemeWidgetSurface(
         transparentBackground = transparentBackground,
@@ -106,6 +104,7 @@ fun WidgetStackCard(
         shape = RoundedCornerShape(24.dp),
         modifier = modifier
     ) {
+        val (ink, mutedInk) = resolveWidgetOverlayInk(BoringThemeTokens.surfaces, transparentBackground)
         if (stackItems.isEmpty()) {
             Column(
                 modifier = Modifier
@@ -139,14 +138,14 @@ fun WidgetStackCard(
                 Spacer(Modifier.height(8.dp))
                 Text(
                     text = "Widget Stack",
-                    style = MaterialTheme.typography.titleSmall.withOptionalWallpaperShadow(transparentBackground),
+                    style = MaterialTheme.typography.titleSmall.withOptionalWallpaperShadow(transparentBackground, ink),
                     color = ink,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1
                 )
                 Text(
                     text = "Tap to add widgets · Long-press to manage",
-                    style = MaterialTheme.typography.bodySmall.withOptionalWallpaperShadow(transparentBackground),
+                    style = MaterialTheme.typography.bodySmall.withOptionalWallpaperShadow(transparentBackground, ink),
                     color = mutedInk,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -230,6 +229,7 @@ fun WidgetStackCard(
                                     onSelectMoveTarget = onSelectMoveTarget,
                                     onSearchSubmit = onSearchSubmit,
                                     onEditingChanged = onSearchEditingChanged,
+                                    appliedImeShiftPx = appliedImeShiftPx,
                                     modifier = Modifier.fillMaxSize()
                                 )
 

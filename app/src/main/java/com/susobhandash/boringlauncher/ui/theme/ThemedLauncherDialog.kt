@@ -132,27 +132,30 @@ fun ThemedLauncherDialog(
                         onClick = {}
                     )
             ) {
-                Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.titleLarge,
-                            color = tokens.contentOnOverlay,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        if (!subtitle.isNullOrBlank()) {
+                ProvideFrostedSurfaceContrast(BoringThemeTokens.frostedGlobalPlan) {
+                    val dialogTokens = BoringThemeTokens.surfaces
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(
-                                text = subtitle,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = tokens.mutedOnOverlay
+                                text = title,
+                                style = MaterialTheme.typography.titleLarge,
+                                color = dialogTokens.contentOnOverlay,
+                                fontWeight = FontWeight.SemiBold
                             )
+                            if (!subtitle.isNullOrBlank()) {
+                                Text(
+                                    text = subtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = dialogTokens.mutedOnOverlay
+                                )
+                            }
                         }
-                    }
 
-                    content()
+                        content()
+                    }
                 }
             }
         }

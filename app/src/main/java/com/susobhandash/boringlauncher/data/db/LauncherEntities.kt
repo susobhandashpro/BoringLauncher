@@ -152,7 +152,7 @@ data class FolderEntity(
 )
 
 /**
- * Ordered app membership inside a folder.
+ * Ordered app or pinned-shortcut membership inside a folder.
  */
 @Entity(tableName = "folder_items")
 data class FolderItemEntity(
@@ -161,7 +161,9 @@ data class FolderItemEntity(
     val packageName: String,
     val activityName: String,
     val userSerial: Long,
-    val sortOrder: Int
+    val sortOrder: Int,
+    val itemType: String = PlacementItemType.APP.name,
+    val customLabel: String? = null
 )
 
 /**

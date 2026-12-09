@@ -24,4 +24,19 @@ class DeviceProfileTest {
     fun gridSpec_rejectsDockAboveTabletMax() {
         GridSpec(columns = 6, rows = 5, dockCapacity = 9)
     }
+
+    @Test
+    fun gridSpec_supports12PhoneRowsAnd14TabletRows() {
+        assertEquals(12, DeviceProfileDefaults.maxRowsFor(DeviceFormFactor.PHONE))
+        assertEquals(14, DeviceProfileDefaults.maxRowsFor(DeviceFormFactor.TABLET))
+        val phone12 = GridSpec(columns = 4, rows = 12, dockCapacity = 5)
+        val tablet14 = GridSpec(columns = 6, rows = 14, dockCapacity = 8)
+        assertEquals(12, phone12.rows)
+        assertEquals(14, tablet14.rows)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun gridSpec_rejectsRowsAboveTabletMax() {
+        GridSpec(columns = 6, rows = 15, dockCapacity = 8)
+    }
 }

@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.compositeOver
@@ -30,10 +31,15 @@ import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import com.susobhandash.boringlauncher.R
 import com.susobhandash.boringlauncher.core.model.FontFamilyPreset
+import com.susobhandash.boringlauncher.core.model.FrostedBackdropMetrics
+import com.susobhandash.boringlauncher.core.model.FrostedContrastSolver
+import com.susobhandash.boringlauncher.core.model.FrostedGlassPolarity
+import com.susobhandash.boringlauncher.core.model.FrostedSurfacePlan
 import com.susobhandash.boringlauncher.core.model.IconShapePreset
 import com.susobhandash.boringlauncher.core.model.NeonAccentPreset
 import com.susobhandash.boringlauncher.core.model.SurfaceStyle
 import com.susobhandash.boringlauncher.data.apps.IconRenderConfig
+import kotlin.math.roundToInt
 
 /**
  * Surface styling tokens derived from the user's selected aesthetic preset.
@@ -77,7 +83,8 @@ data class BoringVisualTokens(
         themedBgColor = themedBgColorArgb,
         themedFgColor = themedFgColorArgb,
         customIconPack = customIconPack,
-        customIconDrawable = customIconDrawable
+        customIconDrawable = customIconDrawable,
+        iconShapePreset = iconShapePreset
     )
 }
 
@@ -115,6 +122,14 @@ private val LocalCompactDrawerLabels = staticCompositionLocalOf { false }
 
 private val LocalFrostedBackdrop = staticCompositionLocalOf<ImageBitmap?> { null }
 private val LocalWallpaperAmbientColors = staticCompositionLocalOf<List<Color>> { emptyList() }
+private val LocalWallpaperDynamicContainers = staticCompositionLocalOf<List<Color>> { emptyList() }
+private val LocalAdaptiveSmokedFrost = staticCompositionLocalOf { false }
+private val LocalWallpaperScrimAlpha = staticCompositionLocalOf { 0f }
+private val LocalIsDarkTheme = staticCompositionLocalOf { false }
+private val LocalGlobalBackdropMetrics = staticCompositionLocalOf<FrostedBackdropMetrics?> { null }
+private val LocalFrostedGlobalPlan = staticCompositionLocalOf {
+    FrostedSurfacePlan(polarity = FrostedGlassPolarity.DARK_GLASS)
+}
 
 object BoringThemeTokens {
     val reducedEffects: Boolean
@@ -133,6 +148,119 @@ object BoringThemeTokens {
 
     val wallpaperAmbientColors: List<Color>
         @Composable get() = LocalWallpaperAmbientColors.current
+
+    val wallpaperDynamicContainers: List<Color>
+        @Composable get() = LocalWallpaperDynamicContainers.current
+
+    val adaptiveSmokedFrost: Boolean
+        @Composable get() = LocalAdaptiveSmokedFrost.current
+
+    val wallpaperScrimAlpha: Float
+        @Composable get() = LocalWallpaperScrimAlpha.current
+
+    val isDarkTheme: Boolean
+        @Composable get() = LocalIsDarkTheme.current
+
+    val globalBackdropMetrics: FrostedBackdropMetrics?
+        @Composable get() = LocalGlobalBackdropMetrics.current
+
+    val frostedGlobalPlan: FrostedSurfacePlan
+        @Composable get() = LocalFrostedGlobalPlan.current
+}
+
+/**
+ * Resolves coherent light/dark glass ink, border, and inner badge tokens for [SurfaceStyle.FROSTED].
+ */
+fun frostedSurfaceTokens(polarity: FrostedGlassPolarity): BoringSurfaceTokens = when (polarity) {
+    FrostedGlassPolarity.LIGHT_GLASS -> BoringSurfaceTokens(
+        style = SurfaceStyle.FROSTED,
+        dockContainer = Color(0x9EF2F5FC),
+        dockBorder = Color(0x33141822),
+        cardContainer = Color(0xA8F3F6FD),
+        cardBorder = Color(0x30141822),
+        slotOutline = Color(0x38141822),
+        badgeContainer = Color(0xB8F8FAFF),
+        badgeContent = Color(0xFF141822),
+        contentOnOverlay = Color(0xFF141822),
+        mutedOnOverlay = Color(0xFF3E4759)
+    )
+
+    FrostedGlassPolarity.DARK_GLASS -> BoringSurfaceTokens(
+        style = SurfaceStyle.FROSTED,
+        dockContainer = Color(0x661E2634),
+        dockBorder = Color(0x4DFFFFFF),
+        cardContainer = Color(0x5218202C),
+        cardBorder = Color(0x3DFFFFFF),
+        slotOutline = Color(0x4DFFFFFF),
+        badgeContainer = Color(0x99252D3B),
+        badgeContent = Color(0xFFFDFEFF),
+        contentOnOverlay = Color(0xFFFDFEFF),
+        mutedOnOverlay = Color(0xFFD5DFEE)
+    )
+}
+
+/**
+ * Light-contrast accent color scheme applied strictly inside light-glass Frosted overlays
+ * so accent bars, clock numerals, bars, and selected chips never wash out against bright pearl glass.
+ */
+fun frostedLightAccentColors(): ColorScheme = lightColorScheme(
+    primary = Color(0xFF1F2024),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFE4E5EA),
+    onPrimaryContainer = Color(0xFF1A1B1F),
+    secondary = Color(0xFF3E4759),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFDCE4F4),
+    onSecondaryContainer = Color(0xFF141822),
+    tertiary = Color(0xFF475569),
+    onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFE3E8F2),
+    onTertiaryContainer = Color(0xFF141822),
+    surface = Color(0xFFF8FAFF),
+    onSurface = Color(0xFF141822),
+    surfaceVariant = Color(0xFFECEEF4),
+    onSurfaceVariant = Color(0xFF3E4759),
+    surfaceContainerHigh = Color(0xFFE7ECF6),
+    outline = Color(0xFF7B8494),
+    outlineVariant = Color(0xFFC8CEDB),
+    error = Color(0xFFB3261E),
+    onError = Color(0xFFFFFFFF),
+    errorContainer = Color(0xFFF9DEDC),
+    onErrorContainer = Color(0xFF410E0B)
+)
+
+/**
+ * Samples relative luminance metrics across an Android [ImageBitmap] (full image or [cropMetrics] `[x, y, w, h]`),
+ * falling back to [ambientColors] when no backdrop bitmap is available.
+ */
+fun sampleFrostedBackdropMetrics(
+    backdrop: ImageBitmap?,
+    ambientColors: List<Color>,
+    cropMetrics: IntArray? = null,
+    gridSteps: Int = 8
+): FrostedBackdropMetrics? {
+    val androidBmp = backdrop?.let { runCatching { it.asAndroidBitmap() }.getOrNull() }
+    if (androidBmp != null) {
+        val srcX = cropMetrics?.getOrNull(0) ?: 0
+        val srcY = cropMetrics?.getOrNull(1) ?: 0
+        val srcW = (cropMetrics?.getOrNull(2) ?: androidBmp.width).coerceAtLeast(1)
+        val srcH = (cropMetrics?.getOrNull(3) ?: androidBmp.height).coerceAtLeast(1)
+        val maxX = (androidBmp.width - 1).coerceAtLeast(0)
+        val maxY = (androidBmp.height - 1).coerceAtLeast(0)
+        val n = gridSteps.coerceIn(2, 12)
+        val samples = ArrayList<Float>(n * n)
+        for (gy in 0 until n) {
+            val py = (srcY + ((gy + 0.5f) / n) * srcH).roundToInt().coerceIn(0, maxY)
+            for (gx in 0 until n) {
+                val px = (srcX + ((gx + 0.5f) / n) * srcW).roundToInt().coerceIn(0, maxX)
+                samples += FrostedContrastSolver.relativeLuminanceArgb(androidBmp.getPixel(px, py))
+            }
+        }
+        return FrostedContrastSolver.computeMetricsFromLuminances(samples)
+    }
+    return FrostedContrastSolver.computeMetricsFromLuminances(
+        ambientColors.map { FrostedContrastSolver.relativeLuminance(it.red, it.green, it.blue) }
+    )
 }
 
 private val MinimalistLightColors = lightColorScheme(
@@ -170,6 +298,8 @@ fun BoringTheme(
     neonPrimaryArgb: Long = NeonAccentPreset.ELECTRIC_CYAN.primaryArgb,
     frostedBackdrop: ImageBitmap? = null,
     wallpaperAmbientColors: List<Color> = emptyList(),
+    adaptiveSmokedFrost: Boolean = false,
+    wallpaperScrimAlpha: Float = 0f,
     iconShapePreset: IconShapePreset = IconShapePreset.DEFAULT,
     iconScale: Float = 1.0f,
     iconPackPackage: String? = null,
@@ -186,6 +316,30 @@ fun BoringTheme(
     val context = LocalContext.current
     val systemReducedMotion = rememberSystemReducedMotion()
     val quietEffects = reducedEffects || systemReducedMotion
+    val globalBackdropMetrics = remember(frostedBackdrop, wallpaperAmbientColors) {
+        sampleFrostedBackdropMetrics(
+            backdrop = frostedBackdrop,
+            ambientColors = wallpaperAmbientColors,
+            cropMetrics = null,
+            gridSteps = 8
+        )
+    }
+    val frostedGlobalPlan = remember(
+        darkTheme,
+        adaptiveSmokedFrost,
+        wallpaperScrimAlpha,
+        quietEffects,
+        globalBackdropMetrics
+    ) {
+        FrostedContrastSolver.resolveSurfacePlan(
+            darkTheme = darkTheme,
+            adaptiveSmokedFrost = adaptiveSmokedFrost,
+            wallpaperScrimAlpha = wallpaperScrimAlpha,
+            reducedEffects = quietEffects,
+            localMetrics = null,
+            globalMetrics = globalBackdropMetrics
+        )
+    }
     val neonPalette = remember(neonPrimaryArgb) {
         deriveNeonPalette(Color(neonPrimaryArgb.toInt()))
     }
@@ -277,41 +431,25 @@ fun BoringTheme(
             )
         }
 
-        // Balanced milky-cool frosted glass: clear wallpaper glow with strong white ink readability
-        SurfaceStyle.FROSTED -> if (darkTheme) {
-            BoringSurfaceTokens(
-                style = surfaceStyle,
-                dockContainer = Color(0x52344052),
-                dockBorder = Color(0x78FFFFFF),
-                cardContainer = Color(0x38EFF4FD),
-                cardBorder = Color(0x44FFFFFF),
-                slotOutline = Color(0x4DFFFFFF),
-                badgeContainer = colorScheme.surfaceContainerHigh.copy(alpha = 0.72f),
-                badgeContent = Color(0xFFFDFEFF),
-                contentOnOverlay = Color(0xFFFDFEFF),
-                mutedOnOverlay = Color(0xFFE4ECF7)
-            )
-        } else {
-            BoringSurfaceTokens(
-                style = surfaceStyle,
-                dockContainer = Color(0x7CEEF3FC),
-                dockBorder = Color(0xDEFFFFFF),
-                cardContainer = Color(0x7AF0F5FD),
-                cardBorder = Color(0xD6FFFFFF),
-                slotOutline = Color(0x66FFFFFF),
-                badgeContainer = colorScheme.surfaceContainerHigh.copy(alpha = 0.72f),
-                badgeContent = Color(0xFF141822),
-                contentOnOverlay = Color(0xFF141822),
-                mutedOnOverlay = Color(0xFF3E4759)
-            )
-        }
+        // Adaptive Frosted glass: Option B flips bright-backdrop glass to dark ink cleanly while preserving
+        // smoked dark glass when wallpaper is dark, dimmed, or Adaptive Smoked Frost is enabled.
+        SurfaceStyle.FROSTED -> frostedSurfaceTokens(frostedGlobalPlan.polarity)
 
         // Deep OLED obsidian glass with user-chosen neon primary & derived secondary highlights
         SurfaceStyle.NEON -> neonPalette.surfaceTokens
     }
 
-    val dynamicPalette = remember(context, darkTheme) {
-        if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    val dynamicLightPalette = remember(context) { dynamicLightColorScheme(context) }
+    val dynamicPalette = remember(context, darkTheme, dynamicLightPalette) {
+        if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightPalette
+    }
+    val dynamicContainers = remember(dynamicLightPalette, dynamicPalette) {
+        listOf(
+            dynamicLightPalette.primaryContainer,
+            dynamicLightPalette.tertiaryContainer,
+            dynamicLightPalette.secondaryContainer,
+            dynamicPalette.primary
+        )
     }
 
     val visualTokens = BoringVisualTokens(
@@ -338,13 +476,67 @@ fun BoringTheme(
         LocalCompactDrawerLabels provides compactDrawerLabels,
         LocalBoringVisualTokens provides visualTokens,
         LocalFrostedBackdrop provides frostedBackdrop,
-        LocalWallpaperAmbientColors provides wallpaperAmbientColors
+        LocalWallpaperAmbientColors provides wallpaperAmbientColors,
+        LocalWallpaperDynamicContainers provides dynamicContainers,
+        LocalAdaptiveSmokedFrost provides adaptiveSmokedFrost,
+        LocalWallpaperScrimAlpha provides wallpaperScrimAlpha.coerceIn(0f, 1f),
+        LocalIsDarkTheme provides darkTheme,
+        LocalGlobalBackdropMetrics provides globalBackdropMetrics,
+        LocalFrostedGlobalPlan provides frostedGlobalPlan
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = scaledTypography,
             content = content
         )
+    }
+}
+
+/**
+ * Provides localized Frosted glass surface tokens (and light-contrast Material 3 accent colors
+ * when [plan] resolves to [FrostedGlassPolarity.LIGHT_GLASS]) inside a card, widget, folder, dock, or popup.
+ * Preserves outer Dark Mode system sheets/dialogs cleanly.
+ */
+@Composable
+fun ProvideFrostedSurfaceContrast(
+    plan: FrostedSurfacePlan,
+    content: @Composable () -> Unit
+) {
+    val currentTokens = BoringThemeTokens.surfaces
+    if (currentTokens.style != SurfaceStyle.FROSTED) {
+        content()
+        return
+    }
+    val nextTokens = remember(plan.polarity) { frostedSurfaceTokens(plan.polarity) }
+    val needLightAccents = plan.polarity == FrostedGlassPolarity.LIGHT_GLASS && BoringThemeTokens.isDarkTheme
+    ProvideSurfaceTokens(
+        tokens = nextTokens,
+        useLightColorScheme = needLightAccents,
+        content = content
+    )
+}
+
+/**
+ * Overrides [BoringThemeTokens.surfaces] locally (for example, inside custom-tinted Dock backgrounds).
+ */
+@Composable
+fun ProvideSurfaceTokens(
+    tokens: BoringSurfaceTokens,
+    useLightColorScheme: Boolean = false,
+    content: @Composable () -> Unit
+) {
+    CompositionLocalProvider(LocalBoringSurfaceTokens provides tokens) {
+        if (useLightColorScheme) {
+            val lightAccents = remember { frostedLightAccentColors() }
+            MaterialTheme(
+                colorScheme = lightAccents,
+                typography = MaterialTheme.typography,
+                shapes = MaterialTheme.shapes,
+                content = content
+            )
+        } else {
+            content()
+        }
     }
 }
 

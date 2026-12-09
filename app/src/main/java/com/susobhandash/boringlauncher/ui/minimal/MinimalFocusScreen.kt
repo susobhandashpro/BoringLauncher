@@ -48,12 +48,16 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
@@ -83,6 +87,7 @@ import com.susobhandash.boringlauncher.data.apps.InstalledAppsRepository
 import com.susobhandash.boringlauncher.data.db.AppOverrideEntity
 import com.susobhandash.boringlauncher.data.notifications.ActiveNotificationItem
 import com.susobhandash.boringlauncher.data.usage.UsageSummaryState
+import com.susobhandash.boringlauncher.system.LauncherSystemActions
 import com.susobhandash.boringlauncher.ui.components.AppLockPinUnlockDialog
 import com.susobhandash.boringlauncher.ui.theme.rememberBoringHaptics
 import kotlin.math.cos
@@ -1040,6 +1045,19 @@ private fun MinimalAppTimeLimitsCard(
     val p = MinimalTokens.palette
     val haptics = rememberBoringHaptics()
     val context = androidx.compose.ui.platform.LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var canDrawOverlays by remember {
+        mutableStateOf(LauncherSystemActions.canDrawOverlays(context))
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                canDrawOverlays = LauncherSystemActions.canDrawOverlays(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     MinimalPanel(cornerRadius = 24.dp, contentPadding = 16.dp) {
         Row(
@@ -1083,6 +1101,23 @@ private fun MinimalAppTimeLimitsCard(
             ) {
                 Text(
                     text = "Usage Access is needed to measure daily app time. Tap to enable.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = p.ink,
+                    modifier = Modifier.padding(12.dp)
+                )
+            }
+        } else if (hasAppLockPin && limits.isNotEmpty() && !canDrawOverlays) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = p.surfaceElevated,
+                border = BorderStroke(1.dp, p.border),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable { LauncherSystemActions.openOverlayPermissionSettings(context) }
+            ) {
+                Text(
+                    text = "Allow 'Display over other apps' so limits lock automatically outside the launcher (via Usage Access, no Accessibility needed). Tap to enable.",
                     style = MaterialTheme.typography.bodySmall,
                     color = p.ink,
                     modifier = Modifier.padding(12.dp)

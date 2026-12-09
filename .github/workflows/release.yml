@@ -98,9 +98,17 @@ jobs:
         id: package
         run: |
           mkdir -p dist
-          if [ -f app/build/outputs/apk/release/app-release.apk ]; then
+          if [ -f app/build/outputs/apk/release/BoringLauncher.apk ]; then
+            OUT="dist/BoringLauncher-${{ steps.version.outputs.tag }}-release.apk"
+            cp app/build/outputs/apk/release/BoringLauncher.apk "$OUT"
+            sha256sum "$OUT" > "${OUT}.sha256"
+          elif [ -f app/build/outputs/apk/release/app-release.apk ]; then
             OUT="dist/BoringLauncher-${{ steps.version.outputs.tag }}-release.apk"
             cp app/build/outputs/apk/release/app-release.apk "$OUT"
+            sha256sum "$OUT" > "${OUT}.sha256"
+          elif [ -f app/build/outputs/apk/release/BoringLauncher-unsigned.apk ]; then
+            OUT="dist/BoringLauncher-${{ steps.version.outputs.tag }}-release-unsigned.apk"
+            cp app/build/outputs/apk/release/BoringLauncher-unsigned.apk "$OUT"
             sha256sum "$OUT" > "${OUT}.sha256"
           elif [ -f app/build/outputs/apk/release/app-release-unsigned.apk ]; then
             OUT="dist/BoringLauncher-${{ steps.version.outputs.tag }}-release-unsigned.apk"

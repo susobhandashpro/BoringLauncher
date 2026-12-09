@@ -4,6 +4,85 @@ Living backlog for upcoming builds. Add items here as you test on your device, a
 
 ---
 
+## Standing Build & Release Policy *(Updated 2026-12-08)*
+
+- **Release Build at End of Every Dev Cycle:** Google Pay (GPay) stopped working when the `debug` build was installed on device. From **Build 10** onward, always assemble and install a signed **Release** APK (`:app:assembleRelease`) at the end of each dev cycle instead of installing a `debug` APK for daily-driver use (`testDebugUnitTest` / `:app:assembleDebug` may still be used only for local compilation/unit-test checks).
+- **Release Signing & First-Time Migration Note:** `app/build.gradle.kts` reads release signing credentials from untracked `keystore.properties` (or `ANDROID_KEYSTORE_*` env vars); if omitted, Gradle outputs `app-release-unsigned.apk`. Because switching once from the `debug`-signed APK (`Build 9`) to a release-keystore APK changes the signing certificate, export a `.json` backup via **Settings → Backup & Restore** before reinstalling.
+
+---
+
+## Build 12 (`v0.6.3` / Build `12`) — Implemented & Release-Signed *(2026-12-09 — Pending Manual Install & Verification)*
+
+> **Scope & Verification:** Offline-only (`INTERNET` and Location permissions remain absent). `testDebugUnitTest` (**48/48 tests across 15 suites, 0 failures, 0 skipped**, including `BubbleClockPaletteTest`, expanded `DeviceProfileTest`, and `WallpaperPlannerTest` sync-decider coverage), `lintVitalRelease`, and signed `:app:assembleRelease` (`app/build/outputs/apk/release/BoringLauncher.apk`, **53,966,658 bytes**, SHA-256 `DC366E5C32A61ABDB92E4D717C2D2A863AD789FA3C5B16A5D3839B6FA105F07D`, APK Signature Scheme v2 verified with the same release key) completed. Manual install and device verification belong to the owner.
+
+- [x] **1. Wallpaper-Inspired Colors for Bubble Time Clock Widget (`BubbleClockPalette.kt`, `BoringTheme.kt`, `ReferenceClockFaces.kt`, `BubbleClockPaletteTest.kt`):**
+  - Added pure-Kotlin `BubbleClockPaletteResolver` and exposed `BoringThemeTokens.wallpaperDynamicContainers` (`dynamicLightColorScheme` / `dynamicDarkColorScheme`) alongside `BoringThemeTokens.wallpaperAmbientColors`.
+  - Updated `BubbleTimeClockFace` (for `Frosted`, `Minimalist`, `Material`, and `Fluid Expressive`, while preserving `Neon` accents) so its 4 inflated digits and date pill render lively, distinct, WCAG-checked wallpaper-inspired colors instead of near-grey monochrome containers inside Light-Glass `Frosted` or `Minimalist` presets.
+- [x] **2. Investigate & Fix Left Shelf Notifications Card Reactivity (`ShelfNotificationTracker.kt`, `LeftShelfPage.kt`, `MainActivity.kt`):**
+  - Updated `ShelfNotificationTracker.isPermissionGranted` to query `NotificationManager.isNotificationListenerAccessGranted(componentName)` plus `ComponentName.unflattenFromString` matching (handling short/full listener strings cleanly), added `EXTRA_TEXT_LINES` body fallback in `publishSnapshot()`, and added `NotificationListenerService.requestRebind(...)` in `refreshSnapshotIfConnected` when granted before service connection completes.
+  - Wired `ON_RESUME` lifecycle observer, `listenerConnected` state flow, and delayed bind check in `LeftShelfPage` (plus `MainActivity` resume refresh) so enabling Notification Access flips the card immediately and populates active alerts cleanly.
+- [x] **3. Fix Automatic Wallpaper Frosted Fallback & Muzei Source Reverting to `Manual` (`WallpaperPlanner.kt`, `WallpaperEngine.kt`, `MainActivity.kt`, `BoringSurfaceEffects.kt`, `WallpaperPlannerTest.kt`):**
+  - Added `WallpaperSyncDecider`, `lastInternalApplyRealtimeMs` grace tracking, and direct `setBitmap(...)` ID capture so process restarts (`inMemorySystemId <= 0`), async color callbacks, and Muzei Live Wallpaper (`net.nurik.roman.muzei`) updates never spuriously trigger `resetWallpaperToManual` or cancel `WallpaperRotationWorker`.
+  - Updated `MainActivity` source selection so choosing `Muzei (Backdrops)` populates `MUZEI_PUBLIC_AUTHORITY` cleanly, and updated `WallpaperEngine` to rebuild Frosted backdrops from `content://com.google.android.apps.muzei/artwork` when `MUZEI_PROVIDER` updates without wiping `_frostedBackdrop` to `null`.
+  - Replaced the near-opaque (`0.94f`-alpha `diffuseTone`) fallback inside `FrostedGlassBackdropLayer` (`BoringSurfaceEffects.kt`) with a translucent ambient frosted veil (`0.22f`–`0.28f`) so widgets and folders never turn into harsh white/dark non-frosted rectangles when wallpaper pixels are unavailable.
+- [x] **4. Increase Home Grid Maximum Rows (`DeviceProfile.kt`, `LauncherSettingsSheet.kt`, `LauncherBackupManager.kt`, `HomeShellScreen.kt`, `AppIconTile.kt`, `ShortcutComponents.kt`, `DeviceProfileTest.kt`):**
+  - Raised `GridSpec` / `DeviceProfileDefaults` and `LauncherBackupManager` limits to **`12` rows** for phones (`MAX_PHONE_ROWS`) and **`14` rows** for tablets (`MAX_TABLET_ROWS`), raised tablet landscape clamp from `5` to `8`, and dynamically scaled `HomeGridPage` row gaps and `AppIconTile` / `ShortcutIconTile` icon sizes (`22.dp`–`48.dp`) for crisp dense-row rendering.
+- [x] **5. Auto-Hide Bottom Page Indicators & Drawer Up-Arrow After 2 Seconds (`HomeShellScreen.kt`):**
+  - Revealed `PageIndicatorRow` + `KeyboardArrowUp` drawer pill during initial load, page swipes, drags, page-count changes, or open page menu, fading them smoothly out after **2 seconds** of inactivity without shifting the Home grid or Dock layout and disabling hidden hit-targets/semantics.
+- [x] **6. Edge-to-Edge Bottom Gesture Navigation Bar Fill in Expanded App Drawer (`HomeShellScreen.kt`, `AppDrawerOverlay.kt`):**
+  - Moved `WindowInsets.systemBars` inset consumption from `HomeShellScreen`'s outer root `Box` onto the Home `Column`, top status banners, and `SnackbarHost`, and updated `AppDrawerOverlay` so its drawer surface, border, and `FrostedGlassBackdropLayer` extend behind the bottom gesture navigation bar in both **`A–Z`** and **`Categories`** (plus `Hidden`) modes while inner content respects `navigationBars` + `ime`.
+- [x] **7. Output `BoringLauncher.apk` for Signed Release Builds (`app/build.gradle.kts`, `.github/workflows/release.yml`, `README.md`):**
+  - Configured AGP 9.4 `androidComponents.onVariants` `VariantOutput.outputFileName` to emit `app/build/outputs/apk/release/BoringLauncher.apk` (`BoringLauncher-unsigned.apk` when unsigned) with v2 signing intact, and updated `.github/workflows/release.yml` and docs to match.
+- [ ] Manual owner installation & device acceptance of `v0.6.3` Build `12` (`app/build/outputs/apk/release/BoringLauncher.apk`): verify Bubble Time wallpaper colors (`Frosted` Light-Glass & `Minimalist`), Left Shelf Notification Access reactivity & active previews, Muzei (Backdrops) persistence & Frosted translucency across automatic wallpaper updates, 12-row Phone / 14-row Tablet Home grid, 2-second auto-hiding bottom page indicators & drawer arrow, and edge-to-edge bottom App Drawer fill.
+
+### Post-Build 12 Experimental Branch *(Logged 2026-12-09)*
+- [ ] **Device Admin Mode Lock Screen Trial (Separate Branch After Build 12):**
+  - Owner reported GPay blocked payments while Accessibility permission (`BoringAccessibilityService`) was enabled for double-tap-to-lock. After all normal Build 12 (`v0.6.3`) changes are completed, create a **separate Git branch** to test Device Admin (`DeviceAdminReceiver` + `DevicePolicyManager.lockNow()`) for double-tap / utility screen lock instead of Accessibility, evaluating both GPay compatibility and Android lock-screen biometric behavior (`lockNow()` vs `GLOBAL_ACTION_LOCK_SCREEN`). Keep isolated on that branch so it can be merged into `main` if it works or discarded cleanly if not.
+
+---
+
+## Build 11 (`v0.6.2` / Build `11`) — Implemented & Release-Signed *(2026-12-08 — Pending Manual Incremental Install & Verification)*
+
+> **Scope & Verification:** Offline-only (`INTERNET` and Location permissions remain absent). `testDebugUnitTest` (**40/40 tests across 14 suites, 0 failures, 0 skipped**, including `8` new contrast solver tests in `FrostedContrastTest`) and signed `:app:assembleRelease` (`app/build/outputs/apk/release/app-release.apk`, **53,933,890 bytes**, SHA-256 `E26DA7A33D29372E5A790EB45C8906F2418874B4F032C6B78ED247AFBBBB0BBC`, APK Signature Scheme v2 verified with the same release key as Build 10) completed. Incremental install (`adb install -r`) and commit/push await owner post-install confirmation.
+
+- [x] **1. Adaptive Frosted Contrast Solver & Backdrop Scrim Propagation (`FrostedContrast.kt`, `BoringTheme.kt`, `BoringSurfaceEffects.kt`, `MainActivity.kt`, `AestheticPreview.kt`):**
+  - Implemented **Option B** (`FrostedContrastSolver`): when `Adaptive Smoked Frost` is off over medium/bright wallpapers (including cream/beige/pastel tones), preserves luminous light pearl Frosted glass (`LIGHT_GLASS`) and automatically switches card/dock/drawer/popup text, icons, inner `badgeContainer` pills, `primary` accents, and glass borders to crisp dark ink (`#141822` / `#3E4759`) with pearl lift over busy wallpaper splotches.
+  - Propagated `wallpaperScrimAlpha` (`Home Readability Dim`) into `BoringTheme` and `FrostedGlassBackdropLayer` so dimmed wallpapers also dim Frosted cards and shift contrast polarity consistently instead of leaving cards un-dimmed.
+  - Strengthened `Adaptive Smoked Frost` (`smokeOverlayAlpha` up to `0.78f` dark charcoal with dark smoked `cardFill` gradient) so enabling it genuinely deepens bright/diagonal cards for `#FDFEFF` white typography, and aligned `reducedEffects` cleanly with static theme polarity.
+- [x] **2. Sync Frosted Ink, Accents & Borders Across Shelf, Widgets, Clock Faces, Folders, Dock & Drawer (`LeftShelfPage.kt`, `BuiltinWidgets.kt`, `PhotoSliderWidget.kt`, `WidgetStackCard.kt`, `ClockWidgetFaces.kt`, `FolderTile.kt`, `FolderPopupDialog.kt`, `AppDrawerOverlay.kt`, `ThemedLauncherDialog.kt`, `ShortcutComponents.kt`, `AppIconTile.kt`, `HomeShellScreen.kt`):**
+  - Bound each Frosted card/panel (`ShelfCardContainer`, `ThemeWidgetSurface`, `ClockFaceContent`, `QuickActionsWidgetCard`, `ScribblePadWidgetCard`, `PhotoSliderWidgetCard`, `FolderTile`, `FolderPopupDialog`, `AppDrawerOverlay`, `AdaptiveDockBar`, `PlacementQuickActionOverlay`) to its `FrostedLayerState` (`FrostedSurfacePlan`) via `ProvideFrostedSurfaceContrast` / `ProvideSurfaceTokens`, adapting outer ink, inner badges, and light-glass `MaterialTheme.colorScheme` accents locally without turning Dark Mode Settings sheets light.
+  - Adapted Shelf header text, transparent-background widgets, transparent/outline folders, Drawer scrub rail, and Frosted Home icon labels to wallpaper brightness with polarity-aware shadows (`withContrastWallpaperShadow`).
+- [x] **3. Build 11 Version Bump, Unit Tests & Signed Incremental Release APK (`app/build.gradle.kts`, `FrostedContrastTest.kt`):**
+  - Bumped `versionCode = 11`, `versionName = "0.6.2"` for clean in-place incremental update over Build 10, verified `testDebugUnitTest` (`40/40`), and assembled/verified signed `app-release.apk`.
+- [ ] Manual incremental owner install (`adb install -r`) & post-install contrast/GPay verification of `v0.6.2` Build `11`, followed by git commit & push confirmation.
+
+---
+
+## Build 10 (`v0.6.1` / Build `10`) — Implemented & Release-Signed *(2026-12-08 — Pending Manual Install & Device Acceptance)*
+
+> **Scope & Verification:** Offline-only (`INTERNET` and Location permissions remain absent). `testDebugUnitTest` (**32/32 tests across 13 suites, 0 failures, 0 skipped**) and signed `:app:assembleRelease` (`app/build/outputs/apk/release/app-release.apk`, **53,884,738 bytes**, SHA-256 `D807069F369DF9A0857A3A102F8029F49110577303615B33666064A539EE1DA3`, APK Signature Scheme v2 verified) completed. Manual install and post-install device testing remain with the owner.
+
+- [x] **1. Fix Bottom-Placed Search Widget IME Jitter / Screen Flicker (`HomeShellScreen.kt`, `BuiltinWidgets.kt`, `WidgetStackCard.kt`):**
+  - Anchored `SearchWidgetCard` to unshifted `restingBounds` (compensating for `appliedImeShiftPx` while idle and locking bounds once `isEditing` starts), plus auto-resetting on IME dismiss or window size changes so `searchImeShiftPx` holds rock-solid without oscillation.
+- [x] **2. Fix App Icon Shape Rendering Not Applying Visually (`InstalledAppsRepository.kt`, `IconPackManager.kt`, `BoringTheme.kt`, `ShortcutComponents.kt`, `PinShortcutActivity.kt`):**
+  - Added `renderShapeReadyIconBitmap` rendering `AdaptiveIconDrawable` `background` and `foreground` layers full-bleed at exact `108dp→72dp` scale (`0.25f` bleed) without Android's default system mask, normalizing legacy non-adaptive icons onto subtle plates, preserving profile badges inside the safe zone, and including shape state in `IconRenderConfig` / shortcut icon cache keys.
+- [x] **3. Optional Per-Card Adaptive Smoked Frost Over Light & Diagonal Wallpapers (`BoringSurfaceEffects.kt`, `BoringTheme.kt`, `LauncherSettingsSheet.kt`, `LauncherPreferencesRepository.kt`, `LauncherBackupManager.kt`, `MainActivity.kt`, `HomeShellScreen.kt`):**
+  - Added **Adaptive Smoked Frost** under **Settings → Wallpaper Engine** (persisted in DataStore + JSON backup, leaving `Transparent Background` widgets untouched). Samples a `6×6` crop grid per card/folder/dock inside `FrostedGlassBackdropLayer` (`mean` + `80th-percentile` luminance, with `ambientColors` fallback) to keep airy frost over dark regions and deepen bright or diagonal-straddling cards for clean white typography without text shadows.
+- [x] **4. Restrict Muzei Integration to Muzei + Backdrops Only (`WallpaperEngine.kt`, `LauncherSettingsSheet.kt`):**
+  - Removed standalone signature-protected `MuzeiArtProvider` discovery entries and cross-authority fallbacks; kept only **Muzei (Backdrops)** via `content://com.google.android.apps.muzei/artwork` with clear `Open Muzei → Sources → Backdrops` guidance alongside **Local Folder** and **Manual**.
+- [x] **5. Fix Wallpaper Source Switching, `Manual` Mode Auto-Reset, Zero-Leak Isolation & Backdrop Sync (`WallpaperModels.kt`, `WallpaperEngine.kt`, `WallpaperRotationWorker.kt`, `LauncherPreferencesRepository.kt`, `MainActivity.kt`, `HomeShellScreen.kt`):**
+  - Added `WallpaperSourceMode.MANUAL` (`Manual`) and persisted `wallpaperLastSystemId`. External `WallpaperManager` updates (`OnColorsChangedListener` + `getWallpaperId(FLAG_SYSTEM)` mismatch on resume/init) reset source to `Manual`, cancel `WallpaperRotationWorker`, purge stale `frosted_backdrop.jpg`, and re-sync Frosted surfaces from the active system wallpaper (or `ambientColors` / live blur fallback).
+  - Isolated source/folder switches cleanly (clearing `lastSlot`/`lastIndex`/`lastAppliedMs`), updated `recordWallpaperApplied` + `cacheFrostedBackdrop` strictly after `setBitmap` succeeds, fixed `WallpaperRotationWorker` source checks for Muzei mode, updated `setWallpaperFolder` to select `LOCAL_FOLDER`, and removed all offline `http`/`https` `web_uri` fetches.
+- [x] **6. Folder Grouping & "Add to Folder" for Pinned Browser Shortcuts (`LauncherEntities.kt`, `BoringDatabase.kt`, `LauncherDao.kt`, `LauncherWorkspaceRepository.kt`, `ShortcutComponents.kt`, `FolderTile.kt`, `FolderPopupDialog.kt`, `HomeShellScreen.kt`, `LauncherBackupManager.kt`):**
+  - Upgraded `FolderItemEntity` (`BoringDatabase` **v8** `MIGRATION_7_8`) with `itemType` and `customLabel`, added JSON backup/restore parity for shortcuts inside folders, enabled Home/Dock drag-and-drop & move-mode collisions between `SHORTCUT` and `SHORTCUT`/`APP`/`FOLDER`, exposed `Folder` & `Add to Folder` in `ShortcutActionSheet` / `PlacementQuickActionOverlay`, and rendered/launched shortcuts cleanly in `FolderTile` and `FolderPopupDialog`.
+- [x] **7. End-of-Cycle Signed Release Build (`keystore.properties`, `app/build.gradle.kts`):**
+  - Bumped `versionName = "0.6.1"`, `versionCode = 10`, and built signed Release APK `app/build/outputs/apk/release/app-release.apk` (`isMinifyEnabled = false`, `application-debuggable` absent).
+- [x] **8. Outside-Launcher App Lock Without Accessibility (`UsageStatsRepository.kt`, `AppLockMonitorService.kt`, `BoringAccessibilityService.kt`, `AppLockGateActivity.kt`, `accessibility_service_config.xml`, `AndroidManifest.xml`, `strings.xml`, `LauncherSettingsSheet.kt`, `MinimalFocusScreen.kt`, `MainActivity.kt`):**
+  - Replaced `BoringAccessibilityService`'s `TYPE_WINDOW_STATE_CHANGED` window listener with `PACKAGE_USAGE_STATS`-based monitoring (`ForegroundPackageTracker` + screen-aware `AppLockMonitorService`), retaining `GLOBAL_ACTION_LOCK_SCREEN` and `GLOBAL_ACTION_NOTIFICATIONS` gestures as optional Accessibility-only actions and adding `Usage Access` + `"Display over other apps"` guidance in Settings & Focus.
+- [ ] Manual owner installation & post-install acceptance of `v0.6.1` Build `10` (`app/build/outputs/apk/release/app-release.apk`) — export `.json` backup before replacing Debug Build 9, verify GPay compatibility, Search IME stability, Icon Shapes, Adaptive Smoked Frost, Manual/Muzei/Local wallpaper isolation, Shortcut folder grouping, and Usage-Access outside-launcher App Lock.
+
+---
+
 ## Build 9 (`v0.6.0` / Build `9`) — Implemented *(2026-12-07 — Debug Build Only; Pending Manual Device Check)*
 
 > **Scope & Boundaries:** Offline-only (`INTERNET` and Location permissions remain absent). Delivery scope completed for this pass is source implementation + documentation + `:app:assembleDebug` only (`73,952,476` bytes, SHA-256 `27F32DA9CAF0B8B6AA343E1AD7C0992E4EA269ABB3E85E1C0FAEBB941CC72E4D`; automated unit tests, ADB install, and phone runtime verification were intentionally omitted per delivery instructions).
@@ -125,7 +204,7 @@ Living backlog for upcoming builds. Add items here as you test on your device, a
 - [ ] **Advanced Optional Polish:**
   - [ ] Optional Biometric Gate (`BiometricPrompt`) for opening the **Hidden Apps** view
   - [ ] Optional lightweight swipe-up secondary launch actions on Home/Dock icons or folders
-  - [ ] Release signing config setup via external untracked `keystore.properties` (for local release APK & Play/GitHub release readiness)
+  - [x] Release signing config setup via external untracked `keystore.properties` (verified locally via `:app:signingReport`; GitHub Secrets optional for CI releases)
 
 ---
 

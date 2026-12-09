@@ -1,13 +1,10 @@
 package com.susobhandash.boringlauncher.data.usage
 
-import android.app.AppOpsManager
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
-import android.os.Process
-import android.provider.Settings
+import com.susobhandash.boringlauncher.system.LauncherSystemActions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
@@ -188,31 +185,124 @@ object UsageStatsAggregator {
     }
 }
 
+data class ForegroundTrackState(
+    val currentPackage: String? = null,
+    val isInteractive: Boolean = true,
+    val isKeyguardShowing: Boolean = false,
+    val lastEventTimestampMs: Long = 0L
+)
+
+sealed interface ForegroundTransition {
+    data object LauncherResumed : ForegroundTransition
+    data class AppForegrounded(val packageName: String) : ForegroundTransition
+}
+
+data class ForegroundStepResult(
+    val state: ForegroundTrackState,
+    val transitions: List<ForegroundTransition>
+)
+
+/**
+ * Pure UsageEvents foreground tracker replacing Accessibility window listening for outside-launcher App Lock.
+ * Preserves single-visit bypasses across transient system surfaces (SystemUI, IME, permission prompts) and
+ * the App Lock gate overlay itself.
+ */
+object ForegroundPackageTracker {
+
+    fun step(
+        events: List<RawUsageEvent>,
+        ownPackageName: String,
+        gateActivityClassName: String,
+        transientSystemPackages: Set<String>,
+        previousState: ForegroundTrackState = ForegroundTrackState()
+    ): ForegroundStepResult {
+        if (events.isEmpty()) {
+            return ForegroundStepResult(previousState, emptyList())
+        }
+
+        val sorted = events
+            .asSequence()
+            .filter { it.timestampMs > previousState.lastEventTimestampMs }
+            .sortedBy { it.timestampMs }
+            .toList()
+        if (sorted.isEmpty()) {
+            return ForegroundStepResult(previousState, emptyList())
+        }
+
+        var currentPkg = previousState.currentPackage
+        var isInteractive = previousState.isInteractive
+        var isKeyguardShowing = previousState.isKeyguardShowing
+        var maxTs = previousState.lastEventTimestampMs
+        val transitions = ArrayList<ForegroundTransition>()
+
+        for (ev in sorted) {
+            if (ev.timestampMs > maxTs) maxTs = ev.timestampMs
+            when (ev.eventType) {
+                UsageStatsAggregator.TYPE_SCREEN_NON_INTERACTIVE -> {
+                    isInteractive = false
+                }
+
+                UsageStatsAggregator.TYPE_SCREEN_INTERACTIVE -> {
+                    isInteractive = true
+                }
+
+                UsageStatsAggregator.TYPE_KEYGUARD_SHOWN -> {
+                    isKeyguardShowing = true
+                }
+
+                UsageStatsAggregator.TYPE_KEYGUARD_HIDDEN -> {
+                    isKeyguardShowing = false
+                }
+
+                UsageStatsAggregator.TYPE_DEVICE_SHUTDOWN,
+                UsageStatsAggregator.TYPE_DEVICE_STARTUP -> {
+                    currentPkg = null
+                    if (ev.eventType == UsageStatsAggregator.TYPE_DEVICE_STARTUP) {
+                        isInteractive = true
+                        isKeyguardShowing = false
+                    }
+                }
+
+                UsageStatsAggregator.TYPE_RESUMED -> {
+                    val pkg = ev.packageName.trim()
+                    if (pkg.isEmpty()) continue
+                    if (pkg == ownPackageName) {
+                        if (ev.className == gateActivityClassName) {
+                            continue
+                        }
+                        currentPkg = ownPackageName
+                        transitions += ForegroundTransition.LauncherResumed
+                    } else if (pkg !in transientSystemPackages) {
+                        currentPkg = pkg
+                        transitions += ForegroundTransition.AppForegrounded(pkg)
+                    }
+                }
+            }
+        }
+
+        return ForegroundStepResult(
+            state = ForegroundTrackState(
+                currentPackage = currentPkg,
+                isInteractive = isInteractive,
+                isKeyguardShowing = isKeyguardShowing,
+                lastEventTimestampMs = maxTs
+            ),
+            transitions = transitions
+        )
+    }
+}
+
 /**
  * Local-only UsageStats repository querying today's exact local-timezone activity events.
  */
 class UsageStatsRepository(private val context: Context) {
 
-    private val appOpsManager = context.getSystemService(AppOpsManager::class.java)
     private val usageStatsManager = context.getSystemService(UsageStatsManager::class.java)
 
-    fun hasUsageAccess(): Boolean {
-        val manager = appOpsManager ?: return false
-        val mode = runCatching {
-            manager.unsafeCheckOpNoThrow(
-                AppOpsManager.OPSTR_GET_USAGE_STATS,
-                Process.myUid(),
-                context.packageName
-            )
-        }.getOrDefault(AppOpsManager.MODE_ERRORED)
-        return mode == AppOpsManager.MODE_ALLOWED
-    }
+    fun hasUsageAccess(): Boolean = LauncherSystemActions.hasUsageAccess(context)
 
     fun openUsageAccessSettings() {
-        val intent = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        runCatching { context.startActivity(intent) }
+        LauncherSystemActions.openUsageAccessSettings(context)
     }
 
     suspend fun loadTodayUsageMap(): Map<String, Long> = withContext(Dispatchers.IO) {
@@ -238,6 +328,12 @@ class UsageStatsRepository(private val context: Context) {
 
     suspend fun loadTodayUsageForPackage(packageName: String): Long {
         return loadTodayUsageMap()[packageName] ?: 0L
+    }
+
+    fun readUsageEvents(startMs: Long, endMs: Long): List<RawUsageEvent>? {
+        if (!hasUsageAccess()) return null
+        val manager = usageStatsManager ?: return null
+        return runCatching { readEvents(manager, startMs, endMs) }.getOrNull()
     }
 
     suspend fun loadTodayUsage(hasOtherProfiles: Boolean): UsageSummaryState = withContext(Dispatchers.IO) {

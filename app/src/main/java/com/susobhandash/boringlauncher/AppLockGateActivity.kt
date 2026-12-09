@@ -11,11 +11,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.susobhandash.boringlauncher.data.preferences.LauncherPreferences
+import com.susobhandash.boringlauncher.system.AppLockMonitorService
 import com.susobhandash.boringlauncher.ui.components.AppLockPinUnlockDialog
 import com.susobhandash.boringlauncher.ui.components.UnlockGrantMode
 import com.susobhandash.boringlauncher.ui.theme.BoringTheme
@@ -26,14 +30,15 @@ import com.susobhandash.boringlauncher.ui.theme.BoringTheme
  */
 class AppLockGateActivity : ComponentActivity() {
 
+    private var activePackage by mutableStateOf("")
+    private var activeUsedMs by mutableLongStateOf(0L)
+    private var activeLimitMs by mutableLongStateOf(0L)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        val targetPackage = intent?.getStringExtra(EXTRA_PACKAGE_NAME)?.trim().orEmpty()
-        val usedMs = intent?.getLongExtra(EXTRA_USED_MS, 0L) ?: 0L
-        val limitMs = intent?.getLongExtra(EXTRA_LIMIT_MS, 0L) ?: 0L
-        if (targetPackage.isEmpty()) {
+        if (!applyGateIntent(intent)) {
             finish()
             return
         }
@@ -45,6 +50,9 @@ class AppLockGateActivity : ComponentActivity() {
             val preferences by app.preferencesRepository.preferences.collectAsStateWithLifecycle(
                 initialValue = LauncherPreferences()
             )
+            val targetPackage = activePackage
+            val usedMs = activeUsedMs
+            val limitMs = activeLimitMs
             val appLabel = remember(targetPackage) {
                 runCatching {
                     val info = packageManager.getApplicationInfo(
@@ -76,6 +84,7 @@ class AppLockGateActivity : ComponentActivity() {
                         cancelLabel = "Go Home",
                         onVerifyPin = { pin -> appLockManager.verifyPin(pin) },
                         onUnlocked = { mode ->
+                            AppLockMonitorService.cancelFallbackLockNotification(this@AppLockGateActivity)
                             when (mode) {
                                 UnlockGrantMode.ONCE -> appLockManager.grantSingleVisitBypass(targetPackage)
                                 UnlockGrantMode.FIFTEEN_MIN -> appLockManager.grantTimedBypass(targetPackage, 15)
@@ -93,9 +102,22 @@ class AppLockGateActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (!applyGateIntent(intent)) {
+            finish()
+        }
+    }
+
+    private fun applyGateIntent(intent: Intent?): Boolean {
+        val pkg = intent?.getStringExtra(EXTRA_PACKAGE_NAME)?.trim().orEmpty()
+        if (pkg.isEmpty()) return false
+        activePackage = pkg
+        activeUsedMs = intent?.getLongExtra(EXTRA_USED_MS, 0L) ?: 0L
+        activeLimitMs = intent?.getLongExtra(EXTRA_LIMIT_MS, 0L) ?: 0L
+        return true
     }
 
     private fun navigateToHomeAndFinish() {
+        AppLockMonitorService.cancelFallbackLockNotification(this)
         val home = Intent(Intent.ACTION_MAIN).apply {
             addCategory(Intent.CATEGORY_HOME)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

@@ -17,7 +17,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ScribbleNoteEntity::class,
         WidgetStackItemEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = true
 )
 abstract class BoringDatabase : RoomDatabase() {
@@ -138,6 +138,17 @@ abstract class BoringDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE folder_items ADD COLUMN itemType TEXT NOT NULL DEFAULT 'APP'"
+                )
+                db.execSQL(
+                    "ALTER TABLE folder_items ADD COLUMN customLabel TEXT"
+                )
+            }
+        }
+
         fun create(context: Context): BoringDatabase {
             return Room.databaseBuilder(
                 context.applicationContext,
@@ -150,7 +161,8 @@ abstract class BoringDatabase : RoomDatabase() {
                     MIGRATION_3_4,
                     MIGRATION_4_5,
                     MIGRATION_5_6,
-                    MIGRATION_6_7
+                    MIGRATION_6_7,
+                    MIGRATION_7_8
                 )
                 .build()
         }

@@ -14,8 +14,8 @@ android {
         applicationId = "com.susobhandash.boringlauncher"
         minSdk = 34
         targetSdk = 36
-        versionCode = 9
-        versionName = "0.6.0"
+        versionCode = 12
+        versionName = "0.6.3"
     }
 
     buildFeatures {
@@ -70,6 +70,16 @@ android {
 
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
+}
+
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        val isSigned = android.signingConfigs.getByName("release").storeFile != null
+        val apkName = if (isSigned) "BoringLauncher.apk" else "BoringLauncher-unsigned.apk"
+        variant.outputs.forEach { output ->
+            output.outputFileName.set(apkName)
+        }
+    }
 }
 
 dependencies {

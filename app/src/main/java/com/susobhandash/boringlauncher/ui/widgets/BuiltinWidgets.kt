@@ -75,14 +75,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
@@ -99,12 +104,17 @@ import com.susobhandash.boringlauncher.core.model.SurfaceStyle
 import com.susobhandash.boringlauncher.data.media.MediaPlaybackSnapshot
 import com.susobhandash.boringlauncher.data.usage.UsageSummaryState
 import com.susobhandash.boringlauncher.ui.theme.BoringThemeTokens
+import com.susobhandash.boringlauncher.ui.theme.BoringSurfaceTokens
 import com.susobhandash.boringlauncher.ui.theme.FrostedGlassBackdropLayer
+import com.susobhandash.boringlauncher.ui.theme.ProvideFrostedSurfaceContrast
 import com.susobhandash.boringlauncher.ui.theme.neonGlowBorder
 import com.susobhandash.boringlauncher.ui.theme.rememberBoringHaptics
 import com.susobhandash.boringlauncher.ui.theme.rememberExpressivePressShape
+import com.susobhandash.boringlauncher.ui.theme.rememberFrostedLayerState
+import com.susobhandash.boringlauncher.ui.theme.rememberResolvedSurfaceTokensAndBrushes
 import com.susobhandash.boringlauncher.ui.theme.rememberSurfaceBrushes
 import com.susobhandash.boringlauncher.ui.theme.tactilePressScale
+import com.susobhandash.boringlauncher.ui.theme.withContrastWallpaperShadow
 import com.susobhandash.boringlauncher.ui.theme.withWallpaperShadow
 import kotlinx.coroutines.delay
 import org.json.JSONObject
@@ -170,8 +180,8 @@ fun QuickActionsWidgetCard(
     onLongPress: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val tokens = BoringThemeTokens.surfaces
-    val brushes = rememberSurfaceBrushes(tokens)
+    val frostedState = if (!transparentBackground) rememberFrostedLayerState() else null
+    val (tokens, brushes) = rememberResolvedSurfaceTokensAndBrushes(frostedState)
     val haptics = rememberBoringHaptics()
     val useVertical = spanRows > spanCols
     val isFrosted = tokens.style == SurfaceStyle.FROSTED
@@ -184,11 +194,16 @@ fun QuickActionsWidgetCard(
     val showLabels = spanCols >= 2
     val showDividers = !isFrosted
     val dividerColor = if (transparentBackground) {
-        Color.White.copy(alpha = 0.14f)
+        if (isFrosted) tokens.contentOnOverlay.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.14f)
     } else {
         tokens.cardBorder.copy(alpha = 0.22f)
     }
     val outerVerticalPad = if (!useVertical && spanRows == 1) 7.dp else 3.dp
+    val torchActiveColor = if (tokens.contentOnOverlay.luminance() < 0.5f) {
+        Color(0xFFD97706)
+    } else {
+        Color(0xFFFFB74D)
+    }
 
     Box(
         modifier = modifier
@@ -196,143 +211,154 @@ fun QuickActionsWidgetCard(
             .neonGlowBorder(shape, glowRadius = 12.dp, strokeWidth = 1.4.dp, enabled = !transparentBackground)
             .clip(shape)
     ) {
-        if (!transparentBackground) {
-            FrostedGlassBackdropLayer(modifier = Modifier.matchParentSize(), panel = true)
+        if (frostedState != null) {
+            FrostedGlassBackdropLayer(
+                modifier = Modifier.matchParentSize(),
+                panel = true,
+                state = frostedState
+            )
         }
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .then(
-                    if (transparentBackground) {
-                        Modifier.background(Color.Transparent)
-                    } else {
-                        Modifier.background(brushes.cardFill)
-                    }
-                )
-                .then(
-                    when {
-                        isMoveSource -> Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape)
-                        transparentBackground -> Modifier
-                        else -> Modifier.border(if (isFrosted) 0.85.dp else 1.dp, brushes.cardBorder, shape)
-                    }
-                )
-        ) {
-        if (useVertical) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                QuickActionTile(
-                    icon = if (isTorchOn) Icons.Outlined.FlashlightOn else Icons.Outlined.FlashlightOff,
-                    label = if (isTorchOn) "On" else "Torch",
-                    active = isTorchOn,
-                    activeColor = Color(0xFFFFB74D),
-                    enabled = torchAvailable,
-                    showLabel = showLabels,
-                    transparentSurface = transparentBackground,
-                    onClick = {
-                        haptics.confirm()
-                        onToggleTorch()
-                    },
-                    modifier = Modifier.weight(1f).fillMaxWidth()
-                )
-                if (showDividers) {
-                    Box(modifier = Modifier.fillMaxWidth().height(0.75.dp).background(dividerColor))
-                }
-                QuickActionTile(
-                    icon = Icons.Outlined.Settings,
-                    label = "Settings",
-                    active = false,
-                    activeColor = MaterialTheme.colorScheme.primary,
-                    enabled = true,
-                    showLabel = showLabels,
-                    transparentSurface = transparentBackground,
-                    onClick = {
-                        haptics.tap()
-                        onOpenSystemSettings()
-                    },
-                    modifier = Modifier.weight(1f).fillMaxWidth()
-                )
-                if (showDividers) {
-                    Box(modifier = Modifier.fillMaxWidth().height(0.75.dp).background(dividerColor))
-                }
-                QuickActionTile(
-                    icon = Icons.Outlined.Lock,
-                    label = "Lock",
-                    active = false,
-                    activeColor = MaterialTheme.colorScheme.primary,
-                    enabled = true,
-                    showLabel = showLabels,
-                    transparentSurface = transparentBackground,
-                    onClick = {
-                        haptics.confirm()
-                        onLockScreen()
-                    },
-                    modifier = Modifier.weight(1f).fillMaxWidth()
-                )
-            }
-        } else {
-            Row(
-                modifier = Modifier.fillMaxSize(),
-                verticalAlignment = Alignment.CenterVertically
+        val bodyContent: @Composable () -> Unit = {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(
+                        if (transparentBackground) {
+                            Modifier.background(Color.Transparent)
+                        } else {
+                            Modifier.background(brushes.cardFill)
+                        }
+                    )
+                    .then(
+                        when {
+                            isMoveSource -> Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape)
+                            transparentBackground -> Modifier
+                            else -> Modifier.border(if (isFrosted) 0.85.dp else 1.dp, brushes.cardBorder, shape)
+                        }
+                    )
             ) {
-                QuickActionTile(
-                    icon = if (isTorchOn) Icons.Outlined.FlashlightOn else Icons.Outlined.FlashlightOff,
-                    label = if (isTorchOn) "On" else "Torch",
-                    active = isTorchOn,
-                    activeColor = Color(0xFFFFB74D),
-                    enabled = torchAvailable,
-                    showLabel = showLabels,
-                    transparentSurface = transparentBackground,
-                    onClick = {
-                        haptics.confirm()
-                        onToggleTorch()
-                    },
-                    modifier = Modifier.weight(1f).fillMaxHeight()
-                )
-                if (showDividers) {
-                    Box(
-                        modifier = Modifier
-                            .width(0.75.dp)
-                            .fillMaxHeight(0.55f)
-                            .background(dividerColor)
-                    )
+                if (useVertical) {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        QuickActionTile(
+                            icon = if (isTorchOn) Icons.Outlined.FlashlightOn else Icons.Outlined.FlashlightOff,
+                            label = if (isTorchOn) "On" else "Torch",
+                            active = isTorchOn,
+                            activeColor = torchActiveColor,
+                            enabled = torchAvailable,
+                            showLabel = showLabels,
+                            transparentSurface = transparentBackground,
+                            onClick = {
+                                haptics.confirm()
+                                onToggleTorch()
+                            },
+                            modifier = Modifier.weight(1f).fillMaxWidth()
+                        )
+                        if (showDividers) {
+                            Box(modifier = Modifier.fillMaxWidth().height(0.75.dp).background(dividerColor))
+                        }
+                        QuickActionTile(
+                            icon = Icons.Outlined.Settings,
+                            label = "Settings",
+                            active = false,
+                            activeColor = MaterialTheme.colorScheme.primary,
+                            enabled = true,
+                            showLabel = showLabels,
+                            transparentSurface = transparentBackground,
+                            onClick = {
+                                haptics.tap()
+                                onOpenSystemSettings()
+                            },
+                            modifier = Modifier.weight(1f).fillMaxWidth()
+                        )
+                        if (showDividers) {
+                            Box(modifier = Modifier.fillMaxWidth().height(0.75.dp).background(dividerColor))
+                        }
+                        QuickActionTile(
+                            icon = Icons.Outlined.Lock,
+                            label = "Lock",
+                            active = false,
+                            activeColor = MaterialTheme.colorScheme.primary,
+                            enabled = true,
+                            showLabel = showLabels,
+                            transparentSurface = transparentBackground,
+                            onClick = {
+                                haptics.confirm()
+                                onLockScreen()
+                            },
+                            modifier = Modifier.weight(1f).fillMaxWidth()
+                        )
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        QuickActionTile(
+                            icon = if (isTorchOn) Icons.Outlined.FlashlightOn else Icons.Outlined.FlashlightOff,
+                            label = if (isTorchOn) "On" else "Torch",
+                            active = isTorchOn,
+                            activeColor = torchActiveColor,
+                            enabled = torchAvailable,
+                            showLabel = showLabels,
+                            transparentSurface = transparentBackground,
+                            onClick = {
+                                haptics.confirm()
+                                onToggleTorch()
+                            },
+                            modifier = Modifier.weight(1f).fillMaxHeight()
+                        )
+                        if (showDividers) {
+                            Box(
+                                modifier = Modifier
+                                    .width(0.75.dp)
+                                    .fillMaxHeight(0.55f)
+                                    .background(dividerColor)
+                            )
+                        }
+                        QuickActionTile(
+                            icon = Icons.Outlined.Settings,
+                            label = "Settings",
+                            active = false,
+                            activeColor = MaterialTheme.colorScheme.primary,
+                            enabled = true,
+                            showLabel = showLabels,
+                            transparentSurface = transparentBackground,
+                            onClick = {
+                                haptics.tap()
+                                onOpenSystemSettings()
+                            },
+                            modifier = Modifier.weight(1f).fillMaxHeight()
+                        )
+                        if (showDividers) {
+                            Box(
+                                modifier = Modifier
+                                    .width(0.75.dp)
+                                    .fillMaxHeight(0.55f)
+                                    .background(dividerColor)
+                            )
+                        }
+                        QuickActionTile(
+                            icon = Icons.Outlined.Lock,
+                            label = "Lock",
+                            active = false,
+                            activeColor = MaterialTheme.colorScheme.primary,
+                            enabled = true,
+                            showLabel = showLabels,
+                            transparentSurface = transparentBackground,
+                            onClick = {
+                                haptics.confirm()
+                                onLockScreen()
+                            },
+                            modifier = Modifier.weight(1f).fillMaxHeight()
+                        )
+                    }
                 }
-                QuickActionTile(
-                    icon = Icons.Outlined.Settings,
-                    label = "Settings",
-                    active = false,
-                    activeColor = MaterialTheme.colorScheme.primary,
-                    enabled = true,
-                    showLabel = showLabels,
-                    transparentSurface = transparentBackground,
-                    onClick = {
-                        haptics.tap()
-                        onOpenSystemSettings()
-                    },
-                    modifier = Modifier.weight(1f).fillMaxHeight()
-                )
-                if (showDividers) {
-                    Box(
-                        modifier = Modifier
-                            .width(0.75.dp)
-                            .fillMaxHeight(0.55f)
-                            .background(dividerColor)
-                    )
-                }
-                QuickActionTile(
-                    icon = Icons.Outlined.Lock,
-                    label = "Lock",
-                    active = false,
-                    activeColor = MaterialTheme.colorScheme.primary,
-                    enabled = true,
-                    showLabel = showLabels,
-                    transparentSurface = transparentBackground,
-                    onClick = {
-                        haptics.confirm()
-                        onLockScreen()
-                    },
-                    modifier = Modifier.weight(1f).fillMaxHeight()
-                )
             }
         }
+        if (frostedState != null) {
+            ProvideFrostedSurfaceContrast(frostedState.plan, bodyContent)
+        } else {
+            bodyContent()
         }
     }
 }
@@ -362,7 +388,7 @@ private fun QuickActionTile(
         animationSpec = tween(200),
         label = "quickActionBg"
     )
-    val baseInk = if (transparentSurface) Color.White else tokens.contentOnOverlay
+    val baseInk = resolveWidgetOverlayInk(tokens, transparentSurface).first
     val fg by animateColorAsState(
         targetValue = if (active) activeColor else baseInk,
         animationSpec = tween(200),
@@ -415,7 +441,7 @@ private fun QuickActionTile(
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = scaledLabelSp.sp)
-                        ,
+                        .withOptionalWallpaperShadow(transparentSurface, baseInk),
                     color = if (enabled) fg else fg.copy(alpha = 0.35f),
                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                     maxLines = 1,
@@ -439,8 +465,8 @@ fun ScribblePadWidgetCard(
     onLongPress: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val tokens = BoringThemeTokens.surfaces
-    val brushes = rememberSurfaceBrushes(tokens)
+    val frostedState = if (!transparentBackground) rememberFrostedLayerState() else null
+    val (tokens, brushes) = rememberResolvedSurfaceTokensAndBrushes(frostedState)
     val interactionSource = remember { MutableInteractionSource() }
     val isFrosted = tokens.style == SurfaceStyle.FROSTED
     val shape = RoundedCornerShape(24.dp)
@@ -455,113 +481,128 @@ fun ScribblePadWidgetCard(
         val minDim = minOf(maxWidth.value, maxHeight.value)
         val scaledBodySp = (minDim * 0.088f).coerceIn(13f, 19f)
         val scaledPadding = (minDim * 0.075f).coerceIn(10f, 18f).dp
-        if (!transparentBackground) {
-            FrostedGlassBackdropLayer(modifier = Modifier.matchParentSize(), panel = true)
+        if (frostedState != null) {
+            FrostedGlassBackdropLayer(
+                modifier = Modifier.matchParentSize(),
+                panel = true,
+                state = frostedState
+            )
         }
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .then(
-                    if (transparentBackground) {
-                        Modifier.background(Color.Transparent)
-                    } else {
-                        Modifier.background(brushes.cardFill)
-                    }
-                )
-                .then(
-                    when {
-                        isMoveSource -> Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape)
-                        transparentBackground -> Modifier
-                        else -> Modifier.border(if (isFrosted) 0.85.dp else 1.dp, brushes.cardBorder, shape)
-                    }
-                )
-                .clickable(
-                    interactionSource = interactionSource,
-                    indication = null,
-                    onClick = onOpenEditor
-                )
-        ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(scaledPadding),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+        val scribbleBody: @Composable () -> Unit = {
+            val innerTokens = BoringThemeTokens.surfaces
+            val (ink, mutedInk) = resolveWidgetOverlayInk(innerTokens, transparentBackground)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(
+                        if (transparentBackground) {
+                            Modifier.background(Color.Transparent)
+                        } else {
+                            Modifier.background(brushes.cardFill)
+                        }
+                    )
+                    .then(
+                        when {
+                            isMoveSource -> Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape)
+                            transparentBackground -> Modifier
+                            else -> Modifier.border(if (isFrosted) 0.85.dp else 1.dp, brushes.cardBorder, shape)
+                        }
+                    )
+                    .clickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                        onClick = onOpenEditor
+                    )
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(7.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary)
-                    )
-                    Text(
-                        text = "Scribble",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = tokens.contentOnOverlay,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1
-                    )
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    if (content.isNotBlank() && updatedAtEpochMs > 0L) {
-                        Text(
-                            text = formatRelativeNoteTime(updatedAtEpochMs),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = tokens.mutedOnOverlay
-                        )
-                    }
-                    Icon(
-                        imageVector = Icons.Outlined.EditNote,
-                        contentDescription = "Edit scribble",
-                        tint = tokens.mutedOnOverlay,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-            }
-
-            Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                Box(
+                Column(
                     modifier = Modifier
-                        .width(2.5.dp)
-                        .fillMaxHeight()
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                if (content.isBlank()) {
-                    Text(
-                        text = "Tap to jot down a quick thought...",
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = (scaledBodySp - 1f).sp)
-                            ,
-                        color = tokens.mutedOnOverlay.copy(alpha = 0.85f),
-                        maxLines = 6,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                } else {
-                    Text(
-                        text = content,
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontSize = scaledBodySp.sp,
-                            lineHeight = (scaledBodySp * 1.35f).sp
-                        ),
-                        color = tokens.contentOnOverlay,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.fillMaxSize()
-                    )
+                        .fillMaxSize()
+                        .padding(scaledPadding),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary)
+                            )
+                            Text(
+                                text = "Scribble",
+                                style = MaterialTheme.typography.labelMedium
+                                    .withOptionalWallpaperShadow(transparentBackground, ink),
+                                color = ink,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            if (content.isNotBlank() && updatedAtEpochMs > 0L) {
+                                Text(
+                                    text = formatRelativeNoteTime(updatedAtEpochMs),
+                                    style = MaterialTheme.typography.labelSmall
+                                        .withOptionalWallpaperShadow(transparentBackground, ink),
+                                    color = mutedInk
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.Outlined.EditNote,
+                                contentDescription = "Edit scribble",
+                                tint = mutedInk,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+
+                    Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        Box(
+                            modifier = Modifier
+                                .width(2.5.dp)
+                                .fillMaxHeight()
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        if (content.isBlank()) {
+                            Text(
+                                text = "Tap to jot down a quick thought...",
+                                style = MaterialTheme.typography.bodySmall.copy(fontSize = (scaledBodySp - 1f).sp)
+                                    .withOptionalWallpaperShadow(transparentBackground, ink),
+                                color = mutedInk.copy(alpha = 0.85f),
+                                maxLines = 6,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        } else {
+                            Text(
+                                text = content,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontSize = scaledBodySp.sp,
+                                    lineHeight = (scaledBodySp * 1.35f).sp
+                                ).withOptionalWallpaperShadow(transparentBackground, ink),
+                                color = ink,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    }
                 }
             }
         }
+        if (frostedState != null) {
+            ProvideFrostedSurfaceContrast(frostedState.plan, scribbleBody)
+        } else {
+            scribbleBody()
         }
     }
 }
@@ -714,8 +755,15 @@ private fun formatRelativeNoteTime(epochMs: Long): String {
     }
 }
 
-internal fun TextStyle.withOptionalWallpaperShadow(enabled: Boolean): TextStyle =
-    if (enabled) withWallpaperShadow() else this
+internal fun TextStyle.withOptionalWallpaperShadow(enabled: Boolean, ink: Color = Color.White): TextStyle =
+    if (enabled) withContrastWallpaperShadow(ink) else this
+
+internal fun resolveWidgetOverlayInk(tokens: BoringSurfaceTokens, transparentBackground: Boolean): Pair<Color, Color> =
+    if (!transparentBackground || tokens.style == SurfaceStyle.FROSTED) {
+        tokens.contentOnOverlay to tokens.mutedOnOverlay
+    } else {
+        Color.White to Color.White.copy(alpha = 0.78f)
+    }
 
 /**
  * Shared theme-synced card container used across built-in home widgets and Widget Stack container.
@@ -728,8 +776,8 @@ fun ThemeWidgetSurface(
     shape: Shape = RoundedCornerShape(24.dp),
     content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit
 ) {
-    val tokens = BoringThemeTokens.surfaces
-    val brushes = rememberSurfaceBrushes(tokens)
+    val frostedState = if (!transparentBackground) rememberFrostedLayerState() else null
+    val (tokens, brushes) = rememberResolvedSurfaceTokensAndBrushes(frostedState)
     val isFrosted = tokens.style == SurfaceStyle.FROSTED
 
     Box(
@@ -740,28 +788,39 @@ fun ThemeWidgetSurface(
                 enabled = !transparentBackground || isMoveSource
             )
     ) {
-        if (!transparentBackground) {
-            FrostedGlassBackdropLayer(modifier = Modifier.matchParentSize(), panel = true)
+        if (frostedState != null) {
+            FrostedGlassBackdropLayer(
+                modifier = Modifier.matchParentSize(),
+                panel = true,
+                state = frostedState
+            )
         }
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .then(
-                    if (transparentBackground) {
-                        Modifier.background(Color.Transparent)
-                    } else {
-                        Modifier.background(brushes.cardFill)
-                    }
-                )
-                .then(
-                    when {
-                        isMoveSource -> Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape)
-                        transparentBackground -> Modifier
-                        else -> Modifier.border(if (isFrosted) 0.85.dp else 1.dp, brushes.cardBorder, shape)
-                    }
-                ),
-            content = content
-        )
+        val surfaceBox: @Composable () -> Unit = {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(
+                        if (transparentBackground) {
+                            Modifier.background(Color.Transparent)
+                        } else {
+                            Modifier.background(brushes.cardFill)
+                        }
+                    )
+                    .then(
+                        when {
+                            isMoveSource -> Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape)
+                            transparentBackground -> Modifier
+                            else -> Modifier.border(if (isFrosted) 0.85.dp else 1.dp, brushes.cardBorder, shape)
+                        }
+                    ),
+                content = content
+            )
+        }
+        if (frostedState != null) {
+            ProvideFrostedSurfaceContrast(frostedState.plan, surfaceBox)
+        } else {
+            surfaceBox()
+        }
     }
 }
 
@@ -800,7 +859,6 @@ fun NextWallpaperWidgetCard(
     onNextWallpaper: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val tokens = BoringThemeTokens.surfaces
     val haptics = rememberBoringHaptics()
     val interactionSource = remember { MutableInteractionSource() }
     val cardShape = rememberExpressivePressShape(
@@ -809,8 +867,6 @@ fun NextWallpaperWidgetCard(
         pressedCorner = 16.dp,
         flatCorner = 16.dp
     )
-    val ink = if (transparentBackground) Color.White else tokens.contentOnOverlay
-    val mutedInk = if (transparentBackground) Color.White.copy(alpha = 0.78f) else tokens.mutedOnOverlay
 
     ThemeWidgetSurface(
         transparentBackground = transparentBackground,
@@ -828,6 +884,7 @@ fun NextWallpaperWidgetCard(
                 }
             )
     ) {
+        val (ink, mutedInk) = resolveWidgetOverlayInk(BoringThemeTokens.surfaces, transparentBackground)
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
@@ -865,7 +922,7 @@ fun NextWallpaperWidgetCard(
                     }
                     Text(
                         text = if (isBusy) "Applying…" else "Next Wall",
-                        style = MaterialTheme.typography.labelLarge.withOptionalWallpaperShadow(transparentBackground),
+                        style = MaterialTheme.typography.labelLarge.withOptionalWallpaperShadow(transparentBackground, ink),
                         color = ink,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
@@ -903,7 +960,7 @@ fun NextWallpaperWidgetCard(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = if (isBusy) "Switching…" else "Next Wallpaper",
-                            style = MaterialTheme.typography.titleSmall.withOptionalWallpaperShadow(transparentBackground),
+                            style = MaterialTheme.typography.titleSmall.withOptionalWallpaperShadow(transparentBackground, ink),
                             color = ink,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
@@ -911,7 +968,7 @@ fun NextWallpaperWidgetCard(
                         )
                         Text(
                             text = sourceLabel?.takeIf { it.isNotBlank() } ?: "Configure source in Settings",
-                            style = MaterialTheme.typography.bodySmall.withOptionalWallpaperShadow(transparentBackground),
+                            style = MaterialTheme.typography.bodySmall.withOptionalWallpaperShadow(transparentBackground, ink),
                             color = mutedInk,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -938,16 +995,14 @@ fun MediaPlayerWidgetCard(
     onSkipNext: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val tokens = BoringThemeTokens.surfaces
     val haptics = rememberBoringHaptics()
-    val ink = if (transparentBackground) Color.White else tokens.contentOnOverlay
-    val mutedInk = if (transparentBackground) Color.White.copy(alpha = 0.78f) else tokens.mutedOnOverlay
 
     ThemeWidgetSurface(
         transparentBackground = transparentBackground,
         isMoveSource = isMoveSource,
         modifier = modifier
     ) {
+        val (ink, mutedInk) = resolveWidgetOverlayInk(BoringThemeTokens.surfaces, transparentBackground)
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
@@ -971,13 +1026,13 @@ fun MediaPlayerWidgetCard(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Media Player",
-                            style = MaterialTheme.typography.titleSmall.withOptionalWallpaperShadow(transparentBackground),
+                            style = MaterialTheme.typography.titleSmall.withOptionalWallpaperShadow(transparentBackground, ink),
                             color = ink,
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
                             text = "Tap to allow Notification Access",
-                            style = MaterialTheme.typography.bodySmall.withOptionalWallpaperShadow(transparentBackground),
+                            style = MaterialTheme.typography.bodySmall.withOptionalWallpaperShadow(transparentBackground, ink),
                             color = mutedInk,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -1007,7 +1062,7 @@ fun MediaPlayerWidgetCard(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Nothing Playing",
-                            style = MaterialTheme.typography.titleSmall.withOptionalWallpaperShadow(transparentBackground),
+                            style = MaterialTheme.typography.titleSmall.withOptionalWallpaperShadow(transparentBackground, ink),
                             color = ink,
                             fontWeight = FontWeight.Medium,
                             maxLines = 1,
@@ -1015,7 +1070,7 @@ fun MediaPlayerWidgetCard(
                         )
                         Text(
                             text = "Start audio in any media app",
-                            style = MaterialTheme.typography.bodySmall.withOptionalWallpaperShadow(transparentBackground),
+                            style = MaterialTheme.typography.bodySmall.withOptionalWallpaperShadow(transparentBackground, ink),
                             color = mutedInk,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -1036,7 +1091,7 @@ fun MediaPlayerWidgetCard(
                         ) {
                             Text(
                                 text = snapshot.title,
-                                style = MaterialTheme.typography.titleSmall.withOptionalWallpaperShadow(transparentBackground),
+                                style = MaterialTheme.typography.titleSmall.withOptionalWallpaperShadow(transparentBackground, ink),
                                 color = ink,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
@@ -1044,7 +1099,7 @@ fun MediaPlayerWidgetCard(
                             )
                             Text(
                                 text = snapshot.artist,
-                                style = MaterialTheme.typography.bodySmall.withOptionalWallpaperShadow(transparentBackground),
+                                style = MaterialTheme.typography.bodySmall.withOptionalWallpaperShadow(transparentBackground, ink),
                                 color = mutedInk,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -1107,7 +1162,7 @@ fun MediaPlayerWidgetCard(
                         ) {
                             Text(
                                 text = snapshot.title,
-                                style = MaterialTheme.typography.titleSmall.withOptionalWallpaperShadow(transparentBackground),
+                                style = MaterialTheme.typography.titleSmall.withOptionalWallpaperShadow(transparentBackground, ink),
                                 color = ink,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
@@ -1115,7 +1170,7 @@ fun MediaPlayerWidgetCard(
                             )
                             Text(
                                 text = snapshot.artist,
-                                style = MaterialTheme.typography.bodySmall.withOptionalWallpaperShadow(transparentBackground),
+                                style = MaterialTheme.typography.bodySmall.withOptionalWallpaperShadow(transparentBackground, ink),
                                 color = mutedInk,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -1194,11 +1249,8 @@ fun ScreenTimeWidgetCard(
     onRefreshUsage: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val tokens = BoringThemeTokens.surfaces
     val haptics = rememberBoringHaptics()
     val transparentBg = config.transparentBackground
-    val ink = if (transparentBg) Color.White else tokens.contentOnOverlay
-    val mutedInk = if (transparentBg) Color.White.copy(alpha = 0.78f) else tokens.mutedOnOverlay
     var showAllDialog by remember { mutableStateOf(false) }
 
     ThemeWidgetSurface(
@@ -1218,6 +1270,7 @@ fun ScreenTimeWidgetCard(
             }
         }
     ) {
+        val (ink, mutedInk) = resolveWidgetOverlayInk(BoringThemeTokens.surfaces, transparentBg)
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
@@ -1240,13 +1293,13 @@ fun ScreenTimeWidgetCard(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "Screen Time",
-                                style = MaterialTheme.typography.titleSmall.withOptionalWallpaperShadow(transparentBg),
+                                style = MaterialTheme.typography.titleSmall.withOptionalWallpaperShadow(transparentBg, ink),
                                 color = ink,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
                                 text = "Tap to allow Usage Access",
-                                style = MaterialTheme.typography.bodySmall.withOptionalWallpaperShadow(transparentBg),
+                                style = MaterialTheme.typography.bodySmall.withOptionalWallpaperShadow(transparentBg, ink),
                                 color = mutedInk,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -1269,13 +1322,13 @@ fun ScreenTimeWidgetCard(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "Screen Time",
-                                style = MaterialTheme.typography.titleSmall.withOptionalWallpaperShadow(transparentBg),
+                                style = MaterialTheme.typography.titleSmall.withOptionalWallpaperShadow(transparentBg, ink),
                                 color = ink,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
                                 text = usageState.reason,
-                                style = MaterialTheme.typography.bodySmall.withOptionalWallpaperShadow(transparentBg),
+                                style = MaterialTheme.typography.bodySmall.withOptionalWallpaperShadow(transparentBg, ink),
                                 color = mutedInk,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -1318,7 +1371,7 @@ fun ScreenTimeWidgetCard(
                                         MaterialTheme.typography.titleMedium
                                     } else {
                                         MaterialTheme.typography.titleLarge
-                                    }).copy(fontFeatureSettings = "tnum").withOptionalWallpaperShadow(transparentBg),
+                                    }).copy(fontFeatureSettings = "tnum").withOptionalWallpaperShadow(transparentBg, ink),
                                     color = ink,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1
@@ -1326,7 +1379,7 @@ fun ScreenTimeWidgetCard(
                                 Text(
                                     text = "/ $goalText · ${usageState.entries.size} app${if (usageState.entries.size == 1) "" else "s"}",
                                     style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
-                                        .withOptionalWallpaperShadow(transparentBg),
+                                        .withOptionalWallpaperShadow(transparentBg, ink),
                                     color = if (overBudget) MaterialTheme.colorScheme.error else mutedInk,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -1368,7 +1421,7 @@ fun ScreenTimeWidgetCard(
                         if (usageState.entries.isEmpty()) {
                             Text(
                                 text = "No app usage recorded yet today",
-                                style = MaterialTheme.typography.labelSmall.withOptionalWallpaperShadow(transparentBg),
+                                style = MaterialTheme.typography.labelSmall.withOptionalWallpaperShadow(transparentBg, ink),
                                 color = mutedInk,
                                 maxLines = 1
                             )
@@ -1376,7 +1429,7 @@ fun ScreenTimeWidgetCard(
                             val top = usageState.entries.first()
                             Text(
                                 text = "${top.appLabel} (${MinimalCalendarHelper.formatUsageDuration(top.foregroundMs)}) · Tap for all ${usageState.entries.size}",
-                                style = MaterialTheme.typography.labelSmall.withOptionalWallpaperShadow(transparentBg),
+                                style = MaterialTheme.typography.labelSmall.withOptionalWallpaperShadow(transparentBg, ink),
                                 color = mutedInk,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -1405,7 +1458,7 @@ fun ScreenTimeWidgetCard(
                                             Text(
                                                 text = entry.appLabel,
                                                 style = MaterialTheme.typography.labelMedium
-                                                    .withOptionalWallpaperShadow(transparentBg),
+                                                    .withOptionalWallpaperShadow(transparentBg, ink),
                                                 color = ink,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
@@ -1416,7 +1469,7 @@ fun ScreenTimeWidgetCard(
                                                 text = MinimalCalendarHelper.formatUsageDuration(entry.foregroundMs),
                                                 style = MaterialTheme.typography.labelSmall.copy(
                                                     fontFeatureSettings = "tnum"
-                                                ).withOptionalWallpaperShadow(transparentBg),
+                                                ).withOptionalWallpaperShadow(transparentBg, ink),
                                                 color = mutedInk,
                                                 fontWeight = FontWeight.SemiBold
                                             )
@@ -1633,25 +1686,29 @@ fun SearchWidgetCard(
     onSelectMoveTarget: () -> Unit,
     onSearchSubmit: (query: String, engine: SearchEnginePreset) -> Unit,
     onEditingChanged: (isEditing: Boolean, boundsInWindow: Rect?) -> Unit = { _, _ -> },
+    appliedImeShiftPx: Float = 0f,
     modifier: Modifier = Modifier
 ) {
-    val tokens = BoringThemeTokens.surfaces
+    val outerTokens = BoringThemeTokens.surfaces
     val haptics = rememberBoringHaptics()
     val transparentBg = config.transparentBackground
-    val ink = if (transparentBg) Color.White else tokens.contentOnOverlay
-    val mutedInk = if (transparentBg) Color.White.copy(alpha = 0.78f) else tokens.mutedOnOverlay
-    val isMaterial = tokens.style == SurfaceStyle.MATERIAL
+    val isMaterial = outerTokens.style == SurfaceStyle.MATERIAL
     val shape = if (isMaterial) RoundedCornerShape(18.dp) else RoundedCornerShape(percent = 50)
 
     var query by remember { mutableStateOf("") }
     var isEditing by remember { mutableStateOf(false) }
-    var cardBounds by remember { mutableStateOf<Rect?>(null) }
+    var restingBounds by remember { mutableStateOf<Rect?>(null) }
+    var sawImeOpenDuringEdit by remember { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
+    val density = LocalDensity.current
+    val configuration = LocalConfiguration.current
+    val imeVisible = WindowInsets.ime.getBottom(density) > 0
 
     fun stopEditing() {
         isEditing = false
+        sawImeOpenDuringEdit = false
         focusManager.clearFocus()
         keyboard?.hide()
         onEditingChanged(false, null)
@@ -1667,10 +1724,26 @@ fun SearchWidgetCard(
     }
 
     LaunchedEffect(isEditing) {
-        onEditingChanged(isEditing, if (isEditing) cardBounds else null)
+        onEditingChanged(isEditing, if (isEditing) restingBounds else null)
         if (isEditing) {
             runCatching { focusRequester.requestFocus() }
             keyboard?.show()
+        }
+    }
+
+    LaunchedEffect(isEditing, imeVisible) {
+        if (!isEditing) {
+            sawImeOpenDuringEdit = false
+        } else if (imeVisible) {
+            sawImeOpenDuringEdit = true
+        } else if (sawImeOpenDuringEdit) {
+            stopEditing()
+        }
+    }
+
+    LaunchedEffect(configuration.screenWidthDp, configuration.screenHeightDp) {
+        if (isEditing) {
+            stopEditing()
         }
     }
 
@@ -1688,8 +1761,17 @@ fun SearchWidgetCard(
             .padding(horizontal = 3.dp, vertical = 5.dp)
             .onGloballyPositioned { coords ->
                 val bounds = coords.boundsInWindow()
-                cardBounds = bounds
-                if (isEditing) onEditingChanged(true, bounds)
+                val unshifted = if (appliedImeShiftPx != 0f) {
+                    bounds.translate(0f, appliedImeShiftPx)
+                } else {
+                    bounds
+                }
+                if (!isEditing) {
+                    restingBounds = unshifted
+                } else if (restingBounds == null) {
+                    restingBounds = unshifted
+                    onEditingChanged(true, unshifted)
+                }
             }
             .then(
                 if (!isEditing) {
@@ -1706,6 +1788,7 @@ fun SearchWidgetCard(
                 }
             )
     ) {
+        val (ink, mutedInk) = resolveWidgetOverlayInk(BoringThemeTokens.surfaces, transparentBg)
         Row(
             modifier = Modifier
                 .fillMaxSize()
@@ -1730,7 +1813,7 @@ fun SearchWidgetCard(
                         onValueChange = { query = it },
                         singleLine = true,
                         textStyle = MaterialTheme.typography.bodyLarge.copy(color = ink)
-                            .withOptionalWallpaperShadow(transparentBg),
+                            .withOptionalWallpaperShadow(transparentBg, ink),
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = { submitSearch() }),
@@ -1752,7 +1835,7 @@ fun SearchWidgetCard(
                                 Text(
                                     text = "Search ${config.engine.displayName}…",
                                     style = MaterialTheme.typography.bodyMedium
-                                        .withOptionalWallpaperShadow(transparentBg),
+                                        .withOptionalWallpaperShadow(transparentBg, ink),
                                     color = mutedInk,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -1765,7 +1848,7 @@ fun SearchWidgetCard(
                     Text(
                         text = if (query.isNotEmpty()) query else "Search ${config.engine.displayName}…",
                         style = MaterialTheme.typography.bodyMedium
-                            .withOptionalWallpaperShadow(transparentBg),
+                            .withOptionalWallpaperShadow(transparentBg, ink),
                         color = if (query.isNotEmpty()) ink else mutedInk,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis

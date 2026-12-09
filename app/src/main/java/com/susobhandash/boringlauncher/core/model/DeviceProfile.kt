@@ -29,13 +29,22 @@ data class GridSpec(
     val pageCount: Int = DEFAULT_PAGE_COUNT
 ) {
     init {
-        require(columns in 3..10) { "Grid columns must be between 3 and 10" }
-        require(rows in 3..10) { "Grid rows must be between 3 and 10" }
+        require(columns in MIN_GRID_COLUMNS..MAX_GRID_COLUMNS) {
+            "Grid columns must be between $MIN_GRID_COLUMNS and $MAX_GRID_COLUMNS"
+        }
+        require(rows in MIN_GRID_ROWS..MAX_TABLET_ROWS) {
+            "Grid rows must be between $MIN_GRID_ROWS and $MAX_TABLET_ROWS"
+        }
         require(dockCapacity in 1..MAX_TABLET_DOCK) { "Dock capacity out of range" }
         require(pageCount >= 1) { "At least one home page is required" }
     }
 
     companion object {
+        const val MIN_GRID_COLUMNS = 3
+        const val MAX_GRID_COLUMNS = 10
+        const val MIN_GRID_ROWS = 3
+        const val MAX_PHONE_ROWS = 12
+        const val MAX_TABLET_ROWS = 14
         const val DEFAULT_PAGE_COUNT = 2
         const val PHONE_DOCK_CAPACITY = 5
         const val TABLET_DOCK_CAPACITY = 8
@@ -67,6 +76,16 @@ object DeviceProfileDefaults {
         } else {
             DeviceFormFactor.PHONE
         }
+    }
+
+    fun maxRowsFor(formFactor: DeviceFormFactor): Int = when (formFactor) {
+        DeviceFormFactor.PHONE -> GridSpec.MAX_PHONE_ROWS
+        DeviceFormFactor.TABLET -> GridSpec.MAX_TABLET_ROWS
+    }
+
+    fun maxColumnsFor(formFactor: DeviceFormFactor): Int = when (formFactor) {
+        DeviceFormFactor.PHONE -> 8
+        DeviceFormFactor.TABLET -> GridSpec.MAX_GRID_COLUMNS
     }
 
     fun defaultGridFor(formFactor: DeviceFormFactor): GridSpec = when (formFactor) {

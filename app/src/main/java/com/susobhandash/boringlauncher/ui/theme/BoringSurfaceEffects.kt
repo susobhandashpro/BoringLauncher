@@ -47,6 +47,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import com.susobhandash.boringlauncher.core.model.FrostedContrastSolver
+import com.susobhandash.boringlauncher.core.model.FrostedGlassPolarity
+import com.susobhandash.boringlauncher.core.model.FrostedSurfacePlan
 import com.susobhandash.boringlauncher.core.model.SurfaceStyle
 import kotlin.math.roundToInt
 
@@ -63,6 +66,19 @@ data class BoringSurfaceBrushes(
 )
 
 @Composable
+fun rememberResolvedSurfaceTokensAndBrushes(
+    frostedState: FrostedLayerState?
+): Pair<BoringSurfaceTokens, BoringSurfaceBrushes> {
+    val baseTokens = BoringThemeTokens.surfaces
+    val effectiveTokens = if (baseTokens.style == SurfaceStyle.FROSTED && frostedState != null) {
+        frostedState.tokens
+    } else {
+        baseTokens
+    }
+    return effectiveTokens to rememberSurfaceBrushes(effectiveTokens)
+}
+
+@Composable
 fun rememberSurfaceBrushes(tokens: BoringSurfaceTokens): BoringSurfaceBrushes {
     if (BoringThemeTokens.reducedEffects) return BoringSurfaceBrushes(
         SolidColor(MaterialTheme.colorScheme.surfaceContainerHigh), SolidColor(tokens.dockBorder.copy(alpha = 0.20f)),
@@ -70,37 +86,56 @@ fun rememberSurfaceBrushes(tokens: BoringSurfaceTokens): BoringSurfaceBrushes {
     )
     return when (tokens.style) {
         SurfaceStyle.FROSTED -> {
-            // Clear pearl frost: transmit wallpaper colour under a light milky film.
-            // No charcoal/slate fill; preserve the established dock treatment below.
-            val topMist = Color(0x24FFFFFF)
-            val midMist = Color(0x14EAF0FF)
-            val bottomMist = Color(0x24EAF0FF)
-
-            val dockTop = Color(0x30F0F5FD)
-            val dockBottom = Color(0x4C2B3543)
-
-            BoringSurfaceBrushes(
-                dockFill = Brush.verticalGradient(
-                    listOf(dockTop, dockBottom)
-                ),
-                dockBorder = Brush.linearGradient(
-                    listOf(
-                        Color.White.copy(alpha = 0.56f),
-                        Color.White.copy(alpha = 0.18f),
-                        Color.White.copy(alpha = 0.34f)
-                    )
-                ),
-                cardFill = Brush.verticalGradient(
-                    listOf(topMist, midMist, bottomMist)
-                ),
-                cardBorder = Brush.linearGradient(
-                    listOf(
-                        Color.White.copy(alpha = 0.38f),
-                        Color.White.copy(alpha = 0.16f),
-                        Color.White.copy(alpha = 0.18f)
+            // Option B Adaptive Frosted glass: pearlescent light film + dark-slate specular rim for bright
+            // surfaces, or cool smoked obsidian film + bright highlight rim for dark surfaces.
+            val isLightGlass = tokens.contentOnOverlay.luminance() < 0.5f
+            if (isLightGlass) {
+                BoringSurfaceBrushes(
+                    dockFill = Brush.verticalGradient(
+                        listOf(Color(0x66FAFCFF), Color(0x52E6EDF8))
+                    ),
+                    dockBorder = Brush.linearGradient(
+                        listOf(
+                            Color(0xD4FFFFFF),
+                            Color(0x36141822),
+                            Color(0x90FFFFFF)
+                        )
+                    ),
+                    cardFill = Brush.verticalGradient(
+                        listOf(Color(0x56FAFCFF), Color(0x3CF2F6FE), Color(0x4AE8EFFA))
+                    ),
+                    cardBorder = Brush.linearGradient(
+                        listOf(
+                            Color(0xC8FFFFFF),
+                            Color(0x33141822),
+                            Color(0x6EFFFFFF)
+                        )
                     )
                 )
-            )
+            } else {
+                BoringSurfaceBrushes(
+                    dockFill = Brush.verticalGradient(
+                        listOf(Color(0x47283242), Color(0x66141A24))
+                    ),
+                    dockBorder = Brush.linearGradient(
+                        listOf(
+                            Color(0x5CEFFFFF),
+                            Color(0x1EFFFFFF),
+                            Color(0x38FFFFFF)
+                        )
+                    ),
+                    cardFill = Brush.verticalGradient(
+                        listOf(Color(0x4418212E), Color(0x36141B26), Color(0x46101620))
+                    ),
+                    cardBorder = Brush.linearGradient(
+                        listOf(
+                            Color(0x52FFFFFF),
+                            Color(0x1EFFFFFF),
+                            Color(0x2EFFFFFF)
+                        )
+                    )
+                )
+            }
         }
 
         SurfaceStyle.NEON -> {
@@ -301,101 +336,218 @@ fun rememberExpressiveShapeMorph(
 }
 
 /**
+ * Holds resolved crop geometry and contrast plan for a Frosted glass container so the rendered
+ * glass backdrop and overlaid text/icon ink always stay locked to the exact same polarity.
+ */
+@Immutable
+data class FrostedLayerState(
+    val plan: FrostedSurfacePlan,
+    val tokens: BoringSurfaceTokens,
+    val cropMetrics: IntArray?,
+    val onBoundsChanged: (Rect) -> Unit
+)
+
+@Composable
+fun rememberFrostedLayerState(
+    hasLiveWindowBlur: Boolean = false
+): FrostedLayerState {
+    val currentTokens = BoringThemeTokens.surfaces
+    val backdrop = BoringThemeTokens.frostedBackdrop
+    val ambientColors = BoringThemeTokens.wallpaperAmbientColors
+    val adaptiveSmoked = BoringThemeTokens.adaptiveSmokedFrost
+    val scrimAlpha = BoringThemeTokens.wallpaperScrimAlpha
+    val darkTheme = BoringThemeTokens.isDarkTheme
+    val reducedEffects = BoringThemeTokens.reducedEffects
+    val globalMetrics = BoringThemeTokens.globalBackdropMetrics
+    val globalPlan = BoringThemeTokens.frostedGlobalPlan
+
+    if (reducedEffects || currentTokens.style != SurfaceStyle.FROSTED) {
+        return remember(currentTokens, globalPlan) {
+            FrostedLayerState(
+                plan = globalPlan,
+                tokens = currentTokens,
+                cropMetrics = null,
+                onBoundsChanged = {}
+            )
+        }
+    }
+
+    val rootView = LocalView.current.rootView
+    val screenW = rootView.width.toFloat().coerceAtLeast(1f)
+    val screenH = rootView.height.toFloat().coerceAtLeast(1f)
+    var bounds by remember { mutableStateOf<Rect?>(null) }
+
+    val cropMetrics = remember(backdrop, bounds, screenW, screenH) {
+        val rect = bounds
+        if (backdrop == null || rect == null || rect.width <= 1f || rect.height <= 1f) {
+            null
+        } else {
+            val imgW = backdrop.width.toFloat()
+            val imgH = backdrop.height.toFloat()
+            val screenAspect = screenW / screenH
+            val imgAspect = imgW / imgH
+            val cropLeft: Float
+            val cropTop: Float
+            val cropW: Float
+            val cropH: Float
+            if (imgAspect > screenAspect) {
+                cropH = imgH
+                cropW = imgH * screenAspect
+                cropLeft = (imgW - cropW) * 0.5f
+                cropTop = 0f
+            } else {
+                cropW = imgW
+                cropH = imgW / screenAspect
+                cropLeft = 0f
+                cropTop = (imgH - cropH) * 0.5f
+            }
+            val srcX = (cropLeft + (rect.left / screenW).coerceIn(0f, 1f) * cropW).roundToInt()
+                .coerceIn(0, (backdrop.width - 1).coerceAtLeast(0))
+            val srcY = (cropTop + (rect.top / screenH).coerceIn(0f, 1f) * cropH).roundToInt()
+                .coerceIn(0, (backdrop.height - 1).coerceAtLeast(0))
+            val srcW = ((rect.width / screenW).coerceIn(0.01f, 1f) * cropW).roundToInt()
+                .coerceIn(1, (backdrop.width - srcX).coerceAtLeast(1))
+            val srcH = ((rect.height / screenH).coerceIn(0.01f, 1f) * cropH).roundToInt()
+                .coerceIn(1, (backdrop.height - srcY).coerceAtLeast(1))
+            intArrayOf(srcX, srcY, srcW, srcH)
+        }
+    }
+
+    val localMetrics = remember(backdrop, cropMetrics, hasLiveWindowBlur) {
+        if (backdrop != null && cropMetrics != null && !hasLiveWindowBlur) {
+            sampleFrostedBackdropMetrics(
+                backdrop = backdrop,
+                ambientColors = ambientColors,
+                cropMetrics = cropMetrics,
+                gridSteps = 6
+            )
+        } else {
+            null
+        }
+    }
+
+    val plan = remember(
+        darkTheme,
+        adaptiveSmoked,
+        scrimAlpha,
+        reducedEffects,
+        localMetrics,
+        globalMetrics
+    ) {
+        FrostedContrastSolver.resolveSurfacePlan(
+            darkTheme = darkTheme,
+            adaptiveSmokedFrost = adaptiveSmoked,
+            wallpaperScrimAlpha = scrimAlpha,
+            reducedEffects = reducedEffects,
+            localMetrics = localMetrics,
+            globalMetrics = globalMetrics
+        )
+    }
+    val resolvedTokens = remember(plan.polarity) { frostedSurfaceTokens(plan.polarity) }
+
+    return FrostedLayerState(
+        plan = plan,
+        tokens = resolvedTokens,
+        cropMetrics = cropMetrics,
+        onBoundsChanged = { newBounds ->
+            val old = bounds
+            if (old == null ||
+                kotlin.math.abs(old.left - newBounds.left) > 2f ||
+                kotlin.math.abs(old.top - newBounds.top) > 2f ||
+                kotlin.math.abs(old.width - newBounds.width) > 2f ||
+                kotlin.math.abs(old.height - newBounds.height) > 2f
+            ) {
+                bounds = newBounds
+            }
+        }
+    )
+}
+
+/**
  * Renders the window-aligned pre-blurred wallpaper crop inside Frosted widgets, Dock, and Shelf cards
- * so the wallpaper directly behind each glass capsule blurs softly without needing full-screen blur.
+ * while respecting Home Readability Dim and Option-B adaptive light/dark pearl vs. smoke veils.
  */
 @Composable
 fun FrostedGlassBackdropLayer(
     modifier: Modifier = Modifier,
     alpha: Float = 0.88f,
     hasLiveWindowBlur: Boolean = false,
-    panel: Boolean = false
+    panel: Boolean = false,
+    state: FrostedLayerState? = null
 ) {
     if (BoringThemeTokens.reducedEffects || BoringThemeTokens.surfaces.style != SurfaceStyle.FROSTED) return
+    val resolvedState = state ?: rememberFrostedLayerState(hasLiveWindowBlur = hasLiveWindowBlur)
     val backdrop = BoringThemeTokens.frostedBackdrop
     val ambientColors = BoringThemeTokens.wallpaperAmbientColors
-    val rootView = LocalView.current.rootView
-    val inkIsLight = BoringThemeTokens.surfaces.contentOnOverlay.luminance() > 0.5f
+    val scrimAlpha = BoringThemeTokens.wallpaperScrimAlpha
+    val plan = resolvedState.plan
+    val cropMetrics = resolvedState.cropMetrics
+    val isDarkGlass = plan.polarity == FrostedGlassPolarity.DARK_GLASS
+
     fun diffuseTone(color: Color): Color {
         val hsv = FloatArray(3)
         android.graphics.Color.colorToHSV(color.toArgb(), hsv)
-        hsv[1] = hsv[1].coerceIn(0.18f, 0.42f)
-        hsv[2] = if (inkIsLight) 0.40f else 0.94f
-        if (!inkIsLight) hsv[1] *= 0.28f
+        hsv[1] = hsv[1].coerceIn(0.16f, 0.42f)
+        hsv[2] = if (isDarkGlass) 0.24f else 0.94f
+        if (!isDarkGlass) hsv[1] *= 0.28f
         return Color(android.graphics.Color.HSVToColor(hsv))
     }
-    var bounds by remember { mutableStateOf<Rect?>(null) }
 
     Canvas(
         modifier = modifier.onGloballyPositioned { coords ->
-            bounds = coords.boundsInWindow()
+            resolvedState.onBoundsChanged(coords.boundsInWindow())
         }
     ) {
-        if (backdrop != null) {
-            val rect = bounds
-            if (rect != null) {
-                val screenW = rootView.width.toFloat().coerceAtLeast(1f)
-                val screenH = rootView.height.toFloat().coerceAtLeast(1f)
-                val imgW = backdrop.width.toFloat()
-                val imgH = backdrop.height.toFloat()
-
-                // Map screen viewport into center-cropped backdrop coordinates
-                val screenAspect = screenW / screenH
-                val imgAspect = imgW / imgH
-                val cropLeft: Float
-                val cropTop: Float
-                val cropW: Float
-                val cropH: Float
-                if (imgAspect > screenAspect) {
-                    cropH = imgH
-                    cropW = imgH * screenAspect
-                    cropLeft = (imgW - cropW) * 0.5f
-                    cropTop = 0f
-                } else {
-                    cropW = imgW
-                    cropH = imgW / screenAspect
-                    cropLeft = 0f
-                    cropTop = (imgH - cropH) * 0.5f
-                }
-
-                val srcX = (cropLeft + (rect.left / screenW).coerceIn(0f, 1f) * cropW).roundToInt()
-                    .coerceIn(0, (backdrop.width - 1).coerceAtLeast(0))
-                val srcY = (cropTop + (rect.top / screenH).coerceIn(0f, 1f) * cropH).roundToInt()
-                    .coerceIn(0, (backdrop.height - 1).coerceAtLeast(0))
-                val srcW = ((rect.width / screenW).coerceIn(0.01f, 1f) * cropW).roundToInt()
-                    .coerceIn(1, (backdrop.width - srcX).coerceAtLeast(1))
-                val srcH = ((rect.height / screenH).coerceIn(0.01f, 1f) * cropH).roundToInt()
-                    .coerceIn(1, (backdrop.height - srcY).coerceAtLeast(1))
-
-                drawImage(
-                    image = backdrop,
-                    srcOffset = IntOffset(srcX, srcY),
-                    srcSize = IntSize(srcW, srcH),
-                    dstSize = IntSize(size.width.roundToInt().coerceAtLeast(1), size.height.roundToInt().coerceAtLeast(1)),
-                    alpha = if (panel && !hasLiveWindowBlur) 0.98f else alpha.coerceIn(0f, 1f)
-                )
+        if (backdrop != null && cropMetrics != null) {
+            drawImage(
+                image = backdrop,
+                srcOffset = IntOffset(cropMetrics[0], cropMetrics[1]),
+                srcSize = IntSize(cropMetrics[2], cropMetrics[3]),
+                dstSize = IntSize(size.width.roundToInt().coerceAtLeast(1), size.height.roundToInt().coerceAtLeast(1)),
+                alpha = if (panel && !hasLiveWindowBlur) 0.98f else alpha.coerceIn(0f, 1f)
+            )
+            if (scrimAlpha > 0.005f) {
+                drawRect(color = Color.Black.copy(alpha = scrimAlpha))
             }
         } else if (!hasLiveWindowBlur) {
-            // Subtle ambient tint on Home cards when external wallpaper blocks pixel read
+            // Translucent ambient glass fallback when external/live wallpaper blocks pixel read:
+            // avoid opaque 0.94f blocks so cards & folders stay genuinely frosted over the live wallpaper.
             val primaryTone = ambientColors.getOrElse(0) { Color(0xFF4C5E73) }
             val secondaryTone = ambientColors.getOrElse(1) { Color(0xFF66788D) }
+            val panelAlpha = if (isDarkGlass) 0.28f else 0.22f
             drawRect(
                 brush = Brush.linearGradient(
                     colors = listOf(
-                        if (panel) diffuseTone(primaryTone).copy(alpha = 0.94f) else primaryTone.copy(alpha = 0.14f),
-                        if (panel) diffuseTone(secondaryTone).copy(alpha = 0.94f) else secondaryTone.copy(alpha = 0.10f),
-                        if (panel) diffuseTone(primaryTone).copy(alpha = 0.94f) else primaryTone.copy(alpha = 0.14f)
+                        if (panel) diffuseTone(primaryTone).copy(alpha = panelAlpha) else primaryTone.copy(alpha = 0.16f),
+                        if (panel) diffuseTone(secondaryTone).copy(alpha = panelAlpha * 0.78f) else secondaryTone.copy(alpha = 0.12f),
+                        if (panel) diffuseTone(primaryTone).copy(alpha = panelAlpha) else primaryTone.copy(alpha = 0.16f)
                     )
                 )
             )
+            if (scrimAlpha > 0.005f) {
+                drawRect(color = Color.Black.copy(alpha = scrimAlpha))
+            }
         }
-        // Delicate diagonal crystal sheen (kept light so white typography always reads cleanly)
+
+        if (plan.smokeOverlayAlpha > 0.005f) {
+            drawRect(color = Color(0xFF0C1119).copy(alpha = plan.smokeOverlayAlpha))
+        }
+        if (plan.pearlOverlayAlpha > 0.005f) {
+            drawRect(color = Color(0xFFF4F7FE).copy(alpha = plan.pearlOverlayAlpha))
+        }
+
+        // Delicate diagonal crystal sheen tuned per polarity
+        val topSheen = if (isDarkGlass) {
+            if (plan.smokeOverlayAlpha > 0.15f) 0.04f else 0.08f
+        } else {
+            0.12f
+        }
         drawRect(
             brush = Brush.linearGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = 0.11f),
+                    Color.White.copy(alpha = topSheen),
                     Color.White.copy(alpha = 0.02f),
-                    Color.White.copy(alpha = 0.05f)
+                    Color.White.copy(alpha = if (isDarkGlass) 0.03f else 0.06f)
                 )
             )
         )
@@ -465,3 +617,19 @@ fun TextStyle.withWallpaperShadow(): TextStyle = copy(
         blurRadius = 4f
     )
 )
+
+/**
+ * Polarity-aware wallpaper contrast shadow: light halo behind dark ink, dark scrim behind white ink.
+ */
+fun TextStyle.withContrastWallpaperShadow(ink: Color): TextStyle =
+    if (ink.luminance() < 0.45f) {
+        copy(
+            shadow = Shadow(
+                color = Color(0xA6F7FAFF),
+                offset = Offset(0f, 0.8f),
+                blurRadius = 5f
+            )
+        )
+    } else {
+        withWallpaperShadow()
+    }
