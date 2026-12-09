@@ -11,6 +11,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -79,6 +80,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -210,6 +213,7 @@ fun LauncherSettingsSheet(
     onImportBackup: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val context = LocalContext.current
     val tokens = BoringThemeTokens.surfaces
     val iconPacks by produceState<List<IconPackInfo>>(initialValue = emptyList()) {
         value = withContext(Dispatchers.IO) { iconPackManager.discoverIconPacks() }
@@ -221,6 +225,7 @@ fun LauncherSettingsSheet(
         val uri = preferences.wallpaperFolderUri
         value = if (uri.isNullOrBlank()) 0 else wallpaperEngine.listImagesInFolder(uri).size
     }
+    val nextWallpaperPreview by wallpaperEngine.nextWallpaperPreview.collectAsStateWithLifecycle()
     val muzeiProviders by produceState<List<MuzeiProviderInfo>>(initialValue = emptyList()) {
         value = withContext(Dispatchers.IO) { wallpaperEngine.discoverMuzeiProviders() }
     }
@@ -1063,6 +1068,18 @@ fun LauncherSettingsSheet(
                                     )
                                 }
                             }
+                            OutlinedButton(
+                                onClick = {
+                                    val launchIntent = context.packageManager
+                                        .getLaunchIntentForPackage("net.nurik.roman.muzei")
+                                    if (launchIntent != null) {
+                                        runCatching { context.startActivity(launchIntent) }
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Open Muzei App (Choose Source)")
+                            }
                         }
                     }
                 }
@@ -1106,6 +1123,50 @@ fun LauncherSettingsSheet(
                                 onClick = { onSelectWallpaperTarget(target) },
                                 label = { Text(target.displayName) }
                             )
+                        }
+                    }
+
+                    nextWallpaperPreview?.let { preview ->
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
+                            border = BorderStroke(
+                                1.dp,
+                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                            )
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Image(
+                                    bitmap = preview,
+                                    contentDescription = "Next wallpaper preview",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(width = 52.dp, height = 74.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Next wallpaper preview",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = if (preferences.wallpaperSourceMode == WallpaperSourceMode.MUZEI_PROVIDER) {
+                                            "Ready from ${preferences.wallpaperMuzeiLabel ?: "Muzei (Backdrops)"}"
+                                        } else {
+                                            "Ready from ${preferences.wallpaperFolderName ?: "Local Folder"}"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
                         }
                     }
 

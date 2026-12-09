@@ -33,7 +33,7 @@
 | UI Framework | Jetpack Compose (BOM `2026.09.00`), Material 3 `1.5.0` (Expressive APIs), `material-icons-extended` `1.7.8` |
 | Persistence | Room `2.8.5` (`BoringDatabase` **version 8**, exported schemas), Preferences DataStore `1.1.7` |
 | Background & Lifecycle | WorkManager `2.12.0`, Lifecycle Runtime/Compose `2.11.0`, Coroutines Android `1.10.2` |
-| Current Release Baseline | `versionName = "0.6.3-admin"` (`exp/device-admin-lock` branch), `versionCode = 12` (`52/52` `testDebugUnitTest` + signed `:app:assembleRelease` `BoringLauncher.apk` verified) |
+| Current Release Baseline | `versionName = "0.6.3-admin"` (`exp/device-admin-lock` branch), `versionCode = 12` (`53/53` `testDebugUnitTest` + signed `:app:assembleRelease` `BoringLauncher.apk` verified) |
 
 ---
 

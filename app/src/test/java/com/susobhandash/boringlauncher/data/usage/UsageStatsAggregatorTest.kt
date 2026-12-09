@@ -36,6 +36,33 @@ class UsageStatsAggregatorTest {
     }
 
     @Test
+    fun aggregateToday_doesNotBackBillStalePauseAfterSleepOrOtherApps() {
+        val start = 1_000_000L
+        val eightHoursLater = start + 8L * 60L * 60L * 1000L
+        val now = eightHoursLater + 120_000L
+        val events = listOf(
+            // Phone went to sleep before today's stale pause
+            RawUsageEvent("android", null, UsageStatsAggregator.TYPE_SCREEN_NON_INTERACTIVE, start - 60_000L),
+            RawUsageEvent("android", null, UsageStatsAggregator.TYPE_KEYGUARD_SHOWN, start - 60_000L),
+            RawUsageEvent("android", null, UsageStatsAggregator.TYPE_SCREEN_INTERACTIVE, eightHoursLater - 30_000L),
+            RawUsageEvent("android", null, UsageStatsAggregator.TYPE_KEYGUARD_HIDDEN, eightHoursLater - 29_000L),
+            // User opened another app briefly, then a background activity from yesterday paused
+            RawUsageEvent("com.app.fresh", "Main", UsageStatsAggregator.TYPE_RESUMED, eightHoursLater - 10_000L),
+            RawUsageEvent("com.app.fresh", "Main", UsageStatsAggregator.TYPE_PAUSED, eightHoursLater - 2_000L),
+            RawUsageEvent("com.stale.news", "HomeActivity", UsageStatsAggregator.TYPE_PAUSED, eightHoursLater)
+        )
+
+        val result = UsageStatsAggregator.aggregateToday(
+            events = events,
+            startOfTodayMs = start,
+            nowMs = now
+        )
+
+        assertEquals(8_000L, result["com.app.fresh"])
+        assertFalse("Stale unseen pause must not credit 8h from midnight", result.containsKey("com.stale.news"))
+    }
+
+    @Test
     fun foregroundPackageTracker_ignoresGateAndTransientPackagesAndOrdersTransitions() {
         val ownPkg = "com.susobhandash.boringlauncher"
         val gateCls = "com.susobhandash.boringlauncher.AppLockGateActivity"

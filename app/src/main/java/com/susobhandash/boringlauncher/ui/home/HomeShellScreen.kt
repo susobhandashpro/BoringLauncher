@@ -431,6 +431,18 @@ fun HomeShellScreen(
     var pendingPhotoSliderPlacementId by remember { mutableStateOf<Long?>(null) }
     var pendingStackPhotoItemId by remember { mutableStateOf<Long?>(null) }
     var isWallpaperSwitchBusy by remember { mutableStateOf(false) }
+    val nextWallpaperPreview by wallpaperEngine.nextWallpaperPreview.collectAsStateWithLifecycle()
+    LaunchedEffect(
+        preferences.wallpaperSourceMode,
+        preferences.wallpaperFolderUri,
+        preferences.wallpaperMuzeiAuthority,
+        preferences.wallpaperScheduleMode,
+        preferences.wallpaperLastIndex,
+        preferences.wallpaperLastSlot,
+        resumeTick
+    ) {
+        wallpaperEngine.refreshNextWallpaperPreview(preferences)
+    }
     var homeUsageState by remember { mutableStateOf<UsageSummaryState>(UsageSummaryState.PermissionRequired) }
     var showAccessibilityPrompt by remember { mutableStateOf(false) }
     var showDeviceAdminPrompt by remember { mutableStateOf(false) }
@@ -1283,6 +1295,7 @@ fun HomeShellScreen(
                         isTorchOn = isTorchOn,
                         torchAvailable = torchController.isAvailable,
                         wallpaperSourceLabel = wallpaperSourceLabel,
+                        nextWallpaperPreview = nextWallpaperPreview,
                         isWallpaperBusy = isWallpaperSwitchBusy,
                         mediaSnapshot = mediaSnapshot,
                         usageState = homeUsageState,
@@ -2806,6 +2819,7 @@ private fun HomeGridPage(
     isTorchOn: Boolean,
     torchAvailable: Boolean,
     wallpaperSourceLabel: String?,
+    nextWallpaperPreview: androidx.compose.ui.graphics.ImageBitmap?,
     isWallpaperBusy: Boolean,
     mediaSnapshot: MediaPlaybackSnapshot,
     usageState: UsageSummaryState,
@@ -3216,6 +3230,7 @@ private fun HomeGridPage(
 
                                 BuiltinWidgetType.NEXT_WALLPAPER -> NextWallpaperWidgetCard(
                                     sourceLabel = wallpaperSourceLabel,
+                                    previewBitmap = nextWallpaperPreview,
                                     isBusy = isWallpaperBusy,
                                     isMoveSource = isMoveSource,
                                     transparentBackground = widgetAppearance.transparentBackground,
@@ -3316,6 +3331,7 @@ private fun HomeGridPage(
                                     isTorchOn = isTorchOn,
                                     torchAvailable = torchAvailable,
                                     wallpaperSourceLabel = wallpaperSourceLabel,
+                                    nextWallpaperPreview = nextWallpaperPreview,
                                     isWallpaperBusy = isWallpaperBusy,
                                     mediaSnapshot = mediaSnapshot,
                                     usageState = usageState,

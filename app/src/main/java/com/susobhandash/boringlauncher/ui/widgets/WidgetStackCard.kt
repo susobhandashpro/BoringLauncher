@@ -67,6 +67,7 @@ fun WidgetStackCard(
     isTorchOn: Boolean,
     torchAvailable: Boolean,
     wallpaperSourceLabel: String?,
+    nextWallpaperPreview: androidx.compose.ui.graphics.ImageBitmap? = null,
     isWallpaperBusy: Boolean,
     mediaSnapshot: MediaPlaybackSnapshot,
     usageState: UsageSummaryState,
@@ -283,6 +284,7 @@ fun WidgetStackCard(
 
                                 BuiltinWidgetType.NEXT_WALLPAPER -> NextWallpaperWidgetCard(
                                     sourceLabel = wallpaperSourceLabel,
+                                    previewBitmap = nextWallpaperPreview,
                                     isBusy = isWallpaperBusy,
                                     isMoveSource = false,
                                     transparentBackground = transparentBackground,
