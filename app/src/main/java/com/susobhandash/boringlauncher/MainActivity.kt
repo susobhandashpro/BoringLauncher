@@ -214,6 +214,8 @@ class MainActivity : ComponentActivity() {
                 isDeviceAdminActive = LauncherSystemActions.isDeviceAdminActive(this@MainActivity)
                 isAccessibilityEnabled = LauncherSystemActions.isAccessibilityEnabled(this@MainActivity)
                 mediaPlaybackController.refresh()
+                com.susobhandash.utilities.capsule.CapsuleRuntime.start(this@MainActivity)
+                scope.launch(Dispatchers.IO) { com.susobhandash.utilities.usage.UsageHistory(applicationContext).collect() }
                 ShelfNotificationTracker.refreshSnapshotIfConnected(this@MainActivity)
                 appsRepository.refreshApps()
                 wallpaperEngine.syncExternalWallpaperIfChanged()

@@ -42,6 +42,7 @@ class ShelfNotificationTracker : NotificationListenerService() {
         activeInstance = this
         _listenerConnected.value = true
         publishSnapshot()
+        activeNotifications.orEmpty().forEach { com.susobhandash.utilities.capsule.CapsuleRuntime.posted(this, it, false) }
     }
 
     override fun onListenerDisconnected() {
@@ -58,15 +59,22 @@ class ShelfNotificationTracker : NotificationListenerService() {
             activeInstance = null
         }
         _listenerConnected.value = false
+        com.susobhandash.utilities.capsule.CapsuleRuntime.clearNotices()
         super.onDestroy()
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         publishSnapshot()
+        sbn?.let {
+            val ranking=android.service.notification.NotificationListenerService.Ranking()
+            val alert=runCatching { currentRanking.getRanking(it.key,ranking) && ranking.matchesInterruptionFilter() && ranking.importance>=NotificationManager.IMPORTANCE_DEFAULT }.getOrDefault(false)
+            com.susobhandash.utilities.capsule.CapsuleRuntime.posted(this, it, alert)
+        }
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
         publishSnapshot()
+        sbn?.let { com.susobhandash.utilities.capsule.CapsuleRuntime.removed(it.key) }
     }
 
     internal fun publishSnapshot() {
@@ -206,6 +214,7 @@ class ShelfNotificationTracker : NotificationListenerService() {
         }
 
         private fun clearSnapshots() {
+            com.susobhandash.utilities.capsule.CapsuleRuntime.clearNotices()
             pendingIntents.clear()
             _activePreviews.value = emptyList()
             _activeNotifications.value = emptyList()

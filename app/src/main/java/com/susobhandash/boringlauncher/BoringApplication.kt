@@ -61,6 +61,7 @@ class BoringApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         preferencesRepository = LauncherPreferencesRepository(applicationContext)
+        UtilityHost(this).observe()
         database = BoringDatabase.create(applicationContext)
         val dao = database.launcherDao()
         iconPackManager = IconPackManager(applicationContext)

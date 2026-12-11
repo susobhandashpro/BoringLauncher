@@ -1,0 +1,61 @@
+package com.susobhandash.utilities.capsule
+
+import android.app.Notification
+import android.app.PendingIntent
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.provider.Settings
+import android.service.notification.StatusBarNotification
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+
+data class CapsulePolicy(val allowed: Boolean = false, val reducedEffects: Boolean = false, val stopwatchMs: Long? = null)
+data class CapsuleNotice(val key: String, val pkg: String, val app: String, val title: String, val text: String,
+    val whenMs: Long, val ongoing: Boolean, val timer: Boolean, val countdown: Boolean,
+    val progress: Int?, val progressMax: Int?, val action: PendingIntent?, val updatedAt: Long = System.currentTimeMillis()) {
+    private val deliverySource get() = pkg in setOf("com.application.zomato", "in.swiggy.android", "in.swiggy.android.instamart", "com.swiggy.android", "com.swiggy.instamart", "com.grofers.customerapp", "com.blinkit.customerapp")
+    val delivery get() = deliverySource && (ongoing || (progressMax ?: 0)>0 || Regex("out for delivery|arriving|preparing your|order has|order is|picked up|on the way|delivered|order cancelled",RegexOption.IGNORE_CASE).containsMatchIn("$title $text"))
+    val terminalDelivery get() = delivery && Regex("order (has been |is )?delivered|successfully delivered|delivery completed|order cancelled|order canceled",RegexOption.IGNORE_CASE).containsMatchIn("$title $text")
+    val signature get() = "$title|$text"
+}
+data class NoticeEvent(val notice: CapsuleNotice, val alert: Boolean)
+
+/** Host-supplied policy and Android adapters; no launcher class references. */
+object CapsuleRuntime {
+    val policy = MutableStateFlow(CapsulePolicy())
+    val notices = MutableStateFlow<Map<String,CapsuleNotice>>(emptyMap())
+    val events = MutableSharedFlow<NoticeEvent>(extraBufferCapacity = 32)
+    var listenerComponent: ComponentName? = null
+    fun prefs(context: Context) = context.getSharedPreferences("status_pill",Context.MODE_PRIVATE)
+    fun enabled(context: Context) = prefs(context).getBoolean("enabled",false)
+    fun setEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean("enabled",enabled).apply()
+        if(enabled) start(context) else context.stopService(Intent(context,CapsuleService::class.java))
+    }
+    fun start(context: Context) {
+        if(enabled(context) && Settings.canDrawOverlays(context))
+            runCatching { ContextCompat.startForegroundService(context,Intent(context,CapsuleService::class.java)) }
+    }
+    fun posted(context: Context, sbn: StatusBarNotification, alert: Boolean) {
+        if(sbn.packageName == context.packageName) return
+        val n = sbn.notification
+        if(n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
+        val e = n.extras
+        val title = e.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
+        val text = (e.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: e.getCharSequence(Notification.EXTRA_TEXT))?.toString().orEmpty()
+        if(title.isBlank() && text.isBlank()) return
+        val app = runCatching { context.packageManager.getApplicationLabel(context.packageManager.getApplicationInfo(sbn.packageName,0)).toString() }.getOrDefault(sbn.packageName)
+        val notice = CapsuleNotice(sbn.key,sbn.packageName,app,title.take(160),text.take(400),n.`when`,
+            n.flags and Notification.FLAG_ONGOING_EVENT != 0,e.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER,false) && n.`when`>0,
+            e.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN,false),
+            if(e.containsKey(Notification.EXTRA_PROGRESS)) e.getInt(Notification.EXTRA_PROGRESS) else null,
+            if(e.containsKey(Notification.EXTRA_PROGRESS_MAX)) e.getInt(Notification.EXTRA_PROGRESS_MAX) else null,n.contentIntent)
+        val previous = notices.value[sbn.key]
+        notices.value = (notices.value + (sbn.key to notice)).entries.sortedByDescending { it.value.updatedAt }.take(60).associate { it.toPair() }
+        if(alert && previous?.signature != notice.signature) events.tryEmit(NoticeEvent(notice,true))
+    }
+    fun removed(key: String) { notices.value = notices.value - key }
+    fun clearNotices() { notices.value = emptyMap() }
+}

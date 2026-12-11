@@ -560,3 +560,15 @@ Changed implementation: `MainActivity.kt`, `AndroidManifest.xml`, `InstalledApps
   - `lintVitalRelease` & signed `:app:assembleRelease`: `BUILD SUCCESSFUL`.
   - Artifact: `app/build/outputs/apk/release/BoringLauncher.apk`, **54,411,026 bytes**, SHA-256 `7B049DA1E455B8A44AD1360739ED06EDDF1031ECC69DE52419285EF7087A3A27`, `versionCode = 18`, `versionName = "0.8.0"`, offline-only (no `INTERNET` / location permissions).
   - Owner on-device installation & runtime verification completed (`"working as expected"`); merged `feat/launcher-polish-settings` into `main` and pushed to `origin/main`.
+
+
+## v0.9.0 Build19 — Usage intelligence & Regular-only cross-app capsule (2026-12-11)
+
+Implemented independent usage-intelligence and status-pill Android libraries, native settings integration, local usage database, notification/media/battery/timer/order adapters and shared Regular/Focus suppression. Room8 and existing layout/backup format remain unchanged; no INTERNET/location/Accessibility dependency. Utility history/activation preferences are excluded from OS backup/transfer. Detailed scope, setup, limits and owner checklist: NEXT-BUILD-CHECKLIST.md, Build19 delivery.
+
+- Owner authorized development/build/commit/push; owner installs/tests. No tests/lint/device/browser actions run.
+- Command: gradlew.bat :app:assembleRelease --console=plain --no-daemon -x lintVitalAnalyzeRelease -x lintVitalReportRelease -x lintVitalRelease → BUILD SUCCESSFUL.
+- Signed universal non-debuggable Release v0.9.0/code19. 54543334 bytes; SHA256 FFF369E47C4BABB7CC4EF7CBB4B00E0DA3B250A1CE2AB4BF823863CC0550EE82; signer SHA256 133fac6d3c608b07d835108a2c1cea7e54033629f7056f7e4ba70caab0867667, same as accepted NP08. Package identity, four ABIs and absent INTERNET/location verified from APK. Runtime/provider compatibility remains pending.
+- Versioned artifact: .artifacts/build19/BoringLauncher-v0.9.0-build19-release.apk; final assembly log and package inspection retained locally. No signing material or APK staged.
+- Files: utility/{usage-intelligence,status-pill}; UtilityHost.kt; UtilitySettings.kt; MainActivity/BoringApplication/ShelfNotificationTracker/settings integration; backup-rule XML/manifest; Gradle wiring/version; AGENTS, gitignore and release docs.
+- Repository target: https://github.com/susobhandashpro/BoringLauncher, main. Git Credential Manager account susobhandashpro; origin/main baseline9889e44 checked before source handoff. GitHub CLI token invalid, Git transport authenticated separately. Final push result recorded in chat/bookmark; no release publication or workflow dispatch.

@@ -190,3 +190,10 @@ Updated Build17 follow-up APK (wallpaper previews/Previous fix + Drawer `Folders
 ## v0.8.0 Build 18 — Dock Expansion, Photo Slider Fixes, 6 Analog Clocks, Android Folder Shapes, Rotary Dial & Shelf Live Stats
 
 Adds 8-slot Phone / 11-slot Tablet dock limits, Photo Slider runtime/persisted index + anti-flicker + `25% / 50% / 25%` tap zones, Next Wallpaper layout fix, 6 new analog clocks, 6 Android-inspired folder shapes, interactive `Rotary Dial` folder mode, and Shelf Battery icon + `free/total GB` storage + live Used RAM readout. `55/55` unit tests (`16` suites), `lintVitalRelease`, and signed Release APK (`54,411,026` bytes, SHA-256 `7B049DA1E455B8A44AD1360739ED06EDDF1031ECC69DE52419285EF7087A3A27`) passed; owner-verified on device and merged into `main`.
+
+
+## v0.9.0 Build19 — Usage & Status Pill
+
+Build19 adds independent native utility libraries for local usage intelligence and a cross-app activity capsule. Open Settings → Usage & Status Pill to enable each feature and grant its optional access. Usage history offers time/visit rankings,7/30-day patterns and coverage-aware trends; it is retained locally for90 days. The pill previews charging, music, supported timers, notifications and exposed delivery updates for2 seconds, supports manual expansion and controls, and disappears completely in Minimal/Focus. Both components are structured for future standalone apps.
+
+Signed Release compiled and package identity/signature/four ABIs inspected. Owner installation/testing pending; no Build19 tests/lint/device validation run. Delivery/provider data is conditional on local notifications; camera placement uses safe insets and is not OEM system-UI integration. No INTERNET permission, backend, Accessibility dependency or launcher Room/schema change. Artifact: .artifacts/build19/BoringLauncher-v0.9.0-build19-release.apk (54543334 bytes; SHA256 FFF369E47C4BABB7CC4EF7CBB4B00E0DA3B250A1CE2AB4BF823863CC0550EE82). Setup and acceptance checklist: [NEXT-BUILD-CHECKLIST.md](docs/NEXT-BUILD-CHECKLIST.md).

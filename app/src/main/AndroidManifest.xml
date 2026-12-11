@@ -95,6 +95,8 @@
     <application
         android:name=".BoringApplication"
         android:allowBackup="true"
+        android:fullBackupContent="@xml/utility_backup_rules"
+        android:dataExtractionRules="@xml/utility_extraction_rules"
         android:enableOnBackInvokedCallback="true"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"

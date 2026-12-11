@@ -14,8 +14,8 @@ android {
         applicationId = "com.susobhandash.boringlauncher"
         minSdk = 34
         targetSdk = 36
-        versionCode = 18
-        versionName = "0.8.0"
+        versionCode = 19
+        versionName = "0.9.0"
     }
 
     buildFeatures {
@@ -83,6 +83,8 @@ androidComponents {
 }
 
 dependencies {
+    implementation(project(":utility:usage-intelligence"))
+    implementation(project(":utility:status-pill"))
     implementation(libs.core)
     implementation(libs.activity)
     implementation(libs.lifecycle.runtime)

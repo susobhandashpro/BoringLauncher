@@ -33,7 +33,7 @@
 | UI Framework | Jetpack Compose (BOM `2026.09.00`), Material 3 `1.5.0` (Expressive APIs), `material-icons-extended` `1.7.8` |
 | Persistence | Room `2.8.5` (`BoringDatabase` **version 8**, exported schemas), Preferences DataStore `1.1.7` |
 | Background & Lifecycle | WorkManager `2.12.0`, Lifecycle Runtime/Compose `2.11.0`, Coroutines Android `1.10.2` |
-| Current Release Baseline | `versionName = "0.8.0"`, `versionCode = 18` (owner-tested, accepted, and merged into `main`: `55/55` unit tests, `lintVitalRelease`, signed Release APK) |
+| Current Review Build | `versionName = "0.9.0"`, `versionCode = 19`: signed Release compiled/packaged; owner installation/testing pending. Last owner-accepted baseline is Build18. |
 
 ---
 
@@ -125,3 +125,16 @@ Updated Build17 follow-up APK (wallpaper Previous/preview grid fix + Drawer `Fol
 ## Build18 implementation handoff — 2026-12-11
 
 `v0.8.0` / `versionCode = 18` (merged from `feat/launcher-polish-settings` into `main` after owner phone verification): expanded dock limits (`8` Phone / `11` Tablet), persisted Photo Slider indices/URIs + anti-flicker runtime store + `25% / 50% / 25%` tap zones, fixed Next Wallpaper widget trailing spacing/cropping, added 6 new analog clock faces (`Cushion Chrono`, `Rams Dial`, `Chrono Rings`, `Eclipse Dial`, `Skeleton Pulse`, `Radar Sweep`), 6 Android-inspired folder shapes (`Teardrop`, `Pebble`, `Clover`, `Arch`, `Scallop`, `Hexagon`), interactive `Rotary Dial` folder mode, and Shelf battery icon + `free/total GB` storage + live Used RAM tile. `testDebugUnitTest` (`55/55` across `16` suites), `lintVitalRelease`, and signed `:app:assembleRelease` (`54,411,026` bytes, SHA-256 `7B049DA1E455B8A44AD1360739ED06EDDF1031ECC69DE52419285EF7087A3A27`) passed and owner confirmed on-device. Build 19 backlog logged in [NEXT-BUILD-CHECKLIST.md](docs/NEXT-BUILD-CHECKLIST.md).
+
+## Build19 planning review — 2026-12-11
+
+Requirements and proposed implementation sequence for offline usage intelligence and the cutout-aware status pill are recorded in [NEXT-BUILD-CHECKLIST.md](docs/NEXT-BUILD-CHECKLIST.md#build-19--requirements-review--proposed-implementation-plan-2026-12-11). This is an unapproved planning draft; baseline remains v0.8.0/code18. Owner clarified cross-app capsule visibility: charger/timer/new-notification previews expand for2 seconds, then collapse; tap expands details. Both features must be independent native libraries for future extraction into two utility apps. Design/testing opt-ins and detailed policies remain open. No Build19 source, build, test, installation or source-control delivery performed.
+
+Build19 scope clarification: status pill is Regular-mode-only, including cross-app display; completely absent in Minimal/active Focus mode. Music playback and Zomato/Swiggy/Instamart/Blinkit delivery notifications are required sources. Order detail is limited to locally exposed notification/Live Update data; no network integration or universal provider compatibility claimed. See checklist P08–P12.
+
+
+## v0.9.0 Build19 — Usage & Status Pill
+
+Build19 adds independent native utility libraries for local usage intelligence and a cross-app activity capsule. Open Settings → Usage & Status Pill to enable each feature and grant its optional access. Usage history offers time/visit rankings,7/30-day patterns and coverage-aware trends; it is retained locally for90 days. The pill previews charging, music, supported timers, notifications and exposed delivery updates for2 seconds, supports manual expansion and controls, and disappears completely in Minimal/Focus. Both components are structured for future standalone apps.
+
+Signed Release compiled and package identity/signature/four ABIs inspected. Owner installation/testing pending; no Build19 tests/lint/device validation run. Delivery/provider data is conditional on local notifications; camera placement uses safe insets and is not OEM system-UI integration. No INTERNET permission, backend, Accessibility dependency or launcher Room/schema change. Artifact: .artifacts/build19/BoringLauncher-v0.9.0-build19-release.apk (54543334 bytes; SHA256 FFF369E47C4BABB7CC4EF7CBB4B00E0DA3B250A1CE2AB4BF823863CC0550EE82). Setup and acceptance checklist: [NEXT-BUILD-CHECKLIST.md](docs/NEXT-BUILD-CHECKLIST.md).

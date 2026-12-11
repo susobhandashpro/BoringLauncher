@@ -1,0 +1,7 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <service android:name="com.susobhandash.utilities.capsule.CapsuleService" android:exported="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-enabled cross-app status capsule for local notifications, media, timers and charging" />
+        </service>
+    </application>
+</manifest>

@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "BoringLauncher"
-include(":app")
+include(":app", ":utility:usage-intelligence", ":utility:status-pill")

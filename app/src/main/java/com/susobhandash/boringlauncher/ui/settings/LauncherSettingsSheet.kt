@@ -152,7 +152,8 @@ private enum class SettingsSection {
     GRID_GESTURES,
     AUTO_RULES,
     APP_LOCK,
-    BACKUP_RESTORE
+    BACKUP_RESTORE,
+    UTILITIES
 }
 
 /**
@@ -275,6 +276,7 @@ fun LauncherSettingsSheet(
                 SettingsSection.AUTO_RULES -> "Minimal Auto-Rules"
                 SettingsSection.APP_LOCK -> "App Lock"
                 SettingsSection.BACKUP_RESTORE -> "Backup & Restore"
+                SettingsSection.UTILITIES -> "Usage & Status Pill"
             }, style = MaterialTheme.typography.titleLarge)
         }
         routeStates.SaveableStateProvider(expandedSection?.name ?: "landing") {
@@ -1537,6 +1539,17 @@ fun LauncherSettingsSheet(
                     onRemovePin = onClearAppLockPin,
                     onDismiss = { activePinDialog = null }
                 )
+            }
+
+            if (expandedSection == null || expandedSection == SettingsSection.UTILITIES) {
+                SettingsAccordionCard(
+                    title = "Usage & Status Pill",
+                    summary = "Private usage insights and cross-app activity capsule",
+                    icon = Icons.Outlined.ViewCarousel,
+                    expanded = expandedSection == SettingsSection.UTILITIES,
+                    cardBorder = tokens.cardBorder,
+                    onToggle = { toggleSection(SettingsSection.UTILITIES) }
+                ) { com.susobhandash.boringlauncher.ui.settings.UtilitySettings() }
             }
 
             // Backup & Restore accordion
