@@ -1,6 +1,12 @@
 package com.susobhandash.boringlauncher.ui.folders
 
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.collect
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import kotlinx.coroutines.Job
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -149,7 +155,8 @@ fun FolderPopupDialog(
         customBgColorArgb: Long?
     ) -> Unit,
     onResizeHomeFootprint: (newSpanCols: Int, newSpanRows: Int) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onVisibilityProgress: (Float) -> Unit = {}
 ) {
     val tokens = BoringThemeTokens.surfaces
     val haptics = rememberBoringHaptics()
@@ -162,12 +169,16 @@ fun FolderPopupDialog(
     var selectedItemForAction by remember { mutableStateOf<FolderMemberEntry?>(null) }
 
     val openProgress = remember(placement.id) { Animatable(0f) }
+    val reducedEffects = BoringThemeTokens.reducedEffects
+    val dismissDistancePx = with(LocalDensity.current) { 200.dp.toPx() }
+    var dragProgress by remember(placement.id) { mutableStateOf<Float?>(null) }
+    var transitionJob by remember(placement.id) { mutableStateOf<Job?>(null) }
     var isClosing by remember(placement.id) { mutableStateOf(false) }
     var rootBounds by remember { mutableStateOf<Rect?>(null) }
     var popupWidthPx by remember { mutableFloatStateOf(0f) }
 
     LaunchedEffect(placement.id) {
-        openProgress.animateTo(
+        if (reducedEffects) openProgress.snapTo(1f) else openProgress.animateTo(
             targetValue = 1f,
             animationSpec = if (tokens.style == SurfaceStyle.MATERIAL) {
                 tween(durationMillis = 150)
@@ -183,8 +194,10 @@ fun FolderPopupDialog(
     fun requestClose(afterClose: () -> Unit = onDismiss) {
         if (isClosing) return
         isClosing = true
-        scope.launch {
-            openProgress.animateTo(
+        transitionJob?.cancel()
+        transitionJob = scope.launch {
+            dragProgress?.let { openProgress.snapTo(it); dragProgress = null }
+            if (reducedEffects) openProgress.snapTo(0f) else openProgress.animateTo(
                 targetValue = 0f,
                 animationSpec = if (tokens.style == SurfaceStyle.MATERIAL) {
                     tween(durationMillis = 120)
@@ -199,8 +212,49 @@ fun FolderPopupDialog(
         }
     }
 
-    BackHandler(enabled = !showRenameDialog && !showAddAppsDialog && selectedItemForAction == null) {
-        requestClose()
+    PredictiveBackHandler(enabled = !showRenameDialog && !showAddAppsDialog && selectedItemForAction == null && !isClosing) { events ->
+        transitionJob?.cancel()
+        openProgress.stop()
+        val start = openProgress.value
+        try {
+            events.collect { event -> openProgress.snapTo(start * (1f - event.progress)) }
+            requestClose()
+        } catch (cancelled: CancellationException) {
+            transitionJob = scope.launch {
+                if (reducedEffects) openProgress.snapTo(1f)
+                else openProgress.animateTo(1f, spring(dampingRatio = 1f, stiffness = Spring.StiffnessMedium))
+            }
+            throw cancelled
+        }
+    }
+    // Only the title/grip owns this gesture. App/folder contents retain scroll and drag ownership.
+    val folderDismissGesture = Modifier.pointerInput(placement.id, reducedEffects, isClosing) {
+        detectVerticalDragGestures(
+            onDragStart = {
+                transitionJob?.cancel()
+                dragProgress = openProgress.value.coerceIn(0f, 1f)
+                scope.launch { openProgress.stop() }
+            },
+            onVerticalDrag = { change, amount ->
+                change.consume()
+                dragProgress = ((dragProgress ?: openProgress.value) - amount / dismissDistancePx).coerceIn(0f, 1f)
+            },
+            onDragEnd = {
+                if ((dragProgress ?: 1f) < 0.62f) requestClose()
+                else transitionJob = scope.launch {
+                    openProgress.snapTo(dragProgress ?: openProgress.value); dragProgress = null
+                    if (reducedEffects) openProgress.snapTo(1f)
+                    else openProgress.animateTo(1f, spring(dampingRatio = 1f))
+                }
+            },
+            onDragCancel = {
+                transitionJob = scope.launch {
+                    openProgress.snapTo(dragProgress ?: openProgress.value); dragProgress = null
+                    if (reducedEffects) openProgress.snapTo(1f)
+                    else openProgress.animateTo(1f, spring(dampingRatio = 1f))
+                }
+            }
+        )
     }
 
     val resolvedEntries = remember(folderItems, appsByKey) {
@@ -229,14 +283,22 @@ fun FolderPopupDialog(
     } else {
         folderInk
     }
-    val popupShape = if (shapePreset == FolderShapePreset.CIRCLE) {
+    val popupShape = if (shapePreset in setOf(
+            FolderShapePreset.CIRCLE,
+            FolderShapePreset.CLOVER,
+            FolderShapePreset.FLOWER,
+            FolderShapePreset.HEXAGON
+        )
+    ) {
         RoundedCornerShape(32.dp)
     } else {
         shapePreset.toComposeShape(isExpandedFootprint = true)
     }
 
-    val progress = openProgress.value.coerceIn(0f, 1.15f)
+    val progress = (dragProgress ?: openProgress.value).coerceIn(0f, 1.15f)
     val clampedProgress = progress.coerceIn(0f, 1f)
+    androidx.compose.runtime.SideEffect { onVisibilityProgress(clampedProgress) }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { onVisibilityProgress(1f) } }
     val targetCenter = rootBounds?.center ?: Offset.Zero
     val sourceCenter = sourceBoundsInWindow?.center ?: targetCenter
     val minScale = if (sourceBoundsInWindow != null && popupWidthPx > 1f) {
@@ -336,7 +398,7 @@ fun FolderPopupDialog(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
+                        modifier = Modifier.then(folderDismissGesture)
                             .weight(1f)
                             .clip(RoundedCornerShape(12.dp))
                             .clickable { showRenameDialog = true }

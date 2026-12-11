@@ -42,6 +42,10 @@ data class FrostedSurfacePlan(
  * Sampled contrast protection is not a substitute for rendered/device acceptance.
  */
 object FrostedContrastSolver {
+    // Paired with light secondary ink #20252B (luminance ~.018). At this material floor,
+    // normal secondary text has ~4.85:1 contrast before the small positive glass sheen.
+    // Share the floor with preparation so the residual veil cannot undo translucency.
+    const val LIGHT_MIN_LUMINANCE = 0.28f
     const val BRIGHT_GLASS_THRESHOLD = 0.22f
     const val DARK_TARGET_LUMINANCE = 0.15f
 
@@ -113,7 +117,7 @@ object FrostedContrastSolver {
     }
 
     /** Solve against actual sampled RGB after compositing, not average wallpaper luminance.
-     * Secondary ink is the limiting foreground: target <= .10 for dark glass, >= .55 for light.
+     * Secondary ink is the limiting foreground: target <= .10 for dark glass; the lighter floor is paired with stronger dark ink.
      * Sheen is kept at <= .025 alpha on dark glass so it cannot undo the contrast protection.
      */
     fun computeMetricsFromArgb(samples: List<Int>): FrostedBackdropMetrics? {
@@ -127,7 +131,7 @@ object FrostedContrastSolver {
         return metrics.copy(
             darkVeilAlpha = requiredVeil(true, 0.10f),
             strongDarkVeilAlpha = requiredVeil(true, 0.075f),
-            lightVeilAlpha = requiredVeil(false, 0.50f)
+            lightVeilAlpha = requiredVeil(false, LIGHT_MIN_LUMINANCE)
         )
     }
 
@@ -184,7 +188,7 @@ object FrostedContrastSolver {
             (if (adaptiveSmokedFrost) metrics?.strongDarkVeilAlpha else metrics?.darkVeilAlpha)
                 ?: solveVeil(1f, 1f, 1f, true, if (adaptiveSmokedFrost) 0.075f else 0.10f)
         } else {
-            metrics?.lightVeilAlpha ?: solveVeil(0f, 0f, 0f, false, 0.50f)
+            metrics?.lightVeilAlpha ?: solveVeil(0f, 0f, 0f, false, LIGHT_MIN_LUMINANCE)
         }
         // Do not subtract Home Readability Dim here: keeping an independently safe veil avoids
         // transient under-protection as dimming or wallpaper changes. The renderer still applies dim.

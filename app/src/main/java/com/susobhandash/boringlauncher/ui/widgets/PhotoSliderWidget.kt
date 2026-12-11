@@ -2,11 +2,12 @@ package com.susobhandash.boringlauncher.ui.widgets
 
 import android.content.Context
 import android.content.Intent
-import android.widget.Toast
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.net.Uri
 import android.provider.DocumentsContract
+import android.util.LruCache
+import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -22,16 +23,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -44,11 +42,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,8 +57,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -67,11 +72,11 @@ import com.susobhandash.boringlauncher.ui.theme.FrostedGlassBackdropLayer
 import com.susobhandash.boringlauncher.ui.theme.ProvideFrostedSurfaceContrast
 import com.susobhandash.boringlauncher.ui.theme.rememberFrostedLayerState
 import com.susobhandash.boringlauncher.ui.theme.rememberResolvedSurfaceTokensAndBrushes
-import com.susobhandash.boringlauncher.ui.theme.rememberSurfaceBrushes
 import com.susobhandash.boringlauncher.ui.theme.tactilePressScale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.max
 
 enum class PhotoSlideTransition(val displayName: String) {
@@ -85,7 +90,9 @@ data class PhotoSliderConfig(
     val folderName: String? = null,
     val transition: PhotoSlideTransition = PhotoSlideTransition.FADE,
     val intervalSeconds: Int = 8,
-    val transparentBackground: Boolean = false
+    val transparentBackground: Boolean = false,
+    val lastIndex: Int = 0,
+    val lastUri: String? = null
 ) {
     fun toJson(): String {
         return buildString {
@@ -94,7 +101,9 @@ data class PhotoSliderConfig(
             append("\"folderName\":\"").append(escapeJson(folderName.orEmpty())).append("\",")
             append("\"transition\":\"").append(transition.name).append("\",")
             append("\"intervalSec\":").append((if (intervalSeconds == 0) 0 else intervalSeconds.coerceIn(3, 60))).append(',')
-            append("\"transparentBg\":").append(transparentBackground)
+            append("\"transparentBg\":").append(transparentBackground).append(',')
+            append("\"lastIdx\":").append(this@PhotoSliderConfig.lastIndex.coerceAtLeast(0)).append(',')
+            append("\"lastUri\":\"").append(escapeJson(lastUri.orEmpty())).append("\"")
             append('}')
         }
     }
@@ -122,13 +131,17 @@ data class PhotoSliderConfig(
                 ?: PhotoSlideTransition.FADE
             val interval = scalars["intervalSec"]?.toIntOrNull()?.let { if (it == 0) 0 else it.coerceIn(3, 60) } ?: 8
             val transparent = scalars["transparentBg"]?.toBooleanStrictOrNull() ?: false
+            val lastIndex = scalars["lastIdx"]?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+            val lastUri = strings["lastUri"]?.takeIf { it.isNotBlank() }
 
             return PhotoSliderConfig(
                 folderUri = strings["folderUri"]?.takeIf { it.isNotBlank() },
                 folderName = strings["folderName"]?.takeIf { it.isNotBlank() },
                 transition = transition,
                 intervalSeconds = interval,
-                transparentBackground = transparent
+                transparentBackground = transparent,
+                lastIndex = lastIndex,
+                lastUri = lastUri
             )
         }
 
@@ -168,6 +181,48 @@ data class PhotoSliderConfig(
 }
 
 /**
+ * Process-scoped cache keeping Photo Slider folder listings, active indices, and decoded bitmaps
+ * alive across Home pager offscreen disposal, wallpaper updates, and stack flips.
+ */
+internal object PhotoSliderRuntimeStore {
+    private val folderImagesCache = ConcurrentHashMap<String, List<String>>()
+    private val positionCache = ConcurrentHashMap<String, Pair<String?, Int>>()
+    private val bitmapCache = LruCache<String, ImageBitmap>(18)
+
+    private fun posKey(sliderKey: String, folderUri: String?): String =
+        "$sliderKey|${folderUri.orEmpty()}"
+
+    fun getCachedFolderImages(folderUri: String?): List<String> =
+        if (folderUri.isNullOrBlank()) emptyList() else folderImagesCache[folderUri].orEmpty()
+
+    fun putFolderImages(folderUri: String, uris: List<String>) {
+        folderImagesCache[folderUri] = uris
+    }
+
+    fun getPosition(sliderKey: String, folderUri: String?): Pair<String?, Int>? =
+        positionCache[posKey(sliderKey, folderUri)]
+
+    fun putPosition(sliderKey: String, folderUri: String?, uri: String?, index: Int) {
+        positionCache[posKey(sliderKey, folderUri)] = uri to index.coerceAtLeast(0)
+    }
+
+    fun getBitmap(uri: String): ImageBitmap? = synchronized(bitmapCache) { bitmapCache.get(uri) }
+
+    fun putBitmap(uri: String, bitmap: ImageBitmap) {
+        synchronized(bitmapCache) { bitmapCache.put(uri, bitmap) }
+    }
+
+    fun resolveIndex(uris: List<String>, preferredUri: String?, fallbackIndex: Int): Int {
+        if (uris.isEmpty()) return 0
+        if (!preferredUri.isNullOrBlank()) {
+            val match = uris.indexOf(preferredUri)
+            if (match >= 0) return match
+        }
+        return fallbackIndex.coerceIn(0, uris.lastIndex)
+    }
+}
+
+/**
  * Resizable home screen Photo Slider widget reading images from any persisted SAF folder
  * with customizable transitions (Fade / Slide / Zoom Drift) and slide duration.
  */
@@ -176,32 +231,80 @@ fun PhotoSliderWidgetCard(
     config: PhotoSliderConfig,
     isMoveSource: Boolean,
     onChooseFolder: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    sliderKey: String = "default",
+    onPersistPosition: (Int, String?) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
     val frostedState = if (!config.transparentBackground) rememberFrostedLayerState() else null
     val (_, brushes) = rememberResolvedSurfaceTokensAndBrushes(frostedState)
     val interactionSource = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(24.dp)
+    val latestPersistPosition by rememberUpdatedState(onPersistPosition)
 
-    val imageUris by produceState<List<String>>(
-        initialValue = emptyList(),
-        key1 = config.folderUri
-    ) {
+    var imageUris by remember(config.folderUri) {
+        mutableStateOf(PhotoSliderRuntimeStore.getCachedFolderImages(config.folderUri))
+    }
+    LaunchedEffect(config.folderUri) {
         val uriStr = config.folderUri
-        value = if (uriStr.isNullOrBlank()) {
-            emptyList()
+        if (uriStr.isNullOrBlank()) {
+            imageUris = emptyList()
         } else {
-            withContext(Dispatchers.IO) { queryFolderImages(context, uriStr) }
+            val queried = withContext(Dispatchers.IO) { queryFolderImages(context, uriStr) }
+            PhotoSliderRuntimeStore.putFolderImages(uriStr, queried)
+            if (queried != imageUris) {
+                imageUris = queried
+            }
         }
     }
 
-    var currentIndex by remember(imageUris) { mutableIntStateOf(0) }
-    var slideDirection by remember(imageUris) { mutableIntStateOf(1) }
-    fun advance(direction: Int) {
+    val initialPos = remember(sliderKey, config.folderUri) {
+        PhotoSliderRuntimeStore.getPosition(sliderKey, config.folderUri)
+            ?: (config.lastUri to config.lastIndex)
+    }
+    var currentIndex by remember(sliderKey, config.folderUri) {
+        mutableIntStateOf(
+            PhotoSliderRuntimeStore.resolveIndex(imageUris, initialPos.first, initialPos.second)
+        )
+    }
+    var slideDirection by remember(sliderKey, config.folderUri) { mutableIntStateOf(1) }
+    var manualPersistTick by remember(sliderKey, config.folderUri) { mutableIntStateOf(0) }
+
+    LaunchedEffect(imageUris, sliderKey, config.folderUri) {
+        if (imageUris.isNotEmpty()) {
+            val stored = PhotoSliderRuntimeStore.getPosition(sliderKey, config.folderUri)
+                ?: (config.lastUri to config.lastIndex)
+            val resolved = PhotoSliderRuntimeStore.resolveIndex(
+                uris = imageUris,
+                preferredUri = stored.first,
+                fallbackIndex = stored.second
+            )
+            if (resolved != currentIndex) {
+                currentIndex = resolved
+            }
+            PhotoSliderRuntimeStore.putPosition(
+                sliderKey = sliderKey,
+                folderUri = config.folderUri,
+                uri = imageUris.getOrNull(resolved),
+                index = resolved
+            )
+        }
+    }
+
+    fun advance(direction: Int, manual: Boolean = true) {
         if (imageUris.size > 1) {
             slideDirection = direction
-            currentIndex = (currentIndex + direction + imageUris.size) % imageUris.size
+            val nextIdx = (currentIndex + direction + imageUris.size) % imageUris.size
+            currentIndex = nextIdx
+            PhotoSliderRuntimeStore.putPosition(
+                sliderKey = sliderKey,
+                folderUri = config.folderUri,
+                uri = imageUris.getOrNull(nextIdx),
+                index = nextIdx
+            )
+            if (manual) {
+                manualPersistTick++
+            }
         }
     }
     fun openCurrentPhoto() {
@@ -216,36 +319,65 @@ fun PhotoSliderWidgetCard(
             Toast.makeText(context, "No image viewer could open this photo", Toast.LENGTH_SHORT).show()
         }
     }
+
+    // Debounce persisting manual position into Room so rapid edge taps never stall UI or reset state.
+    LaunchedEffect(manualPersistTick) {
+        if (manualPersistTick == 0 || imageUris.isEmpty()) return@LaunchedEffect
+        delay(450L)
+        val safeIdx = currentIndex.coerceIn(0, imageUris.lastIndex)
+        val uri = imageUris.getOrNull(safeIdx)
+        if (safeIdx != config.lastIndex || uri != config.lastUri) {
+            latestPersistPosition(safeIdx, uri)
+        }
+    }
+    DisposableEffect(sliderKey, config.folderUri) {
+        onDispose {
+            if (imageUris.isNotEmpty()) {
+                val safeIdx = currentIndex.coerceIn(0, imageUris.lastIndex)
+                val uri = imageUris.getOrNull(safeIdx)
+                PhotoSliderRuntimeStore.putPosition(sliderKey, config.folderUri, uri, safeIdx)
+                if (safeIdx != config.lastIndex || uri != config.lastUri) {
+                    latestPersistPosition(safeIdx, uri)
+                }
+            }
+        }
+    }
+
     // A manual change starts a fresh dwell. Zero is genuinely manual: no timer.
     LaunchedEffect(imageUris, config.intervalSeconds, currentIndex) {
         if (imageUris.size <= 1 || config.intervalSeconds == 0) return@LaunchedEffect
         delay(config.intervalSeconds.coerceIn(3, 60) * 1000L)
-        advance(1)
+        advance(1, manual = false)
     }
 
     val currentUri = imageUris.getOrNull(currentIndex)
-    val bitmapCache = remember(config.folderUri) { mutableMapOf<String, ImageBitmap>() }
-    val currentBitmap by produceState<ImageBitmap?>(
-        initialValue = currentUri?.let { bitmapCache[it] },
+    val decodedBitmap by produceState<ImageBitmap?>(
+        initialValue = currentUri?.let { PhotoSliderRuntimeStore.getBitmap(it) },
         key1 = currentUri
     ) {
         if (currentUri == null) {
             value = null
             return@produceState
         }
-        bitmapCache[currentUri]?.let {
+        PhotoSliderRuntimeStore.getBitmap(currentUri)?.let {
             value = it
             return@produceState
         }
         val decoded = withContext(Dispatchers.IO) { decodeSlideBitmap(context, currentUri) }
         if (decoded != null) {
-            if (bitmapCache.size >= 8) {
-                bitmapCache.keys.firstOrNull()?.let { bitmapCache.remove(it) }
-            }
-            bitmapCache[currentUri] = decoded
+            PhotoSliderRuntimeStore.putBitmap(currentUri, decoded)
         }
         value = decoded
     }
+    var lastStableBitmap by remember(sliderKey, config.folderUri) {
+        mutableStateOf(decodedBitmap)
+    }
+    if (decodedBitmap != null) {
+        lastStableBitmap = decodedBitmap
+    } else if (currentUri == null) {
+        lastStableBitmap = null
+    }
+    val displayedBitmap = decodedBitmap ?: lastStableBitmap
 
     Box(
         modifier = modifier
@@ -286,20 +418,12 @@ fun PhotoSliderWidgetCard(
                             CustomAccessibilityAction("Open current photo") { openCurrentPhoto(); true }
                         )
                     }
-                    .pointerInput(imageUris) {
-                        detectTapGestures(
-                            onTap = { position ->
-                                if (imageUris.isEmpty()) onChooseFolder()
-                                else advance(if (position.x < size.width / 2f) -1 else 1)
-                            },
-                            onDoubleTap = { openCurrentPhoto() }
-                        )
-                    }
             ) {
                 if (config.folderUri == null || imageUris.isEmpty()) {
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
+                            .clickable(onClick = onChooseFolder)
                             .padding(14.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)
@@ -340,7 +464,7 @@ fun PhotoSliderWidgetCard(
                     }
                 } else {
             AnimatedContent(
-                targetState = currentBitmap,
+                targetState = displayedBitmap,
                 transitionSpec = {
                     when (config.transition) {
                         PhotoSlideTransition.FADE ->
@@ -364,6 +488,34 @@ fun PhotoSliderWidgetCard(
                         modifier = Modifier.fillMaxSize()
                     )
                 }
+            }
+
+            // Left 25% = instant continuous Previous; Center 50% = Double-Tap Open; Right 25% = instant continuous Next.
+            Row(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .weight(0.25f)
+                        .fillMaxHeight()
+                        .pointerInput(imageUris) {
+                            detectTapGestures(onTap = { advance(-1) })
+                        }
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(0.50f)
+                        .fillMaxHeight()
+                        .pointerInput(imageUris) {
+                            detectTapGestures(onDoubleTap = { openCurrentPhoto() })
+                        }
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(0.25f)
+                        .fillMaxHeight()
+                        .pointerInput(imageUris) {
+                            detectTapGestures(onTap = { advance(1) })
+                        }
+                )
             }
 
             if (imageUris.size > 1) {

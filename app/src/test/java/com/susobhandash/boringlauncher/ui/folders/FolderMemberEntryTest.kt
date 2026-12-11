@@ -1,6 +1,8 @@
 package com.susobhandash.boringlauncher.ui.folders
 
+import com.susobhandash.boringlauncher.core.model.FolderShapePreset
 import com.susobhandash.boringlauncher.core.model.InstalledApp
+import com.susobhandash.boringlauncher.data.db.FolderCoverStyle
 import com.susobhandash.boringlauncher.data.db.FolderItemEntity
 import com.susobhandash.boringlauncher.data.db.PlacementItemType
 import org.junit.Assert.assertEquals
@@ -60,5 +62,17 @@ class FolderMemberEntryTest {
         assertTrue(entries[0] is FolderMemberEntry.App)
         assertTrue(entries[1] is FolderMemberEntry.Shortcut)
         assertEquals("Hacker News", (entries[1] as FolderMemberEntry.Shortcut).label)
+    }
+
+    @Test
+    fun folderShapePresetsAndRotaryCoverStyle_includeAndroidShapesAndRotaryDial() {
+        val shapes = FolderShapePreset.entries.toSet()
+        assertTrue(FolderShapePreset.TEARDROP in shapes)
+        assertTrue(FolderShapePreset.PEBBLE in shapes)
+        assertTrue(FolderShapePreset.CLOVER in shapes)
+        assertTrue(FolderShapePreset.ARCH in shapes)
+        assertTrue(FolderShapePreset.FLOWER in shapes)
+        assertTrue(FolderShapePreset.HEXAGON in shapes)
+        assertTrue(FolderCoverStyle.ROTARY_DIAL in FolderCoverStyle.entries)
     }
 }

@@ -1,5 +1,10 @@
 package com.susobhandash.boringlauncher.ui.widgets
 
+import com.susobhandash.boringlauncher.BoringApplication
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -36,6 +41,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.FlashlightOff
@@ -90,6 +96,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -186,7 +193,9 @@ fun QuickActionsWidgetCard(
     val frostedState = if (!transparentBackground) rememberFrostedLayerState() else null
     val (tokens, brushes) = rememberResolvedSurfaceTokensAndBrushes(frostedState)
     val haptics = rememberBoringHaptics()
-    val useVertical = spanRows > spanCols
+    val fontScale = LocalDensity.current.fontScale * (MaterialTheme.typography.bodyMedium.fontSize.value / 14f).coerceAtLeast(0.8f)
+    BoxWithConstraints(modifier = modifier) {
+    val useVertical = maxHeight > maxWidth
     val isFrosted = tokens.style == SurfaceStyle.FROSTED
     val shape = when {
         useVertical && tokens.style == SurfaceStyle.MATERIAL -> RoundedCornerShape(16.dp)
@@ -194,14 +203,15 @@ fun QuickActionsWidgetCard(
         tokens.style == SurfaceStyle.MATERIAL -> RoundedCornerShape(18.dp)
         else -> RoundedCornerShape(percent = 50)
     }
-    val showLabels = spanCols >= 2
+    val showLabels = (if (useVertical) maxHeight / 3 else maxWidth / 3) / fontScale >= 58.dp &&
+        (if (useVertical) maxWidth else maxHeight) / fontScale >= 54.dp
     val showDividers = !isFrosted
     val dividerColor = if (transparentBackground) {
         if (isFrosted) tokens.contentOnOverlay.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.14f)
     } else {
         tokens.cardBorder.copy(alpha = 0.22f)
     }
-    val outerVerticalPad = if (!useVertical && spanRows == 1) 7.dp else 3.dp
+    val outerVerticalPad = if (!useVertical && maxHeight < 100.dp) 7.dp else 3.dp
     val torchActiveColor = if (tokens.contentOnOverlay.luminance() < 0.5f) {
         Color(0xFFD97706)
     } else {
@@ -209,7 +219,7 @@ fun QuickActionsWidgetCard(
     }
 
     Box(
-        modifier = modifier
+        modifier = Modifier
             .padding(horizontal = 3.dp, vertical = outerVerticalPad)
             .neonGlowBorder(shape, glowRadius = 12.dp, strokeWidth = 1.4.dp, enabled = !transparentBackground)
             .clip(shape)
@@ -251,7 +261,7 @@ fun QuickActionsWidgetCard(
                             showLabel = showLabels,
                             transparentSurface = transparentBackground,
                             onClick = {
-                                haptics.confirm()
+                                haptics.tap()
                                 onToggleTorch()
                             },
                             modifier = Modifier.weight(1f).fillMaxWidth()
@@ -285,7 +295,7 @@ fun QuickActionsWidgetCard(
                             showLabel = showLabels,
                             transparentSurface = transparentBackground,
                             onClick = {
-                                haptics.confirm()
+                                haptics.tap()
                                 onLockScreen()
                             },
                             modifier = Modifier.weight(1f).fillMaxWidth()
@@ -305,7 +315,7 @@ fun QuickActionsWidgetCard(
                             showLabel = showLabels,
                             transparentSurface = transparentBackground,
                             onClick = {
-                                haptics.confirm()
+                                haptics.tap()
                                 onToggleTorch()
                             },
                             modifier = Modifier.weight(1f).fillMaxHeight()
@@ -349,7 +359,7 @@ fun QuickActionsWidgetCard(
                             showLabel = showLabels,
                             transparentSurface = transparentBackground,
                             onClick = {
-                                haptics.confirm()
+                                haptics.tap()
                                 onLockScreen()
                             },
                             modifier = Modifier.weight(1f).fillMaxHeight()
@@ -363,6 +373,7 @@ fun QuickActionsWidgetCard(
         } else {
             bodyContent()
         }
+    }
     }
 }
 
@@ -863,199 +874,61 @@ fun NextWallpaperWidgetCard(
     onNextWallpaper: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val engine = (LocalContext.current.applicationContext as BoringApplication).wallpaperEngine
+    val action by engine.widgetAction.collectAsStateWithLifecycle()
+    val busy = isBusy || action.busy
     val haptics = rememberBoringHaptics()
-    val interactionSource = remember { MutableInteractionSource() }
-    val cardShape = rememberExpressivePressShape(
-        interactionSource = interactionSource,
-        restingCorner = 24.dp,
-        pressedCorner = 16.dp,
-        flatCorner = 16.dp
-    )
-
-    ThemeWidgetSurface(
-        transparentBackground = transparentBackground,
-        isMoveSource = isMoveSource,
-        shape = cardShape,
-        modifier = modifier
-            .tactilePressScale(interactionSource, pressedScale = 0.96f)
-            .clickable(
-                enabled = !isBusy,
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = {
-                    haptics.confirm()
-                    onNextWallpaper()
-                }
-            )
+    val interaction = remember { MutableInteractionSource() }
+    val shape = rememberExpressivePressShape(interactionSource = interaction, restingCorner = 24.dp,
+        pressedCorner = 16.dp, flatCorner = 16.dp)
+    ThemeWidgetSurface(transparentBackground = transparentBackground, isMoveSource = isMoveSource, shape = shape,
+        modifier = modifier.tactilePressScale(interaction, pressedScale = 0.97f)
+            .clickable(enabled = !busy, interactionSource = interaction, indication = null) {
+                haptics.tap(); onNextWallpaper()
+            }.semantics { contentDescription = "Next wallpaper. Source: ${sourceLabel ?: "not configured"}. ${action.message ?: ""}" }
     ) {
         val (ink, mutedInk) = resolveWidgetOverlayInk(BoringThemeTokens.surfaces, transparentBackground)
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            contentAlignment = Alignment.CenterStart
-        ) {
-            val compactSquare = maxWidth < 130.dp
-            val tallPreview = maxHeight >= 110.dp && maxWidth >= 140.dp
-            if (compactSquare) {
-                Column(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.SpaceBetween,
-                    horizontalAlignment = Alignment.Start
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .then(
-                                if (previewBitmap != null) {
-                                    Modifier.size(width = 56.dp, height = 38.dp)
-                                } else {
-                                    Modifier.size(38.dp)
-                                }
-                            )
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
-                            .then(
-                                if (previewBitmap != null) {
-                                    Modifier.border(
-                                        0.75.dp,
-                                        ink.copy(alpha = 0.22f),
-                                        RoundedCornerShape(12.dp)
-                                    )
-                                } else {
-                                    Modifier
-                                }
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (previewBitmap != null) {
-                            Image(
-                                bitmap = previewBitmap,
-                                contentDescription = "Next wallpaper preview",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-                        if (isBusy) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(Color.Black.copy(alpha = 0.35f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                CircularProgressIndicator(
-                                    strokeWidth = 2.dp,
-                                    color = if (previewBitmap != null) Color.White else MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        } else if (previewBitmap == null) {
-                            Icon(
-                                imageVector = Icons.Outlined.Wallpaper,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-                    Text(
-                        text = if (isBusy) "Applying…" else "Next Wall",
-                        style = MaterialTheme.typography.labelLarge.withOptionalWallpaperShadow(transparentBackground, ink),
-                        color = ink,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+        val fontScale = LocalDensity.current.fontScale * (MaterialTheme.typography.bodyMedium.fontSize.value / 14f).coerceAtLeast(0.8f)
+        BoxWithConstraints(Modifier.fillMaxSize().padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)) {
+            val availableHeight = maxHeight
+            val compact = maxWidth / fontScale < 210.dp || maxHeight / fontScale < 64.dp
+            val showPreview = maxWidth / fontScale >= 135.dp
+            val tiny = maxWidth / fontScale < 95.dp
+            val showActions = maxWidth / fontScale >= 125.dp
+            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 10.dp)) {
+                if (showPreview) Box(Modifier.size(if (compact) 38.dp else 56.dp)
+                    .clip(RoundedCornerShape(if (compact) 11.dp else 15.dp))
+                    .background(ink.copy(alpha = 0.08f)), contentAlignment = Alignment.Center) {
+                    if (previewBitmap != null) Image(previewBitmap, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    else Icon(Icons.Outlined.Wallpaper, null, tint = ink)
                 }
-            } else {
-                Row(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .then(
-                                if (tallPreview) {
-                                    Modifier
-                                        .width(86.dp)
-                                        .fillMaxHeight()
-                                } else if (previewBitmap != null) {
-                                    Modifier.size(width = 72.dp, height = 46.dp)
-                                } else {
-                                    Modifier.size(44.dp)
-                                }
-                            )
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f))
-                            .then(
-                                if (previewBitmap != null) {
-                                    Modifier.border(
-                                        0.75.dp,
-                                        ink.copy(alpha = 0.22f),
-                                        RoundedCornerShape(14.dp)
-                                    )
-                                } else {
-                                    Modifier
-                                }
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (previewBitmap != null) {
-                            Image(
-                                bitmap = previewBitmap,
-                                contentDescription = "Next wallpaper preview",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-                        if (isBusy) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(Color.Black.copy(alpha = 0.35f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                CircularProgressIndicator(
-                                    strokeWidth = 2.dp,
-                                    color = if (previewBitmap != null) Color.White else MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        } else if (previewBitmap == null) {
-                            Icon(
-                                imageVector = Icons.Outlined.Wallpaper,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (isBusy) "Switching…" else "Next Wallpaper",
-                            style = MaterialTheme.typography.titleSmall.withOptionalWallpaperShadow(transparentBackground, ink),
-                            color = ink,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = sourceLabel?.takeIf { it.isNotBlank() } ?: "Configure source in Settings",
-                            style = MaterialTheme.typography.bodySmall.withOptionalWallpaperShadow(transparentBackground, ink),
-                            color = mutedInk,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    if (tiny) {
+                        if (busy) CircularProgressIndicator(Modifier.size(24.dp), color = ink, strokeWidth = 2.dp)
+                        else Icon(if (action.message != null) Icons.Outlined.Check else Icons.Outlined.Wallpaper,
+                            if (action.message != null) "Wallpaper applied" else "Next wallpaper", tint = ink)
+                    } else Text(if (busy) "Applying" else if (action.message != null) {
+                        if (compact) "Done" else "Applied"
+                    } else if (compact) "Next" else "Next Wallpaper",
+                        style = if (compact) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (!compact) Text(sourceLabel ?: "Choose source in Settings", style = MaterialTheme.typography.bodySmall,
+                        color = mutedInk, maxLines = if (availableHeight / fontScale >= 110.dp) 2 else 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (showActions) Box(Modifier.size(width = 34.dp, height = 44.dp), contentAlignment = Alignment.Center) {
+                    WallpaperLibraryControls(
+                        engine = engine,
+                        compact = true,
+                        isBusy = busy,
+                        busyIndicatorInk = ink
+                    )
                 }
             }
         }
     }
 }
 
-/**
- * Local offline MediaSession widget showing active playback info & transport controls.
- */
 @Composable
 fun MediaPlayerWidgetCard(
     snapshot: MediaPlaybackSnapshot,
@@ -1069,250 +942,67 @@ fun MediaPlayerWidgetCard(
     modifier: Modifier = Modifier
 ) {
     val haptics = rememberBoringHaptics()
-
-    ThemeWidgetSurface(
-        transparentBackground = transparentBackground,
-        isMoveSource = isMoveSource,
-        modifier = modifier
-    ) {
+    ThemeWidgetSurface(transparentBackground = transparentBackground, isMoveSource = isMoveSource, modifier = modifier) {
         val (ink, mutedInk) = resolveWidgetOverlayInk(BoringThemeTokens.surfaces, transparentBackground)
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            contentAlignment = Alignment.CenterStart
-        ) {
-            if (!snapshot.hasAccess) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clickable { onRequestNotificationAccess() },
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.MusicNote,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Media Player",
-                            style = MaterialTheme.typography.titleSmall.withOptionalWallpaperShadow(transparentBackground, ink),
-                            color = ink,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = "Tap to allow Notification Access",
-                            style = MaterialTheme.typography.bodySmall.withOptionalWallpaperShadow(transparentBackground, ink),
-                            color = mutedInk,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+        val fontScale = LocalDensity.current.fontScale * (MaterialTheme.typography.bodyMedium.fontSize.value / 14f).coerceAtLeast(0.8f)
+        BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
+            val availableWidth = maxWidth
+            val effectiveWidth = maxWidth / fontScale
+            val effectiveHeight = maxHeight / fontScale
+            val horizontal = effectiveWidth >= 280.dp && effectiveHeight < 145.dp
+            val tiny = effectiveHeight < 70.dp || effectiveWidth < 130.dp
+            val title = when {
+                !snapshot.hasAccess -> "Media Player"
+                !snapshot.hasActiveSession -> "Nothing playing"
+                else -> snapshot.title.ifBlank { snapshot.appLabel }
+            }
+            val subtitle = when {
+                !snapshot.hasAccess -> "Tap to allow notification access"
+                !snapshot.hasActiveSession -> "Start audio in a media app"
+                else -> snapshot.artist.ifBlank { if (snapshot.isPlaying) "Playing" else "Paused" }
+            }
+            val metadata: @Composable (Modifier) -> Unit = { contentModifier ->
+                Column(contentModifier.clickable {
+                    haptics.tap()
+                    if (!snapshot.hasAccess) onRequestNotificationAccess() else if (snapshot.hasActiveSession) onOpenSessionApp()
+                }.padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(title, style = MaterialTheme.typography.titleSmall, color = ink, fontWeight = FontWeight.SemiBold,
+                        maxLines = if (!tiny && effectiveHeight >= 140.dp) 2 else 1, overflow = TextOverflow.Ellipsis)
+                    if (!tiny) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = mutedInk,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            val transport: @Composable () -> Unit = {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (!tiny && availableWidth >= 168.dp) IconButton(onClick = { haptics.tap(); onSkipPrevious() }) {
+                        Icon(Icons.Outlined.SkipPrevious, "Previous track", tint = ink)
+                    }
+                    FilledTonalIconButton(onClick = { haptics.tap(); onTogglePlayPause() }, modifier = Modifier.size(48.dp)) {
+                        Icon(if (snapshot.isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                            if (snapshot.isPlaying) "Pause" else "Play", tint = ink)
+                    }
+                    if (!tiny && availableWidth >= 168.dp) IconButton(onClick = { haptics.tap(); onSkipNext() }) {
+                        Icon(Icons.Outlined.SkipNext, "Next track", tint = ink)
                     }
                 }
-            } else if (!snapshot.hasActiveSession) {
-                Row(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.MusicNote,
-                            contentDescription = null,
-                            tint = mutedInk,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Nothing Playing",
-                            style = MaterialTheme.typography.titleSmall.withOptionalWallpaperShadow(transparentBackground, ink),
-                            color = ink,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "Start audio in any media app",
-                            style = MaterialTheme.typography.bodySmall.withOptionalWallpaperShadow(transparentBackground, ink),
-                            color = mutedInk,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+            }
+            if (horizontal || tiny && effectiveHeight < 70.dp) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    metadata(Modifier.weight(1f))
+                    if (snapshot.hasActiveSession && snapshot.hasAccess) transport()
                 }
             } else {
-                val stackedVertical = maxHeight >= 112.dp && maxWidth < 250.dp
-                if (stackedVertical) {
-                    Column(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onOpenSessionApp() }
-                        ) {
-                            Text(
-                                text = snapshot.title,
-                                style = MaterialTheme.typography.titleSmall.withOptionalWallpaperShadow(transparentBackground, ink),
-                                color = ink,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = snapshot.artist,
-                                style = MaterialTheme.typography.bodySmall.withOptionalWallpaperShadow(transparentBackground, ink),
-                                color = mutedInk,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            IconButton(
-                                onClick = {
-                                    haptics.tap()
-                                    onSkipPrevious()
-                                },
-                                modifier = Modifier.size(38.dp)
-                            ) {
-                                Icon(Icons.Outlined.SkipPrevious, "Previous track", tint = ink)
-                            }
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
-                                modifier = Modifier
-                                    .size(42.dp)
-                                    .clip(CircleShape)
-                                    .clickable {
-                                        haptics.confirm()
-                                        onTogglePlayPause()
-                                    }
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = if (snapshot.isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
-                                        contentDescription = if (snapshot.isPlaying) "Pause" else "Play",
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                            }
-                            IconButton(
-                                onClick = {
-                                    haptics.tap()
-                                    onSkipNext()
-                                },
-                                modifier = Modifier.size(38.dp)
-                            ) {
-                                Icon(Icons.Outlined.SkipNext, "Next track", tint = ink)
-                            }
-                        }
-                    }
-                } else {
-                    Row(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clickable { onOpenSessionApp() }
-                        ) {
-                            Text(
-                                text = snapshot.title,
-                                style = MaterialTheme.typography.titleSmall.withOptionalWallpaperShadow(transparentBackground, ink),
-                                color = ink,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = snapshot.artist,
-                                style = MaterialTheme.typography.bodySmall.withOptionalWallpaperShadow(transparentBackground, ink),
-                                color = mutedInk,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            IconButton(
-                                onClick = {
-                                    haptics.tap()
-                                    onSkipPrevious()
-                                },
-                                modifier = Modifier.size(36.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.SkipPrevious,
-                                    contentDescription = "Previous track",
-                                    tint = ink,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .clip(CircleShape)
-                                    .clickable {
-                                        haptics.confirm()
-                                        onTogglePlayPause()
-                                    }
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = if (snapshot.isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
-                                        contentDescription = if (snapshot.isPlaying) "Pause" else "Play",
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            }
-                            IconButton(
-                                onClick = {
-                                    haptics.tap()
-                                    onSkipNext()
-                                },
-                                modifier = Modifier.size(36.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.SkipNext,
-                                    contentDescription = "Next track",
-                                    tint = ink,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        }
-                    }
+                Column(Modifier.widthIn(max = 360.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(if (effectiveHeight >= 160.dp) 20.dp else 8.dp)) {
+                    metadata(Modifier.fillMaxWidth())
+                    if (snapshot.hasActiveSession && snapshot.hasAccess) transport()
                 }
             }
         }
     }
 }
 
-/**
- * Today's local foreground screen time vs daily target budget widget powered by UsageStatsRepository,
- * displaying all tracked apps in a scrollable breakdown matching Focus Mode.
- */
 @Composable
 fun ScreenTimeWidgetCard(
     config: ScreenTimeWidgetConfig,
@@ -1350,7 +1040,7 @@ fun ScreenTimeWidgetCard(
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             contentAlignment = Alignment.CenterStart
         ) {
-            val boxMaxHeight = maxHeight
+            val boxMaxHeight = maxHeight / (LocalDensity.current.fontScale * (MaterialTheme.typography.bodyMedium.fontSize.value / 14f).coerceAtLeast(0.8f))
             when (usageState) {
                 is UsageSummaryState.PermissionRequired -> {
                     Row(
@@ -1424,7 +1114,16 @@ fun ScreenTimeWidgetCard(
                     val barColor = if (overBudget) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
                     val compactSingleRow = boxMaxHeight < 108.dp
 
-                    Column(
+                    if (boxMaxHeight < 70.dp) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(usedText, style = MaterialTheme.typography.titleMedium,
+                            color = ink, fontWeight = FontWeight.Bold, maxLines = 1,
+                            modifier = Modifier.weight(1f).semantics {
+                                contentDescription = "$usedText used today, goal $goalText. Tap for app details"
+                            })
+                        IconButton(onClick = { haptics.tap(); onRefreshUsage() }) {
+                            Icon(Icons.Outlined.Refresh, "Refresh usage", tint = mutedInk)
+                        }
+                    } else Column(
                         modifier = Modifier.fillMaxSize(),
                         verticalArrangement = Arrangement.spacedBy(if (compactSingleRow) 4.dp else 7.dp)
                     ) {

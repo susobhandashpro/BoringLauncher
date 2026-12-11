@@ -38,7 +38,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalHapticFeedback
+import com.susobhandash.boringlauncher.ui.theme.rememberBoringHaptics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.susobhandash.boringlauncher.core.model.GridSpec
@@ -67,7 +67,7 @@ fun DraggablePlacementBox(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
-    val haptic = LocalHapticFeedback.current
+    val haptic = rememberBoringHaptics()
     var coords by remember { mutableStateOf<LayoutCoordinates?>(null) }
 
     val latestHoldArmed by rememberUpdatedState(onHoldArmed)
@@ -112,7 +112,7 @@ fun DraggablePlacementBox(
 
                     if (abortedBeforeLongPress || !timedOut) return@awaitEachGesture
 
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    haptic.longPress()
                     latestHoldArmed(true)
                     latestHoldStart()
                     var dragging = false
@@ -184,7 +184,7 @@ fun EdgeResizeOverlay(
     onResizeBounds: (newCol: Int, newRow: Int, newSpanCols: Int, newSpanRows: Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val haptic = LocalHapticFeedback.current
+    val haptic = rememberBoringHaptics()
     val currentPlacement by rememberUpdatedState(placement)
     val latestResize by rememberUpdatedState(onResizeBounds)
     val borderColor = MaterialTheme.colorScheme.primary
@@ -217,7 +217,7 @@ fun EdgeResizeOverlay(
                 val p = currentPlacement
                 val nextCols = (p.spanCols + stepDelta).coerceIn(1, grid.columns - p.column)
                 if (nextCols != p.spanCols) {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    haptic.dragTick()
                     latestResize(p.column, p.row, nextCols, p.spanRows)
                 }
             }
@@ -234,7 +234,7 @@ fun EdgeResizeOverlay(
                 val nextCol = (p.column + stepDelta).coerceIn(0, rightEdge - 1)
                 val nextCols = rightEdge - nextCol
                 if (nextCol != p.column || nextCols != p.spanCols) {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    haptic.dragTick()
                     latestResize(nextCol, p.row, nextCols, p.spanRows)
                 }
             }
@@ -249,7 +249,7 @@ fun EdgeResizeOverlay(
                 val p = currentPlacement
                 val nextRows = (p.spanRows + stepDelta).coerceIn(1, grid.rows - p.row)
                 if (nextRows != p.spanRows) {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    haptic.dragTick()
                     latestResize(p.column, p.row, p.spanCols, nextRows)
                 }
             }
@@ -266,7 +266,7 @@ fun EdgeResizeOverlay(
                 val nextRow = (p.row + stepDelta).coerceIn(0, bottomEdge - 1)
                 val nextRows = bottomEdge - nextRow
                 if (nextRow != p.row || nextRows != p.spanRows) {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    haptic.dragTick()
                     latestResize(p.column, nextRow, p.spanCols, nextRows)
                 }
             }

@@ -48,7 +48,8 @@ data class GridSpec(
         const val DEFAULT_PAGE_COUNT = 2
         const val PHONE_DOCK_CAPACITY = 5
         const val TABLET_DOCK_CAPACITY = 8
-        const val MAX_TABLET_DOCK = 8
+        const val MAX_PHONE_DOCK = 8
+        const val MAX_TABLET_DOCK = 11
     }
 }
 
@@ -91,5 +92,10 @@ object DeviceProfileDefaults {
     fun defaultGridFor(formFactor: DeviceFormFactor): GridSpec = when (formFactor) {
         DeviceFormFactor.PHONE -> defaultPhoneGrid
         DeviceFormFactor.TABLET -> defaultTabletGrid
+    }
+
+    fun maxDockFor(formFactor: DeviceFormFactor): Int = when (formFactor) {
+        DeviceFormFactor.PHONE -> GridSpec.MAX_PHONE_DOCK
+        DeviceFormFactor.TABLET -> GridSpec.MAX_TABLET_DOCK
     }
 }

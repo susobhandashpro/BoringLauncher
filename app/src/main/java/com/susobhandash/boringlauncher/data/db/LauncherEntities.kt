@@ -95,7 +95,8 @@ enum class BuiltinWidgetType(
 enum class FolderCoverStyle(val displayName: String) {
     PREVIEW_GRID("App Preview"),
     GLYPH("Minimalist Glyph"),
-    CUSTOM_ICON("App Icon Cover")
+    CUSTOM_ICON("App Icon Cover"),
+    ROTARY_DIAL("Rotary Dial")
 }
 
 /**

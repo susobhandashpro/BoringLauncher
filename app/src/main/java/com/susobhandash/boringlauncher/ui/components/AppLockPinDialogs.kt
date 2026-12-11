@@ -102,7 +102,7 @@ fun AppLockPinUnlockDialog(
                 haptics.confirm()
                 onUnlocked(grantMode)
             } else {
-                haptics.longPress()
+                haptics.reject()
                 pinInput = ""
                 errorText = "Incorrect PIN. Try again."
             }

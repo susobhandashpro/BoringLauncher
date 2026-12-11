@@ -123,3 +123,12 @@ FG-01–FG-05 replace the rejected Builds14–15 smoke treatment with prepared d
 ### Main integration — 2026-12-09
 
 Merged owner-approved Frosted branch `fix/stable-frosted-material` into `main` with a merge commit. Implementation commit: `a7bbfe4` (`Fix Frosted glass material and synchronize wallpaper contrast`). Current baseline: v0.6.7/code16. Documentation synchronized; final installed artifact identity unchanged. Tests/lint and controlled automatic-rotation coverage remain deferred as documented. Owner authorized the subsequent push to origin/main. No APKs, signing material, personal captures or local reference images included.
+## NP-08 patch — v0.6.8 / code16 (2026-12-10)
+
+**Status:** Implemented, same-key incremental install completed, owner accepted the light-glass improvement and authorized branch commit/push. VersionCode16 retained explicitly. Supplied current examples support owner acceptance; old image5 excluded. No new tests/lint, formal release publication or main merge in this handoff. Main baseline remains v0.6.7/code16. Next-build NP01–NP07 remain planned/unimplemented; wallpaper-flicker review remains conditional and separate.
+
+## v0.7.0 Build17 — NP01–NP07 polish and settings (2026-12-10)
+
+Implementation complete on `feat/launcher-polish-settings` from the accepted NP08 patch; signed Release review APK assembled; package identity/signature/four ABIs/no added permissions verified. Covers responsive builtin widgets, coherent feedback, inline wallpaper status, favourites/Previous, gesture continuity and a dedicated full-screen settings route/app icon. Existing themes and NP08 glass retained. Installation and all testing/runtime acceptance are deferred; no commit, push, main merge or publication requested. Main and the installed phone package are unchanged. See [NEXT-BUILD-CHECKLIST.md](NEXT-BUILD-CHECKLIST.md) for implementation details and pending scenarios; [PHASE-LOG.md](PHASE-LOG.md) will hold the final package identity.
+
+Final Build17 APK: `.artifacts/np01-07-polish/BoringLauncher-v0.7.0-build17-review.apk`; 54148878 bytes; SHA256 `7D6ACF9D118EDE651853C04EDA409C04C139632AC088461F95FA087C5A19BE90`. Installation/testing deferred. Detailed package evidence: [PHASE-LOG.md](PHASE-LOG.md).

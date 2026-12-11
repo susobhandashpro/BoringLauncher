@@ -72,6 +72,7 @@ private data class PendingWidgetRequest(
  */
 class MainActivity : ComponentActivity() {
 
+    private val settingsEntryRequested = mutableStateOf(false)
     private val resumeCheckTrigger = mutableStateOf(0)
     private var pendingWidgetBind: PendingWidgetRequest? = null
     private var pendingWidgetConfigure: PendingWidgetRequest? = null
@@ -79,6 +80,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        settingsEntryRequested.value = intent?.component?.className?.endsWith(".LauncherSettings") == true
 
         val app = application as BoringApplication
         val preferencesRepository = app.preferencesRepository
@@ -472,7 +474,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            if (preferences.launcherMode == LauncherMode.MINIMAL) {
+            if (preferences.launcherMode == LauncherMode.MINIMAL && !settingsEntryRequested.value) {
                 MinimalTheme(
                     appearance = preferences.minimal.appearance,
                     reducedEffects = preferences.reducedEffects,
@@ -622,6 +624,8 @@ class MainActivity : ComponentActivity() {
                     showHomeLabels = preferences.showHomeLabels
                 ) {
                     HomeShellScreen(
+                        openSettingsFromEntry = settingsEntryRequested.value,
+                        onSettingsEntryClosed = { settingsEntryRequested.value = false },
                         preferences = preferences,
                         appsRepository = appsRepository,
                         workspaceRepository = workspaceRepository,
@@ -700,6 +704,9 @@ class MainActivity : ComponentActivity() {
                         },
                         onSelectDrawerViewMode = { mode ->
                             scope.launch { preferencesRepository.setDrawerViewMode(mode) }
+                        },
+                        onSelectDrawerFolderPreviewGrid = { grid ->
+                            scope.launch { preferencesRepository.setDrawerFolderPreviewGrid(grid) }
                         },
                         onSelectLastDrawerCategory = { categoryId ->
                             scope.launch { preferencesRepository.setLastDrawerCategoryId(categoryId) }
@@ -932,6 +939,8 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (intent.component?.className?.endsWith(".LauncherSettings") == true) settingsEntryRequested.value = true
+        else if (intent.hasCategory(Intent.CATEGORY_HOME)) settingsEntryRequested.value = false
         handleApplyThemeIntent(intent)
     }
 

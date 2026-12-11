@@ -82,6 +82,7 @@ fun WidgetStackCard(
     onLockFromWidget: () -> Unit,
     onEditScribble: (Long) -> Unit,
     onPickPhotoSliderFolderForStackItem: (Long) -> Unit,
+    onPersistPhotoSliderStackPosition: (Long, Int, String?) -> Unit = { _, _, _ -> },
     onNextWallpaper: () -> Unit,
     onRequestNotificationAccess: () -> Unit,
     onOpenMediaSessionApp: () -> Unit,
@@ -272,12 +273,16 @@ fun WidgetStackCard(
                                 BuiltinWidgetType.PHOTO_SLIDER -> PhotoSliderWidgetCard(
                                     config = PhotoSliderConfig.parse(childConfigJson),
                                     isMoveSource = false,
+                                    sliderKey = "stack_${item.id}",
                                     onChooseFolder = {
                                         if (inMoveMode) {
                                             onSelectMoveTarget()
                                         } else {
                                             onPickPhotoSliderFolderForStackItem(item.id)
                                         }
+                                    },
+                                    onPersistPosition = { idx, uri ->
+                                        onPersistPhotoSliderStackPosition(item.id, idx, uri)
                                     },
                                     modifier = Modifier.fillMaxSize()
                                 )

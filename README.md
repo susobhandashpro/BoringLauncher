@@ -8,7 +8,8 @@ Minimalist, privacy-first, deeply customizable **Android 14+ (API 34+)** launche
 
 - **Package:** `com.susobhandash.boringlauncher`
 - **Minimum Android:** Android 14 (API 34) · **Target:** API 36 · **Compile:** API 37
-- **Current Build:** `v0.6.7` — Build `16`
+- **Current release build:** `v0.8.0` — Build `18` (`55/55` unit tests + `lintVitalRelease` + signed Release APK verified on-device by owner and merged into `main`).
+- **Source integration:** `feat/launcher-polish-settings` merged into `main` and pushed to `origin/main`.
 - **Privacy Stance:** Zero `INTERNET` permission, zero analytics/telemetry, zero location permissions.
 
 > Live handoff, tech stack details, and backlog: [PROJECT.md](./PROJECT.md) · [NEXT-BUILD-CHECKLIST.md](./docs/NEXT-BUILD-CHECKLIST.md) · [PHASE-LOG.md](./docs/PHASE-LOG.md)
@@ -20,7 +21,7 @@ Minimalist, privacy-first, deeply customizable **Android 14+ (API 34+)** launche
 ### Regular Home, Folders, Shelf & Drawer
 - **Adaptive Phone & Tablet Grids:** Independent grid density (up to `12` rows on phones / `14` rows on tablets) and dock slots per form factor, plus up to 8 Home pages with cross-page drag-and-drop, immediate long-press quick options across Home & Dock, **browser pinned shortcuts** (`CONFIRM_PIN_SHORTCUT`), and 4-edge live widget/folder resizing.
 - **Modular Left Shelf (`-1` Page):** Toggleable cards for Calendar Agenda (`READ_CALENDAR` opt-in), Notification Previews, Shelf Scribble Notes, Battery/Storage & Quick Controls, Recent Apps, and resizable/reorderable 3rd-party `AppWidgetHost` slots.
-- **Expandable Folders:** Hero open/close transitions, dual sizing (Home footprint + popup grid), custom cover glyphs/app-icon covers, and distinct `Circle`, `Rounded`, `Pill`, `Squircle`, `Chamfer`, and `Crisp` folder shapes.
+- **Expandable Folders:** Hero open/close transitions, dual sizing (Home footprint + popup grid), custom cover glyphs/app-icon covers/interactive **Rotary Dial**, and 12 folder shapes (`Rounded`, `Squircle`, `Circle`, `Soft Pill`, `Teardrop`, `Pebble`, `Clover`, `Arch`, `Scallop`, `Hexagon`, `Chamfer`, `Crisp`).
 - **Smart App Drawer:** Pull-down-to-close `A–Z` list with curved C1-continuous floating alphabet scrub rail, bottom-anchored `Categories` tab with 48 searchable Material category icons, horizontal pager category swipe, batch category organizer, hidden apps list, and **Android 15+ Private Space** integration.
 - **5 Visual Surface Styles:** **Minimalist**, **Material** (flat M3), **Fluid Expressive**, **Frosted** (wallpaper-backed translucent glass + live window blur), and **Neon** (6 HSV-derived glow presets).
 - **Icon Packs & Typography:** ADW/Nova/Apex/Launcher icon pack discovery (including Icon Pack Studio), separate Home vs. Drawer icon packs, `Montserrat` + `Poppins` pre-bundled, and local `.ttf`/`.otf` custom font import.
@@ -28,7 +29,7 @@ Minimalist, privacy-first, deeply customizable **Android 14+ (API 34+)** launche
 ### Built-In Widgets & Swipeable Widget Stack
 - **9 Theme-Synced Built-In Widgets** (all supporting `Transparent Background`):
   - **Search:** Theme-synced search bar that hands off queries directly to your default browser (`Google`, `DuckDuckGo`, `Startpage`, `Bing`).
-  - **Clock:** 10 Digital + 9 Analog faces (`Split Bar`, `Big Stack`, `Retro 7-Seg`, `Pop Sticker`, `Cyber HUD`, `Dayline`, quirky `Bold Day`, `Soft Digits`, Pixel-style `Bubble Time`, `Handwritten`, `Swiss Dial`, `Pure Dot`, `Bauhaus Pop`, `Disco Gold`, `Aero Chrono`, `Bold Dial`, `Orbit Pop`, `Jelly Bloom`, `Memphis Pop`).
+  - **Clock:** 10 Digital + 15 Analog faces (`Split Bar`, `Big Stack`, `Retro 7-Seg`, `Pop Sticker`, `Cyber HUD`, `Dayline`, quirky `Bold Day`, `Soft Digits`, Pixel-style `Bubble Time`, `Handwritten`, `Swiss Dial`, `Pure Dot`, `Bauhaus Pop`, `Disco Gold`, `Aero Chrono`, `Bold Dial`, `Orbit Pop`, `Jelly Bloom`, `Memphis Pop`, `Cushion Chrono`, `Rams Dial`, `Chrono Rings`, `Eclipse Dial`, `Skeleton Pulse`, `Radar Sweep`).
   - **Quick Actions:** Hardware Torch, Android Settings, Device Admin Screen Lock.
   - **Scribble Pad:** Typed notes persisted locally in Room across reboots.
   - **Photo Slider:** Resizable photo slideshow (`Fade`, `Slide`, `Zoom Drift`, `0s Manual` or interval autoplay, double-tap system viewer).
@@ -175,3 +176,17 @@ Reduced stacked smoke opacity and corrected ambient RGB contrast calculations so
 ## Build16 — Diffused glass material
 
 Frosted now prepares a soft, wallpaper-coloured material with per-pixel luminosity control and one wallpaper-wide foreground treatment. Bright wallpaper uses pearl glass/dark text; dark wallpaper uses light ink, without individual cards flipping on movement. Text is shadow-free. Source images, prepared variants, palette and applied home dim update coherently for wallpaper and dim changes. Signed v0.6.7/code16 installed in place on primary profile; current bright screen inspected and owner accepted the result; merged into main on 2026-12-09. Broader automatic-rotation checks and automated coverage remain deferred; no Build16 tests/lint run. Usage unchanged; see PHASE-LOG for exact evidence.
+## NP-08 accepted patch — v0.6.8 / code16
+
+Light Frosted glass preserves more wallpaper colour with reduced white lifting/film and stronger dark secondary text. Accepted dark-glass treatment is unchanged. Same-key signed trial installed incrementally on primary profile; build code16 retained explicitly at owner request. Owner accepted the light-glass improvement on 2026-12-10 and authorized commit/push. No tests/lint or formal release publication; see PHASE-LOG.md for artifact evidence. Next-build wishlist features remain unimplemented.
+
+## v0.7.0 Build17 — Review package
+
+NP01–NP07 now implement measured compact widgets, consistent native feedback, in-widget wallpaper completion, private favourites/Previous, interruptible drawer/folder gestures, and a BoringLauncher app icon opening full-screen category/detail settings. Accepted NP08 glass is retained. Installation, tests/lint and runtime acceptance remain deferred; source is uncommitted and has not been pushed or merged. Details and owner acceptance scenarios: [next-build checklist](docs/NEXT-BUILD-CHECKLIST.md).
+
+Final Build17 APK: `.artifacts/np01-07-polish/BoringLauncher-v0.7.0-build17-review.apk`; 54148878 bytes; SHA256 `7D6ACF9D118EDE651853C04EDA409C04C139632AC088461F95FA087C5A19BE90`.
+Updated Build17 follow-up APK (wallpaper previews/Previous fix + Drawer `Folders` mode): `app/build/outputs/apk/release/BoringLauncher.apk`; 54329102 bytes; SHA256 `00F5D5314BE34720CBCE090231E8B3694D7C78EF3CBFBEE069CB8AC411DF84AA`. Owner install/testing pending. Detailed package evidence: [PHASE-LOG.md](docs/PHASE-LOG.md).
+
+## v0.8.0 Build 18 — Dock Expansion, Photo Slider Fixes, 6 Analog Clocks, Android Folder Shapes, Rotary Dial & Shelf Live Stats
+
+Adds 8-slot Phone / 11-slot Tablet dock limits, Photo Slider runtime/persisted index + anti-flicker + `25% / 50% / 25%` tap zones, Next Wallpaper layout fix, 6 new analog clocks, 6 Android-inspired folder shapes, interactive `Rotary Dial` folder mode, and Shelf Battery icon + `free/total GB` storage + live Used RAM readout. `55/55` unit tests (`16` suites), `lintVitalRelease`, and signed Release APK (`54,411,026` bytes, SHA-256 `7B049DA1E455B8A44AD1360739ED06EDDF1031ECC69DE52419285EF7087A3A27`) passed; owner-verified on device and merged into `main`.

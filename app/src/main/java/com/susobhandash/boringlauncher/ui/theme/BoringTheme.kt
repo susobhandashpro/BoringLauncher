@@ -174,15 +174,15 @@ object BoringThemeTokens {
 fun frostedSurfaceTokens(polarity: FrostedGlassPolarity): BoringSurfaceTokens = when (polarity) {
     FrostedGlassPolarity.LIGHT_GLASS -> BoringSurfaceTokens(
         style = SurfaceStyle.FROSTED,
-        dockContainer = Color(0x9EF2F5FC),
+        dockContainer = Color(0x1AF2F5FC),
         dockBorder = Color(0x33141822),
-        cardContainer = Color(0xA8F3F6FD),
+        cardContainer = Color(0x1AF3F6FD),
         cardBorder = Color(0x30141822),
         slotOutline = Color(0x38141822),
-        badgeContainer = Color(0xB8F8FAFF),
+        badgeContainer = Color(0x30F8FAFF),
         badgeContent = Color(0xFF141822),
         contentOnOverlay = Color(0xFF141822),
-        mutedOnOverlay = Color(0xFF3E4759)
+        mutedOnOverlay = Color(0xFF20252B)
     )
 
     FrostedGlassPolarity.DARK_GLASS -> BoringSurfaceTokens(
@@ -208,18 +208,18 @@ fun frostedLightAccentColors(): ColorScheme = lightColorScheme(
     onPrimary = Color(0xFFFFFFFF),
     primaryContainer = Color(0xFFE4E5EA),
     onPrimaryContainer = Color(0xFF1A1B1F),
-    secondary = Color(0xFF3E4759),
+    secondary = Color(0xFF20252B),
     onSecondary = Color(0xFFFFFFFF),
     secondaryContainer = Color(0xFFDCE4F4),
     onSecondaryContainer = Color(0xFF141822),
-    tertiary = Color(0xFF475569),
+    tertiary = Color(0xFF20252B),
     onTertiary = Color(0xFFFFFFFF),
     tertiaryContainer = Color(0xFFE3E8F2),
     onTertiaryContainer = Color(0xFF141822),
     surface = Color(0xFFF8FAFF),
     onSurface = Color(0xFF141822),
     surfaceVariant = Color(0xFFECEEF4),
-    onSurfaceVariant = Color(0xFF3E4759),
+    onSurfaceVariant = Color(0xFF20252B),
     surfaceContainerHigh = Color(0xFFE7ECF6),
     outline = Color(0xFF7B8494),
     outlineVariant = Color(0xFFC8CEDB),

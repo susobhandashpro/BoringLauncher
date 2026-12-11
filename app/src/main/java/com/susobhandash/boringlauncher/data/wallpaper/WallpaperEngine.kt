@@ -37,6 +37,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicLong
@@ -67,10 +68,83 @@ data class FrostedWallpaperSnapshot(
     val materialScrimAlpha: Float = 0f
 )
 
+data class WallpaperWidgetAction(val busy: Boolean = false, val message: String? = null)
+
 class WallpaperEngine(
     private val context: Context,
     private val preferencesRepository: LauncherPreferencesRepository
 ) {
+    val library = WallpaperLibrary(context)
+    private val widgetActionMutex = Mutex()
+    private val _widgetAction = MutableStateFlow(WallpaperWidgetAction())
+    val widgetAction = _widgetAction.asStateFlow()
+
+    /** Widget actions share one busy guard and report success inside all Next tiles. */
+    suspend fun performWidgetAction(action: suspend () -> Result<String>): Result<String> {
+        if (!widgetActionMutex.tryLock()) return Result.failure(IllegalStateException("Wallpaper change in progress"))
+        return backdropScope.async {
+            try {
+                _widgetAction.value = WallpaperWidgetAction(busy = true)
+                val result = try { action() } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                    catch (error: Exception) { Result.failure(error) }
+                _widgetAction.value = WallpaperWidgetAction(message = result.getOrNull()?.let { "Applied" })
+                if (result.isSuccess) backdropScope.launch {
+                    val shown = _widgetAction.value
+                    delay(2200)
+                    if (_widgetAction.value === shown) _widgetAction.value = WallpaperWidgetAction()
+                }
+                result
+            } finally {
+                if (_widgetAction.value.busy) _widgetAction.value = WallpaperWidgetAction()
+                widgetActionMutex.unlock()
+            }
+        }.await()
+    }
+
+    suspend fun applyPreviousWallpaper(): Result<String> {
+        library.load()
+        val id = library.state.value.previousId ?: return Result.failure(IllegalStateException("No previous applied wallpaper yet"))
+        return applySavedWallpaper(id)
+    }
+
+    suspend fun applySavedWallpaper(id: String): Result<String> = withContext(Dispatchers.IO) {
+        applyMutex.withLock {
+            runCatching {
+                val prefs = preferencesRepository.preferences.first()
+                val (bitmap, title) = library.decode(id)
+                try {
+                    val manager = WallpaperManager.getInstance(context)
+                    val flags = when (prefs.wallpaperTarget) {
+                        WallpaperTarget.HOME -> WallpaperManager.FLAG_SYSTEM
+                        WallpaperTarget.LOCK -> WallpaperManager.FLAG_LOCK
+                        WallpaperTarget.BOTH -> WallpaperManager.FLAG_SYSTEM or WallpaperManager.FLAG_LOCK
+                    }
+                    val home = flags and WallpaperManager.FLAG_SYSTEM != 0
+                    if (home) lastInternalApplyRealtimeMs = SystemClock.elapsedRealtime()
+                    val directId = manager.setBitmap(bitmap, null, true, flags)
+                    val trackedId = runCatching {
+                        manager.getWallpaperId(if (home) WallpaperManager.FLAG_SYSTEM else WallpaperManager.FLAG_LOCK)
+                    }.getOrDefault(directId).let { if (it > 0) it else directId }
+                    if (home) {
+                        lastInternalApplyRealtimeMs = SystemClock.elapsedRealtime()
+                        if (trackedId > 0) lastAppliedWallpaperId = trackedId
+                    }
+                    preferencesRepository.recordWallpaperApplied(prefs.wallpaperLastSlot, prefs.wallpaperLastIndex,
+                        System.currentTimeMillis(), trackedId.takeIf { home && it > 0 })
+                    if (home) {
+                        runCatching { cacheFrostedBackdrop(bitmap) }.onFailure { purgeFrostedBackdropCache() }
+                        updateAmbientColorsFrom(runCatching { manager.getWallpaperColors(WallpaperManager.FLAG_SYSTEM) }.getOrNull())
+                        publishFrostedSnapshot()
+                    }
+                    // Restored JPEG is already the saved image: keep its stable identity.
+                    val historyFailure = runCatching { library.recordRestored(id, trackedId, flags) }.exceptionOrNull()
+                    if (historyFailure != null) runCatching { library.invalidateHistory() }
+                    "Applied $title" + (historyFailure?.let { " • History unavailable: ${it.message}" } ?: "")
+                } finally { bitmap.recycle() }
+            }
+        }
+    }
+
     private val wallpaperRequests = AtomicLong(0L)
     private val _frostedSnapshot = MutableStateFlow(FrostedWallpaperSnapshot())
     val frostedSnapshot: StateFlow<FrostedWallpaperSnapshot> = _frostedSnapshot.asStateFlow()
@@ -100,6 +174,7 @@ class WallpaperEngine(
     private val applyMutex = Mutex()
     private val previewMutex = Mutex()
     private val backdropScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    init { backdropScope.launch { library.load() } }
     private val _frostedBackdrop = MutableStateFlow<ImageBitmap?>(null)
     val frostedBackdrop: StateFlow<ImageBitmap?> = _frostedBackdrop.asStateFlow()
     private val _nextWallpaperPreview = MutableStateFlow<ImageBitmap?>(null)
@@ -510,24 +585,23 @@ class WallpaperEngine(
             }
 
             // Update persisted state & Frosted backdrop strictly AFTER setBitmap succeeds.
-            if (flags and WallpaperManager.FLAG_SYSTEM != 0) {
+            val home = flags and WallpaperManager.FLAG_SYSTEM != 0
+            val directSetId = applied.getOrDefault(0)
+            val trackedId = runCatching {
+                wallpaperManager.getWallpaperId(
+                    if (home) WallpaperManager.FLAG_SYSTEM else WallpaperManager.FLAG_LOCK
+                )
+            }.getOrDefault(directSetId).let { if (it > 0) it else directSetId }
+            if (home) {
                 lastInternalApplyRealtimeMs = SystemClock.elapsedRealtime()
-                val directSetId = applied.getOrDefault(0)
-                val newSystemId = if (directSetId > 0) {
-                    directSetId
-                } else {
-                    runCatching {
-                        wallpaperManager.getWallpaperId(WallpaperManager.FLAG_SYSTEM)
-                    }.getOrDefault(-1)
-                }
-                if (newSystemId > 0) {
-                    lastAppliedWallpaperId = newSystemId
+                if (trackedId > 0) {
+                    lastAppliedWallpaperId = trackedId
                 }
                 preferencesRepository.recordWallpaperApplied(
                     slot = pick.slotTag,
                     index = pick.indexInPool,
                     appliedAtEpochMs = nowMs,
-                    systemWallpaperId = newSystemId.takeIf { it > 0 }
+                    systemWallpaperId = trackedId.takeIf { it > 0 }
                 )
                 runCatching { cacheFrostedBackdrop(bitmap) }.onFailure { purgeFrostedBackdropCache() }
                 updateAmbientColorsFrom(
@@ -542,6 +616,8 @@ class WallpaperEngine(
                 )
             }
             if (prefs.wallpaperTarget != WallpaperTarget.LOCK) publishFrostedSnapshot()
+            val historyFailure = runCatching { library.recordApplied(bitmap, pick.candidate.displayName, trackedId, flags) }.exceptionOrNull()
+            if (historyFailure != null) runCatching { library.invalidateHistory() }
             bitmap.recycle()
 
             val updatedPrefs = prefs.copy(
@@ -556,7 +632,7 @@ class WallpaperEngine(
                 }
             }
 
-            Result.success("Applied ${pick.candidate.displayName}")
+            Result.success("Applied ${pick.candidate.displayName}" + (historyFailure?.let { " • History unavailable: ${it.message}" } ?: ""))
         }
     }
 
@@ -765,6 +841,15 @@ class WallpaperEngine(
                     (SystemClock.elapsedRealtime() - lastInternalApplyRealtimeMs).coerceAtLeast(0L)
                 } else {
                     Long.MAX_VALUE
+                }
+                // Sidecar library only: never favourite an old copied image as a new external wallpaper.
+                if (elapsedSinceInternal > 12_000L) {
+                    runCatching {
+                        library.reconcileSystemIds(
+                            currentSystemId,
+                            wm.getWallpaperId(WallpaperManager.FLAG_LOCK)
+                        )
+                    }
                 }
                 val isMuzeiLiveWallpaper = runCatching {
                     wm.wallpaperInfo?.packageName == MUZEI_PACKAGE

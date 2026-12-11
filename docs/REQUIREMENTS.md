@@ -149,3 +149,12 @@ Status: implemented, Release-installed and owner-approved for main integration.
 - **FG-05 — Evidence:** Signed Release build/package/signature/primary-profile install and focused current-screen inspection completed. Owner accepted the result and authorized merge. Broad rotation validation and automated solver/material tests remain deferred; no universal wallpaper acceptance is claimed.
 
 Exact material constraints and reference mapping are recorded in AGENTS.md and docs/NEXT-BUILD-CHECKLIST.md. Latest artifact evidence is in docs/PHASE-LOG.md.
+## NP-08 — Light-glass translucency correction (2026-12-10)
+
+Implemented and owner-accepted in v0.6.8/code16 on `fix/light-frost-translucency`. Preserve blurred wallpaper colour/shape in the light treatment with dark crisp text, no shadows, and no change to accepted dark glass. Shared light brightness floor .28 and .008 film are paired with stronger #20252B secondary/tertiary ink and thinner light decoration/container/fallback layers. Renderer and residual veil use the same floor so contrast protection does not re-whiten the material. Keep automatic source/dim/snapshot handling and all unrelated functionality unchanged.
+
+Owner requested code16 retained for the patch; source commit/push authorized after visual review. Formal release/main merge not requested in this handoff. Earlier deferred automated coverage remains deferred. NP01–NP07 are planned requirements, not implemented by NP-08. See NEXT-BUILD-CHECKLIST and PHASE-LOG for the acceptance record and exclusion of old screenshot5.
+
+## NP01–NP07 implementation status — 2026-12-10
+
+Implemented for v0.7.0/code17; runtime acceptance is pending. Measured compact widgets and font-scale breakpoints; semantic haptics and restrained press responses; inline Next completion/errors; local favourites and Previous; interruptible drawer/folder/Back progress; discoverable launcher-settings icon; full-screen category/detail settings with retained handlers and build footer last. Existing nine category names reuse the control grouping; no new visual palette. Private image history is bounded to current/previous plus24 favourites within64MiB and excluded from JSON backup. External ID changes invalidate unavailable current history while retaining favourites. Preserve accepted NP08, existing data, offline permissions and usage calculations. Installation, tests/lint, commit/push/merge are deferred. Full decisions and pending acceptance: [NEXT-BUILD-CHECKLIST.md](NEXT-BUILD-CHECKLIST.md).
