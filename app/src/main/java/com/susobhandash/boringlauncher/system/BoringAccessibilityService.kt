@@ -16,7 +16,7 @@ import com.susobhandash.boringlauncher.core.model.ScreenLockBackend
 import com.susobhandash.boringlauncher.core.model.ScreenLockPlanner
 
 /**
- * Optional AccessibilityService kept strictly for notification-shade swipe fallback on ROMs
+ * Optional AccessibilityService for owner-selected capsule overlay rendering and notification-shade swipe fallback on ROMs
  * that block `StatusBarManager.expandNotificationsPanel()`. Screen lock uses Device Admin instead.
  * Never reads screen content or monitors app windows.
  */
@@ -25,6 +25,7 @@ class BoringAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         activeInstance = this
+        com.susobhandash.utilities.capsule.CapsuleRuntime.attachAccessibility(this)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
@@ -32,6 +33,7 @@ class BoringAccessibilityService : AccessibilityService() {
     override fun onInterrupt() = Unit
 
     override fun onUnbind(intent: Intent?): Boolean {
+        com.susobhandash.utilities.capsule.CapsuleRuntime.detachAccessibility(this)
         if (activeInstance === this) {
             activeInstance = null
         }
@@ -39,6 +41,7 @@ class BoringAccessibilityService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        com.susobhandash.utilities.capsule.CapsuleRuntime.detachAccessibility(this)
         if (activeInstance === this) {
             activeInstance = null
         }

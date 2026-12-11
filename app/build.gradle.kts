@@ -14,8 +14,8 @@ android {
         applicationId = "com.susobhandash.boringlauncher"
         minSdk = 34
         targetSdk = 36
-        versionCode = 20
-        versionName = "0.9.1"
+        versionCode = 29
+        versionName = "0.9.10"
     }
 
     buildFeatures {

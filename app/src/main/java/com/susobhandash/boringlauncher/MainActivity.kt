@@ -625,6 +625,7 @@ class MainActivity : ComponentActivity() {
                     fontScale = preferences.fontScale,
                     showHomeLabels = preferences.showHomeLabels
                 ) {
+                    CapsuleAppearanceBridge()
                     HomeShellScreen(
                         openSettingsFromEntry = settingsEntryRequested.value,
                         onSettingsEntryClosed = { settingsEntryRequested.value = false },

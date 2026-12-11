@@ -39,6 +39,9 @@ fun UtilitySettings(onAddWidget: () -> Unit = {}) {
     var message by remember { mutableStateOf<String?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
     val prefs=remember { CapsuleRuntime.prefs(context) }
+    val hostRevision by CapsuleRuntime.hostRevision.collectAsState()
+    val accessReady=remember(hostRevision){CapsuleRuntime.hasAccessibilityHost()}
+    var cameraInteraction by remember { mutableStateOf(prefs.getBoolean("accessibility_overlay",false)) }
     var privacy by remember { mutableStateOf(prefs.getBoolean("private",false)) }
     var notifications by remember { mutableStateOf(prefs.getBoolean("notifications",true)) }
     var blocked by remember { mutableStateOf(prefs.getStringSet("blocked",emptySet()).orEmpty().toSet()) }
@@ -81,10 +84,12 @@ fun UtilitySettings(onAddWidget: () -> Unit = {}) {
         if(value && !Settings.canDrawOverlays(context)) { open(Settings.ACTION_MANAGE_OVERLAY_PERMISSION) }
         else { pill=value; CapsuleRuntime.setEnabled(context,value) }
     }
+    Toggle("Camera-area interaction","Optional Accessibility rendering; may affect payment apps.",cameraInteraction) { value -> cameraInteraction=value;CapsuleRuntime.setAccessibilityOverlay(context,value) }
+    if(cameraInteraction && !accessReady) OutlinedButton(onClick={open(Settings.ACTION_ACCESSIBILITY_SETTINGS)}) { Text("Enable optional service") }
     Toggle("Notification previews","New alerts expand for two seconds. DND is respected.",notifications) { notifications=it; prefs.edit().putBoolean("notifications",it).apply() }
     Toggle("Hide notification content","Show app identity; keep message text concealed.",privacy) { privacy=it; prefs.edit().putBoolean("private",it).apply() }
     Text("Tap to expand · swipe up to collapse · swipe sideways to switch activities",style=MaterialTheme.typography.bodySmall)
-    Text("Delivery status and ETA appear only when Zomato, Swiggy, Instamart or Blinkit expose them in notifications. No account login or network access. Camera placement uses Android safe insets; some apps hide overlays.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+    Text("Delivery status and ETA appear only when Zomato, Swiggy, Instamart or Blinkit expose them in notifications. No account login or network access. Camera-aligned taps use the optional Accessibility mode; the ordinary overlay stays below the status bar for usable touch targets.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
     val sources=notices.values.distinctBy { it.pkg }.sortedBy { it.app }
     if(sources.isNotEmpty()) Text("Notification sources",style=MaterialTheme.typography.titleMedium)
     sources.forEach { n -> Toggle(n.app,"Show this app in the pill",n.pkg !in blocked) { show -> blocked=if(show) blocked-n.pkg else blocked+n.pkg; prefs.edit().putStringSet("blocked",blocked).apply(); revision++ } }

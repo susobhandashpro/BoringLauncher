@@ -8,7 +8,7 @@ Minimalist, privacy-first, deeply customizable **Android 14+ (API 34+)** launche
 
 - **Package:** `com.susobhandash.boringlauncher`
 - **Minimum Android:** Android 14 (API 34) · **Target:** API 36 · **Compile:** API 37
-- **Current release build:** `v0.8.0` — Build `18` (`55/55` unit tests + `lintVitalRelease` + signed Release APK verified on-device by owner and merged into `main`).
+- **Current review build:** `v0.9.10` — Build `29`; camera-aligned capsule, optional Accessibility interaction and slower panel motion. Pill-only checks are recorded below; broad owner-accepted baseline remains Build18.
 - **Source integration:** `feat/launcher-polish-settings` merged into `main` and pushed to `origin/main`.
 - **Privacy Stance:** Zero `INTERNET` permission, zero analytics/telemetry, zero location permissions.
 
@@ -203,3 +203,10 @@ Signed Release compiled and package identity/signature/four ABIs inspected. Owne
 Build20 replaces conflicting capsule layout updates with one screen-based anchor/morph, adds finger-follow/interruptible fluid interaction, and moves telemetry from inline settings into the optional Usage Insights Home/stack widget. Add it from Home → Add Widget → Usage Insights or Settings → Usage & Status Pill → Add widget. Time/Opens/Rhythm/Trends tabs show colourful charts and partial-history-aware metrics. Existing surfaces/fonts, Room8, saved layouts/history and Regular/Focus policy remain intact.
 
 Signed Release compiled and package/signature/four ABIs checked; no INTERNET/location permission. APK: .artifacts/build20/BoringLauncher-v0.9.1-build20-release.apk (54559718 bytes, SHA256 C6D98803DD48C67A8648DF9FC7C895D7E781AB33C2E2F1EA32AD21C28EC225A6). Original Build19 position jump was reproduced on the connected phone; Build20 installation/runtime/visual acceptance remains with the owner. No unit tests/lint or installation performed. Full evidence and acceptance checklist: docs/NEXT-BUILD-CHECKLIST.md.
+## v0.9.10 Build29 — Camera capsule and deliberate panel motion (2026-12-12)
+
+The compact silhouette follows the actual camera cutout path, with icons beside a protected camera core. Expanded content uses the launcher font, material and accent, actual app icons/music artwork, media controls/progress and supplied notification action icons. Optional Camera-area interaction uses the existing Accessibility service without screen reading; ordinary overlay fallback is below the status bar. Both utility libraries remain independent for future apps.
+
+The camera head and detail card have no connecting strip. Panel-local open/close timing is460/360ms with at least220ms partial settling, independent of the phone's global0.5x setting; global settings are unchanged. Reduced Effects and disabled animation still snap. Stable native hosts avoid OS resizing each rendered frame; outside tap, head toggle, chevron and deliberate upward swipe close the panel. Closed detail host is invisible/non-touchable, and Minimal/Focus gating removes both windows.
+
+Pill-only Pixel6a checks: camera alignment, charging/music composition, tap expansion, outside dismissal, head toggle, chevron collapse and upward panel swipe were exercised. Camera-strip downward drag remains unreliable: Android cancelled the stream; scoped gesture exclusion did not establish reliable drag-open. Tap expansion remains available. This is an explicit unresolved interaction, not premium-motion acceptance. External delivery/timer/notification actions, all themes/text sizes, Reduced Effects, other phones and telemetry remain unverified in this session. No unit tests/lint or data clearing. See the phase log for final package and phone evidence.
