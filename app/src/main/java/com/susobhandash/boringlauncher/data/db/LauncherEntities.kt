@@ -81,6 +81,12 @@ enum class BuiltinWidgetType(
         defaultSpanCols = 3,
         defaultSpanRows = 2
     ),
+    USAGE_INSIGHTS(
+        displayName = "Usage Insights",
+        description = "Colourful time, app opens, rhythm and trend charts in separate tabs",
+        defaultSpanCols = 4,
+        defaultSpanRows = 3
+    ),
     WIDGET_STACK(
         displayName = "Widget Stack",
         description = "Swipeable container holding built-in & 3rd-party widgets",

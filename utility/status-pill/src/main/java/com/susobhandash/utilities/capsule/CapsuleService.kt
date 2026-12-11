@@ -173,16 +173,7 @@ class CapsuleService: Service() {
             lp.gravity=Gravity.TOP or Gravity.CENTER_HORIZONTAL
             lp.layoutInDisplayCutoutMode=WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
             params=lp
-            v.setOnApplyWindowInsetsListener { _,insets ->
-                val bounds=insets.displayCutout?.boundingRects?.firstOrNull { it.top < 100.dp() }
-                // System bars remain authoritative. Camera-adjacent where possible; safe below-bar fallback.
-                val safe=insets.getInsets(WindowInsets.Type.statusBars() or WindowInsets.Type.displayCutout())
-                val half=lp.width/2
-                val screen=resources.displayMetrics.widthPixels
-                val desiredX=if(bounds!=null && !expanded) bounds.centerX().coerceIn(half,screen-half)-screen/2 else 0
-                if(lp.x!=desiredX || lp.y<safe.top) { lp.x=desiredX; lp.y=safe.top+4.dp(); runCatching { wm.updateViewLayout(v,lp) } }
-                insets
-            }
+            v.prepare()
             runCatching { wm.addView(v,lp) }.onFailure { view=null; stopSelf() }
         }
         view?.update(selected,activities.size)
@@ -214,42 +205,72 @@ class CapsuleService: Service() {
         private var downX=0f; private var downY=0f
         private var animator: ValueAnimator?=null
         private var targetExpanded: Boolean?=null
+        private var progress=0f
+        private var downProgress=0f
+        private var tracking=false
+        private var velocity: VelocityTracker?=null
+        private fun geometry() {
+            val lp=params ?: return
+            val metrics=wm.maximumWindowMetrics
+            val screen=metrics.bounds.width()
+            val safe=metrics.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.statusBars() or WindowInsets.Type.displayCutout())
+            val camera=metrics.windowInsets.displayCutout?.boundingRects?.firstOrNull { it.top<metrics.bounds.top+100.dp() }
+            val compact=minOf(152.dp(),screen-24.dp())
+            val wide=minOf(348.dp(),screen-24.dp())
+            val anchor=(camera?.centerX()?.minus(metrics.bounds.left) ?: (screen/2)).coerceIn(compact/2+12.dp(),screen-compact/2-12.dp())
+            lp.width=(compact+(wide-compact)*progress).roundToInt()
+            lp.height=(36.dp()+152.dp()*progress).roundToInt()
+            lp.x=((anchor-screen/2)*(1-progress)).roundToInt()
+            lp.y=maxOf(safe.top,(camera?.bottom ?: 0)-metrics.bounds.top)+4.dp()
+            if(isAttachedToWindow) runCatching { wm.updateViewLayout(this,lp) }
+        }
         init { isClickable=true; isFocusable=true; importantForAccessibility=IMPORTANT_FOR_ACCESSIBILITY_YES }
+        fun prepare() { geometry() }
         fun update(value: ActivityCard, size: Int) {
             card=value; count=size
             contentDescription=if(expanded) "${card.label}. ${card.title}. ${card.detail}. Tap lower area to open. Swipe up to collapse." else "${card.label}: ${card.title}. Tap to expand."
             if(targetExpanded!=expanded) {
                 targetExpanded=expanded
-                val lp=params ?: return
-                val width=minOf(resources.displayMetrics.widthPixels-24.dp(),if(expanded) 348.dp() else 152.dp())
-                val height=if(expanded) 188.dp() else 36.dp()
                 animator?.cancel()
-                val fromW=lp.width; val fromH=lp.height
+                val from=progress
+                val target=if(expanded) 1f else 0f
                 val reduced=CapsuleRuntime.policy.value.reducedEffects || !ValueAnimator.areAnimatorsEnabled()
-                animator=ValueAnimator.ofFloat(0f,1f).apply {
-                    duration=if(reduced) 0 else 240
-                    addUpdateListener { val p=it.animatedValue as Float; lp.width=(fromW+(width-fromW)*p).roundToInt(); lp.height=(fromH+(height-fromH)*p).roundToInt(); if(expanded) lp.x=0; runCatching { wm.updateViewLayout(this@PillView,lp) }; invalidate() }
+                animator=ValueAnimator.ofFloat(from,target).apply {
+                    duration=if(reduced) 0 else (220+100*kotlin.math.abs(target-from)).toLong()
+                    interpolator=android.view.animation.PathInterpolator(0.2f,0f,0f,1f)
+                    addUpdateListener { progress=it.animatedValue as Float; geometry(); invalidate() }
                     start()
                 }
             }
+            if(animator?.isRunning!=true && !tracking) geometry()
             invalidate()
         }
         override fun onDraw(canvas: Canvas) {
+            paint.alpha=255
             val d=resources.displayMetrics.density
-            paint.color=Color.rgb(12,14,18); paint.style=Paint.Style.FILL
-            canvas.drawRoundRect(0f,0f,width.toFloat(),height.toFloat(),if(expanded) 28*d else 18*d,if(expanded) 28*d else 18*d,paint)
-            paint.color=Color.rgb(55,60,68); paint.strokeWidth=d; paint.style=Paint.Style.STROKE
-            canvas.drawRoundRect(d/2,d/2,width-d/2,height-d/2,28*d,28*d,paint); paint.style=Paint.Style.FILL
+            paint.shader=LinearGradient(0f,0f,0f,height.toFloat(),Color.rgb(18,21,28),Color.rgb(8,10,15),Shader.TileMode.CLAMP)
+            paint.style=Paint.Style.FILL
+            canvas.drawRoundRect(0f,0f,width.toFloat(),height.toFloat(),(18+10*progress)*d,(18+10*progress)*d,paint)
+            paint.shader=null
+            paint.color=Color.argb(95,130,145,170); paint.strokeWidth=0.7f*d; paint.style=Paint.Style.STROKE
+            canvas.drawRoundRect(d/2,d/2,width-d/2,height-d/2,(18+10*progress)*d,(18+10*progress)*d,paint); paint.style=Paint.Style.FILL
+            var contentAlpha=1f
             fun text(s:String,x:Float,y:Float,sp:Float,color:Int=Color.WHITE,bold:Boolean=false) {
-                paint.color=color; paint.textSize=sp*resources.displayMetrics.scaledDensity; paint.typeface=if(bold) Typeface.create("sans-serif",Typeface.BOLD) else Typeface.create("sans-serif",Typeface.NORMAL)
+                paint.color=color; paint.alpha=(255*contentAlpha).roundToInt(); paint.textSize=sp*resources.displayMetrics.scaledDensity; paint.typeface=if(bold) Typeface.create("sans-serif",Typeface.BOLD) else Typeface.create("sans-serif",Typeface.NORMAL)
                 val available=width-x-16*d
                 var out=s.replace('\n',' ')
                 while(out.isNotEmpty() && paint.measureText(out)>available) out=out.dropLast(1)
                 if(out.length<s.length && out.length>2) out=out.dropLast(1)+"…"
                 canvas.drawText(out,x,y,paint)
             }
-            if(!expanded) { text(if(card.id=="idle") "●  Status" else "●  ${card.label}",14*d,24*d,12f); return }
-            text(card.label,20*d,28*d,12f,Color.rgb(171,185,202))
+            contentAlpha=(1-progress*2).coerceIn(0f,1f)
+            if(contentAlpha>0f) text(if(card.id=="idle") "●  Status" else "●  ${card.label}",14*d,24*d,12f)
+            if(progress<0.32f) return
+            contentAlpha=((progress-0.32f)/0.68f).coerceIn(0f,1f)
+            val accent=when { card.media -> Color.rgb(185,164,255); card.id=="charge" -> Color.rgb(106,225,180); card.timerEnd!=null -> Color.rgb(255,188,112); else -> Color.rgb(126,184,255) }
+            paint.color=accent; paint.alpha=(255*contentAlpha).toInt()
+            canvas.drawRoundRect(20*d,14*d,24*d,29*d,2*d,2*d,paint)
+            text(card.label,32*d,28*d,12f,accent)
             text(card.title,20*d,57*d,18f,bold=true)
             val timing=card.timerEnd?.let { "Remaining ${formatTime(it-System.currentTimeMillis())}" }
                 ?: card.timerStart?.let { "Elapsed ${formatTime(System.currentTimeMillis()-it)}" } ?: card.detail
@@ -286,10 +307,33 @@ class CapsuleService: Service() {
         }
         override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
             when(event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> { downX=event.x; downY=event.y; return true }
+                MotionEvent.ACTION_DOWN -> {
+                    downX=event.rawX; downY=event.rawY; downProgress=progress; tracking=false
+                    velocity?.recycle(); velocity=VelocityTracker.obtain().also { it.addMovement(event) }
+                    return true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    velocity?.addMovement(event)
+                    val dy=event.rawY-downY; val dx=event.rawX-downX
+                    if(kotlin.math.abs(dy)>10.dp() && kotlin.math.abs(dy)>kotlin.math.abs(dx)) {
+                        tracking=true; manual=true; handler.removeCallbacks(collapse); animator?.cancel()
+                        progress=(downProgress+dy/152.dp()).coerceIn(0f,1f)
+                        geometry(); invalidate()
+                    }
+                    return true
+                }
                 MotionEvent.ACTION_UP -> {
-                    val dx=event.x-downX; val dy=event.y-downY
-                    val d=resources.displayMetrics.density
+                    velocity?.addMovement(event); velocity?.computeCurrentVelocity(1000)
+                    val speed=velocity?.yVelocity ?: 0f
+                    velocity?.recycle(); velocity=null
+                    if(tracking) {
+                        tracking=false
+                        expanded=if(kotlin.math.abs(speed)>600.dp()) speed>0 else progress>0.45f
+                        manual=expanded; transient=null; targetExpanded=null; redraw(); return true
+                    }
+                    val dx=event.rawX-downX; val dy=event.rawY-downY
+                    paint.alpha=255
+            val d=resources.displayMetrics.density
                     if(dy < -30*d) { expanded=false; manual=false; transient=null; handler.removeCallbacks(collapse); redraw(); return true }
                     if(abs(dx)>40*d && count>1) { transient=null; index=(index+(if(dx<0) 1 else -1)+count)%count; manual=true; expanded=true; redraw(); return true }
                     if(!expanded) { performClick(); return true }
@@ -310,10 +354,10 @@ class CapsuleService: Service() {
                     }
                     return true
                 }
-                MotionEvent.ACTION_CANCEL -> return true
+                MotionEvent.ACTION_CANCEL -> { velocity?.recycle(); velocity=null; if(tracking) { tracking=false; expanded=downProgress>0.5f; manual=expanded; targetExpanded=null; redraw() }; return true }
             }
             return true
         }
-        override fun onDetachedFromWindow() { animator?.cancel(); super.onDetachedFromWindow() }
+        override fun onDetachedFromWindow() { velocity?.recycle(); velocity=null; animator?.cancel(); super.onDetachedFromWindow() }
     }
 }

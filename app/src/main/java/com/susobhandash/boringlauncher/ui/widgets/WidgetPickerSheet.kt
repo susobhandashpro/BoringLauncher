@@ -210,6 +210,7 @@ fun WidgetPickerSheet(
                                     BuiltinWidgetType.PHOTO_SLIDER -> Icons.Outlined.PhotoLibrary
                                     BuiltinWidgetType.NEXT_WALLPAPER -> Icons.Outlined.Wallpaper
                                     BuiltinWidgetType.MEDIA_PLAYER -> Icons.Outlined.MusicNote
+                                    BuiltinWidgetType.USAGE_INSIGHTS -> Icons.Outlined.HourglassBottom
                                     BuiltinWidgetType.SCREEN_TIME -> Icons.Outlined.HourglassBottom
                                     BuiltinWidgetType.WIDGET_STACK -> Icons.Outlined.ViewCarousel
                                 }

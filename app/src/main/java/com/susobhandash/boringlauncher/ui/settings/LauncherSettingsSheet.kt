@@ -1549,7 +1549,7 @@ fun LauncherSettingsSheet(
                     expanded = expandedSection == SettingsSection.UTILITIES,
                     cardBorder = tokens.cardBorder,
                     onToggle = { toggleSection(SettingsSection.UTILITIES) }
-                ) { com.susobhandash.boringlauncher.ui.settings.UtilitySettings() }
+                ) { com.susobhandash.boringlauncher.ui.settings.UtilitySettings(onAddWidget=onOpenWidgetPicker) }
             }
 
             // Backup & Restore accordion

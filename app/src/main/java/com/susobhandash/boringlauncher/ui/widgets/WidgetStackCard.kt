@@ -321,6 +321,7 @@ fun WidgetStackCard(
                                     modifier = Modifier.fillMaxSize()
                                 )
 
+                                BuiltinWidgetType.USAGE_INSIGHTS -> UsageInsightsWidgetCard(isMoveSource=false, enabled=!inMoveMode, modifier=Modifier.fillMaxSize())
                                 BuiltinWidgetType.SCREEN_TIME, BuiltinWidgetType.WIDGET_STACK -> ScreenTimeWidgetCard(
                                     config = ScreenTimeWidgetConfig.parse(childConfigJson),
                                     usageState = usageState,

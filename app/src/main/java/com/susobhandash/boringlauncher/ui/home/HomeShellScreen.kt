@@ -3367,6 +3367,7 @@ private fun HomeGridPage(
                                     modifier = Modifier.fillMaxSize()
                                 )
 
+                                BuiltinWidgetType.USAGE_INSIGHTS -> com.susobhandash.boringlauncher.ui.widgets.UsageInsightsWidgetCard(isMoveSource=isMoveSource, enabled=!inMoveMode, modifier=Modifier.fillMaxSize())
                                 BuiltinWidgetType.SCREEN_TIME -> ScreenTimeWidgetCard(
                                     config = ScreenTimeWidgetConfig.parse(placement.widgetConfigJson),
                                     usageState = usageState,
