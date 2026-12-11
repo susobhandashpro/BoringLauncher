@@ -33,7 +33,7 @@
 | UI Framework | Jetpack Compose (BOM `2026.09.00`), Material 3 `1.5.0` (Expressive APIs), `material-icons-extended` `1.7.8` |
 | Persistence | Room `2.8.5` (`BoringDatabase` **version 8**, exported schemas), Preferences DataStore `1.1.7` |
 | Background & Lifecycle | WorkManager `2.12.0`, Lifecycle Runtime/Compose `2.11.0`, Coroutines Android `1.10.2` |
-| Current Release Baseline | `versionName = "0.8.0"`, `versionCode = 18` (`feat/launcher-polish-settings`: `55/55` unit tests, `lintVitalRelease`, signed Release APK built; manual owner install/testing pending) |
+| Current Release Baseline | `versionName = "0.8.0"`, `versionCode = 18` (owner-tested, accepted, and merged into `main`: `55/55` unit tests, `lintVitalRelease`, signed Release APK) |
 
 ---
 
@@ -124,4 +124,4 @@ Updated Build17 follow-up APK (wallpaper Previous/preview grid fix + Drawer `Fol
 
 ## Build18 implementation handoff — 2026-12-11
 
-`v0.8.0` / `versionCode = 18` on `feat/launcher-polish-settings`: expanded dock limits (`8` Phone / `11` Tablet), persisted Photo Slider indices/URIs + anti-flicker runtime store + `25% / 50% / 25%` tap zones, fixed Next Wallpaper widget trailing spacing/cropping, added 6 new analog clock faces (`Cushion Chrono`, `Rams Dial`, `Chrono Rings`, `Eclipse Dial`, `Skeleton Pulse`, `Radar Sweep`), 6 Android-inspired folder shapes (`Teardrop`, `Pebble`, `Clover`, `Arch`, `Scallop`, `Hexagon`), interactive `Rotary Dial` folder mode, and Shelf battery icon + `free/total GB` storage + live Used RAM tile. `testDebugUnitTest` (`55/55` across `16` suites), `lintVitalRelease`, and signed `:app:assembleRelease` (`54,411,026` bytes, SHA-256 `7B049DA1E455B8A44AD1360739ED06EDDF1031ECC69DE52419285EF7087A3A27`) passed; manual owner install/testing pending. Build 19 backlog logged in [NEXT-BUILD-CHECKLIST.md](docs/NEXT-BUILD-CHECKLIST.md).
+`v0.8.0` / `versionCode = 18` (merged from `feat/launcher-polish-settings` into `main` after owner phone verification): expanded dock limits (`8` Phone / `11` Tablet), persisted Photo Slider indices/URIs + anti-flicker runtime store + `25% / 50% / 25%` tap zones, fixed Next Wallpaper widget trailing spacing/cropping, added 6 new analog clock faces (`Cushion Chrono`, `Rams Dial`, `Chrono Rings`, `Eclipse Dial`, `Skeleton Pulse`, `Radar Sweep`), 6 Android-inspired folder shapes (`Teardrop`, `Pebble`, `Clover`, `Arch`, `Scallop`, `Hexagon`), interactive `Rotary Dial` folder mode, and Shelf battery icon + `free/total GB` storage + live Used RAM tile. `testDebugUnitTest` (`55/55` across `16` suites), `lintVitalRelease`, and signed `:app:assembleRelease` (`54,411,026` bytes, SHA-256 `7B049DA1E455B8A44AD1360739ED06EDDF1031ECC69DE52419285EF7087A3A27`) passed and owner confirmed on-device. Build 19 backlog logged in [NEXT-BUILD-CHECKLIST.md](docs/NEXT-BUILD-CHECKLIST.md).

@@ -11,9 +11,9 @@ Living backlog for upcoming builds. Add items here as you test on your device, a
 
 ---
 
-## Build 18 (`v0.8.0` / Build `18`) — Implemented & Release-Signed *(2026-12-11 — Pending Manual Owner Install & Device Check)*
+## Build 18 (`v0.8.0` / Build `18`) — Owner-Accepted & Merged into `main` *(2026-12-11)*
 
-> **Scope & Verification:** Offline-only (`INTERNET` and Location permissions remain absent). `testDebugUnitTest` (**55/55 tests across 16 suites, 0 failures, 0 skipped**), `lintVitalRelease`, and signed `:app:assembleRelease` (`app/build/outputs/apk/release/BoringLauncher.apk`, **54,411,026 bytes**, SHA-256 `7B049DA1E455B8A44AD1360739ED06EDDF1031ECC69DE52419285EF7087A3A27`) completed. Manual install and on-device verification belong to the owner.
+> **Scope & Verification:** Offline-only (`INTERNET` and Location permissions remain absent). `testDebugUnitTest` (**55/55 tests across 16 suites, 0 failures, 0 skipped**), `lintVitalRelease`, signed `:app:assembleRelease` (`app/build/outputs/apk/release/BoringLauncher.apk`, **54,411,026 bytes**, SHA-256 `7B049DA1E455B8A44AD1360739ED06EDDF1031ECC69DE52419285EF7087A3A27`), and manual owner on-device verification completed (`"Have tested, its working as expected"`). Merged from `feat/launcher-polish-settings` into `main`.
 
 - [x] **1. Increase Dock Capacity (Phone `8`, Tablet `11`) (`DeviceProfile.kt`, `LauncherSettingsSheet.kt`, `LauncherBackupManager.kt`, `HomeShellScreen.kt`, `DeviceProfileTest.kt`):**
   - Raised mobile (phone) max dock capacity from `5` to **`8`** (`MAX_PHONE_DOCK`) and tablet max dock capacity by `+3` from `8` to **`11`** (`MAX_TABLET_DOCK`), keeping existing defaults (`5` / `8`), expanding `AdaptiveDockBar` width/gap/icon-size scaling for dense docks, and updating JSON backup bounds.
@@ -29,7 +29,7 @@ Living backlog for upcoming builds. Add items here as you test on your device, a
   - Added **`Rotary Dial`** (`FolderCoverStyle.ROTARY_DIAL`) circular dial folder mode with interactive radial touch spinning, `BoringHaptics.dragTick()` detents, virtual-carousel indexing for >8 apps, direct icon tap-to-launch (with App Lock gating), and center-hub tap to open the full folder popup.
 - [x] **6. Shelf System Utilities: Battery Icon, `free/total GB` Storage & Live Used RAM (`LeftShelfPage.kt`, `HomeShellScreen.kt`):**
   - Added a charging/level battery icon right beside Battery `%`, formatted storage via `StorageStatsManager` (with `StatFs` fallback) as **`<free>/<total> GB free`** (e.g. `125/256 GB free`), and replaced the `Lock` chip with a zero-permission, zero-Accessibility **live Used RAM** tile (`ActivityManager.getMemoryInfo`: `<used>/<total>G` + `RAM <pct>%`, tap to refresh).
-- [ ] Manual owner installation & device verification of `v0.8.0` Build `18` (`app/build/outputs/apk/release/BoringLauncher.apk`).
+- [x] Manual owner installation & device verification of `v0.8.0` Build `18` (`app/build/outputs/apk/release/BoringLauncher.apk`), followed by merge into `main`.
 
 ---
 

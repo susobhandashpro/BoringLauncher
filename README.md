@@ -8,9 +8,8 @@ Minimalist, privacy-first, deeply customizable **Android 14+ (API 34+)** launche
 
 - **Package:** `com.susobhandash.boringlauncher`
 - **Minimum Android:** Android 14 (API 34) · **Target:** API 36 · **Compile:** API 37
-- **Current release build:** `v0.8.0` — Build `18` (`55/55` unit tests + `lintVitalRelease` + signed Release APK built on `feat/launcher-polish-settings`; manual owner install/testing pending).
-- **Last owner-accepted phone patch:** `v0.6.8` — Build `16` (NP-08 light-glass correction)
-- **Source integration:** Builds 17–18 are committed & pushed on `feat/launcher-polish-settings`. Main remains v0.6.7/code16 pending merge.
+- **Current release build:** `v0.8.0` — Build `18` (`55/55` unit tests + `lintVitalRelease` + signed Release APK verified on-device by owner and merged into `main`).
+- **Source integration:** `feat/launcher-polish-settings` merged into `main` and pushed to `origin/main`.
 - **Privacy Stance:** Zero `INTERNET` permission, zero analytics/telemetry, zero location permissions.
 
 > Live handoff, tech stack details, and backlog: [PROJECT.md](./PROJECT.md) · [NEXT-BUILD-CHECKLIST.md](./docs/NEXT-BUILD-CHECKLIST.md) · [PHASE-LOG.md](./docs/PHASE-LOG.md)
@@ -190,4 +189,4 @@ Updated Build17 follow-up APK (wallpaper previews/Previous fix + Drawer `Folders
 
 ## v0.8.0 Build 18 — Dock Expansion, Photo Slider Fixes, 6 Analog Clocks, Android Folder Shapes, Rotary Dial & Shelf Live Stats
 
-Adds 8-slot Phone / 11-slot Tablet dock limits, Photo Slider runtime/persisted index + anti-flicker + `25% / 50% / 25%` tap zones, Next Wallpaper layout fix, 6 new analog clocks, 6 Android-inspired folder shapes, interactive `Rotary Dial` folder mode, and Shelf Battery icon + `free/total GB` storage + live Used RAM readout. `55/55` unit tests (`16` suites), `lintVitalRelease`, and signed Release APK (`54,411,026` bytes, SHA-256 `7B049DA1E455B8A44AD1360739ED06EDDF1031ECC69DE52419285EF7087A3A27`) passed; manual owner install/testing pending.
+Adds 8-slot Phone / 11-slot Tablet dock limits, Photo Slider runtime/persisted index + anti-flicker + `25% / 50% / 25%` tap zones, Next Wallpaper layout fix, 6 new analog clocks, 6 Android-inspired folder shapes, interactive `Rotary Dial` folder mode, and Shelf Battery icon + `free/total GB` storage + live Used RAM readout. `55/55` unit tests (`16` suites), `lintVitalRelease`, and signed Release APK (`54,411,026` bytes, SHA-256 `7B049DA1E455B8A44AD1360739ED06EDDF1031ECC69DE52419285EF7087A3A27`) passed; owner-verified on device and merged into `main`.

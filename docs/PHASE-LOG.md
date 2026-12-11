@@ -559,4 +559,4 @@ Changed implementation: `MainActivity.kt`, `AndroidManifest.xml`, `InstalledApps
   - `testDebugUnitTest`: **55/55 tests passed across 16 suites** (`0` failures, `0` skipped).
   - `lintVitalRelease` & signed `:app:assembleRelease`: `BUILD SUCCESSFUL`.
   - Artifact: `app/build/outputs/apk/release/BoringLauncher.apk`, **54,411,026 bytes**, SHA-256 `7B049DA1E455B8A44AD1360739ED06EDDF1031ECC69DE52419285EF7087A3A27`, `versionCode = 18`, `versionName = "0.8.0"`, offline-only (no `INTERNET` / location permissions).
-  - Manual phone installation and on-device runtime acceptance belong to the owner.
+  - Owner on-device installation & runtime verification completed (`"working as expected"`); merged `feat/launcher-polish-settings` into `main` and pushed to `origin/main`.
