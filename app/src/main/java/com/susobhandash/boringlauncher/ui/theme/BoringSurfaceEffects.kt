@@ -226,7 +226,7 @@ fun Modifier.tactilePressScale(
     val targetScale = when {
         !pressed -> 1f
         style == SurfaceStyle.MATERIAL -> 0.985f
-        style == SurfaceStyle.FLUID_EXPRESSIVE -> (pressedScale - 0.05f).coerceAtLeast(0.86f)
+        style == SurfaceStyle.FLUID_EXPRESSIVE -> (pressedScale - 0.015f).coerceAtLeast(0.94f)
         else -> pressedScale
     }
 
@@ -235,8 +235,8 @@ fun Modifier.tactilePressScale(
         animationSpec = when (style) {
             SurfaceStyle.MATERIAL -> tween(durationMillis = 70)
             SurfaceStyle.FLUID_EXPRESSIVE -> spring(
-                dampingRatio = 0.46f,
-                stiffness = Spring.StiffnessMediumLow
+                dampingRatio = 0.78f,
+                stiffness = Spring.StiffnessMedium
             )
             else -> spring(
                 dampingRatio = Spring.DampingRatioMediumBouncy,

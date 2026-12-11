@@ -81,7 +81,13 @@ enum class ClockStyle(
     GLASS_NUMERAL("Bold Dial", "Graphic", true),
     ORBIT_DIAL("Orbit Pop", "Kinetic", true),
     PETAL_DIAL("Jelly Bloom", "Funky", true),
-    MEMPHIS_POP("Memphis Pop", "Playful", true);
+    MEMPHIS_POP("Memphis Pop", "Playful", true),
+    CUSHION_CHRONO("Cushion Chrono", "Heritage", true),
+    RAMS_MINIMAL("Rams Dial", "Industrial", true),
+    CHRONO_RINGS("Chrono Rings", "Kinetic", true),
+    ECLIPSE_DIAL("Eclipse Dial", "Graphic", true),
+    SKELETON_PULSE("Skeleton Pulse", "Tech", true),
+    RADAR_SWEEP("Radar Sweep", "Tactical", true);
 
     companion object {
         val digitalStyles: List<ClockStyle> = entries.filter { !it.isAnalog }
@@ -249,6 +255,9 @@ fun ClockFaceContent(
                 ClockStyle.RETRO_SUNBURST -> AnalogRetroSunburstFace(now)
                 ClockStyle.COOL_CHRONO -> AnalogAeroChronoFace(now, previewMode)
                 ClockStyle.GLASS_NUMERAL, ClockStyle.ORBIT_DIAL, ClockStyle.PETAL_DIAL, ClockStyle.MEMPHIS_POP -> ReferenceAnalogFace(config.style, now, previewMode)
+                ClockStyle.CUSHION_CHRONO, ClockStyle.RAMS_MINIMAL, ClockStyle.CHRONO_RINGS,
+                ClockStyle.ECLIPSE_DIAL, ClockStyle.SKELETON_PULSE, ClockStyle.RADAR_SWEEP ->
+                    ExtendedAnalogFace(config.style, now, previewMode, config.transparentBackground)
             }
         }
         if (frostedState != null) {

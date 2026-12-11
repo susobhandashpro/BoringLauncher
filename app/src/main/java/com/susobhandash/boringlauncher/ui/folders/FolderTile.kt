@@ -1,13 +1,17 @@
 package com.susobhandash.boringlauncher.ui.folders
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -28,18 +33,26 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.susobhandash.boringlauncher.core.model.AppKey
@@ -56,6 +69,7 @@ import com.susobhandash.boringlauncher.data.db.PlacementItemType
 import com.susobhandash.boringlauncher.ui.theme.BoringThemeTokens
 import com.susobhandash.boringlauncher.ui.theme.FrostedGlassBackdropLayer
 import com.susobhandash.boringlauncher.ui.theme.ProvideFrostedSurfaceContrast
+import com.susobhandash.boringlauncher.ui.theme.rememberBoringHaptics
 import com.susobhandash.boringlauncher.ui.theme.rememberExpressivePressShape
 import com.susobhandash.boringlauncher.ui.theme.rememberFrostedLayerState
 import com.susobhandash.boringlauncher.ui.theme.rememberResolvedSurfaceTokensAndBrushes
@@ -64,6 +78,14 @@ import com.susobhandash.boringlauncher.ui.theme.tactilePressScale
 import com.susobhandash.boringlauncher.ui.theme.toComposeShape
 import com.susobhandash.boringlauncher.ui.theme.withContrastWallpaperShadow
 import com.susobhandash.boringlauncher.ui.theme.withWallpaperShadow
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.PI
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /**
  * Resolves the background fill, border, and ink color for a folder based on its custom appearance settings.
@@ -171,7 +193,10 @@ fun FolderTile(
     onClick: () -> Unit,
     onLongPress: () -> Unit,
     modifier: Modifier = Modifier,
-    enableClickModifier: Boolean = true
+    enableClickModifier: Boolean = true,
+    enableRotaryDirectLaunch: Boolean = false,
+    onLaunchMemberApp: ((InstalledApp) -> Unit)? = null,
+    onLaunchMemberShortcut: ((FolderItemEntity) -> Unit)? = null
 ) {
     val visualTokens = BoringThemeTokens.visuals
     val interactionSource = remember { MutableInteractionSource() }
@@ -196,9 +221,23 @@ fun FolderTile(
     }
 
     val (bgColor, defaultBorderColor, baseInkColor) = resolveFolderColors(folder)
+    val isSymmetricShape = shapePreset in setOf(
+        FolderShapePreset.CIRCLE,
+        FolderShapePreset.TEARDROP,
+        FolderShapePreset.PEBBLE,
+        FolderShapePreset.CLOVER,
+        FolderShapePreset.FLOWER,
+        FolderShapePreset.HEXAGON
+    )
+    val isInteractiveRotary = coverStyle == FolderCoverStyle.ROTARY_DIAL &&
+        isExpandedFootprint &&
+        enableRotaryDirectLaunch &&
+        (onLaunchMemberApp != null || onLaunchMemberShortcut != null)
     val shapeSizeModifier = when {
-        shapePreset == FolderShapePreset.CIRCLE && spanCols == spanRows -> Modifier.aspectRatio(1f, matchHeightConstraintsFirst = true)
-        shapePreset == FolderShapePreset.PILL && !isExpandedFootprint -> Modifier.fillMaxWidth().fillMaxHeight(0.80f)
+        (isSymmetricShape || isInteractiveRotary) && spanCols == spanRows ->
+            Modifier.aspectRatio(1f, matchHeightConstraintsFirst = true)
+        shapePreset == FolderShapePreset.PILL && !isExpandedFootprint ->
+            Modifier.fillMaxWidth().fillMaxHeight(0.80f)
         else -> Modifier.fillMaxSize()
     }
     val containerModifier = Modifier
@@ -221,7 +260,7 @@ fun FolderTile(
             }
         )
         .then(
-            if (enableClickModifier) {
+            if (enableClickModifier && !isInteractiveRotary) {
                 Modifier.clickable(
                     interactionSource = interactionSource,
                     indication = null,
@@ -250,7 +289,21 @@ fun FolderTile(
             }
             val folderBody: @Composable () -> Unit = {
                 val inkColor = if (useThemeBrush) BoringThemeTokens.surfaces.contentOnOverlay else baseInkColor
-                if (isExpandedFootprint) {
+                if (isExpandedFootprint && coverStyle == FolderCoverStyle.ROTARY_DIAL) {
+                    RotaryDialFolderBody(
+                        folder = folder,
+                        memberEntries = memberEntries,
+                        overrides = overrides,
+                        appsRepository = appsRepository,
+                        inkColor = inkColor,
+                        showLabel = showLabel,
+                        isExpandedFootprint = true,
+                        enableDirectLaunch = isInteractiveRotary,
+                        onOpenPopup = onClick,
+                        onLaunchMemberApp = onLaunchMemberApp,
+                        onLaunchMemberShortcut = onLaunchMemberShortcut
+                    )
+                } else if (isExpandedFootprint) {
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
@@ -300,7 +353,8 @@ fun FolderTile(
                                 inkColor = inkColor,
                                 isExpandedFootprint = true,
                                 spanCols = spanCols,
-                                spanRows = spanRows
+                                spanRows = spanRows,
+                                onOpenPopup = onClick
                             )
                         }
                     }
@@ -329,7 +383,8 @@ fun FolderTile(
                                 inkColor = inkColor,
                                 isExpandedFootprint = false,
                                 spanCols = 1,
-                                spanRows = 1
+                                spanRows = 1,
+                                onOpenPopup = onClick
                             )
                         }
 
@@ -377,7 +432,8 @@ private fun FolderCoverBody(
     inkColor: Color,
     isExpandedFootprint: Boolean,
     spanCols: Int,
-    spanRows: Int
+    spanRows: Int,
+    onOpenPopup: () -> Unit
 ) {
     when (coverStyle) {
         FolderCoverStyle.GLYPH -> {
@@ -422,6 +478,22 @@ private fun FolderCoverBody(
             }
         }
 
+        FolderCoverStyle.ROTARY_DIAL -> {
+            RotaryDialFolderBody(
+                folder = folder,
+                memberEntries = memberEntries,
+                overrides = overrides,
+                appsRepository = appsRepository,
+                inkColor = inkColor,
+                showLabel = false,
+                isExpandedFootprint = isExpandedFootprint,
+                enableDirectLaunch = false,
+                onOpenPopup = onOpenPopup,
+                onLaunchMemberApp = null,
+                onLaunchMemberShortcut = null
+            )
+        }
+
         FolderCoverStyle.PREVIEW_GRID -> {
             val shapePreset = FolderShapePreset.entries.firstOrNull { it.name == folder.folderShape }
                 ?: FolderShapePreset.ROUNDED
@@ -435,9 +507,14 @@ private fun FolderCoverBody(
                 isExpandedFootprint -> (spanRows * 2).coerceIn(2, 4)
                 else -> 2
             }
-            val horizontalShapeInset = when {
-                shapePreset == FolderShapePreset.PILL -> if (isExpandedFootprint) 14.dp else 8.dp
-                shapePreset == FolderShapePreset.CIRCLE -> 6.dp
+            val horizontalShapeInset = when (shapePreset) {
+                FolderShapePreset.PILL -> if (isExpandedFootprint) 14.dp else 8.dp
+                FolderShapePreset.CIRCLE,
+                FolderShapePreset.CLOVER,
+                FolderShapePreset.FLOWER,
+                FolderShapePreset.HEXAGON -> if (isExpandedFootprint) 8.dp else 5.dp
+                FolderShapePreset.TEARDROP,
+                FolderShapePreset.PEBBLE -> if (isExpandedFootprint) 6.dp else 4.dp
                 else -> 0.dp
             }
             Box(
@@ -505,6 +582,253 @@ private fun FolderMiniPreviewGrid(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+private object RotaryDialStateStore {
+    private val rotations = ConcurrentHashMap<Long, Float>()
+    fun getRotation(folderId: Long): Float = rotations[folderId] ?: 0f
+    fun setRotation(folderId: Long, deg: Float) {
+        rotations[folderId] = deg
+    }
+}
+
+@Composable
+private fun RotaryDialFolderBody(
+    folder: FolderEntity,
+    memberEntries: List<FolderMemberEntry>,
+    overrides: Map<String, AppOverrideEntity>,
+    appsRepository: InstalledAppsRepository,
+    inkColor: Color,
+    showLabel: Boolean,
+    isExpandedFootprint: Boolean,
+    enableDirectLaunch: Boolean,
+    onOpenPopup: () -> Unit,
+    onLaunchMemberApp: ((InstalledApp) -> Unit)?,
+    onLaunchMemberShortcut: ((FolderItemEntity) -> Unit)?
+) {
+    val haptics = rememberBoringHaptics()
+    val tokens = BoringThemeTokens.surfaces
+    val accent = MaterialTheme.colorScheme.primary
+    val density = LocalDensity.current
+    var rotationDeg by remember(folder.id) { mutableFloatStateOf(RotaryDialStateStore.getRotation(folder.id)) }
+    val slotCount = if (isExpandedFootprint) memberEntries.size.coerceIn(1, 8) else memberEntries.size.coerceIn(1, 6)
+    val slotStepDeg = 360f / slotCount.toFloat()
+    var lastHapticStep by remember(folder.id, slotCount) {
+        mutableIntStateOf(floor(rotationDeg / slotStepDeg).toInt())
+    }
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .then(
+                if (isExpandedFootprint && enableDirectLaunch && memberEntries.isNotEmpty()) {
+                    Modifier.pointerInput(folder.id, memberEntries.size, enableDirectLaunch) {
+                        val cx = size.width / 2f
+                        val cy = size.height / 2f
+                        val touchSlop = viewConfiguration.touchSlop
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            var isSpinning = false
+                            var lastAngle = atan2(down.position.y - cy, down.position.x - cx)
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                if (change.isConsumed || !change.pressed) break
+                                val dist = (change.position - down.position).getDistance()
+                                if (!isSpinning && dist > touchSlop) {
+                                    isSpinning = true
+                                    lastAngle = atan2(change.position.y - cy, change.position.x - cx)
+                                }
+                                if (isSpinning) {
+                                    val newAngle = atan2(change.position.y - cy, change.position.x - cx)
+                                    var deltaDeg = ((newAngle - lastAngle) * (180.0 / PI)).toFloat()
+                                    if (deltaDeg > 180f) deltaDeg -= 360f
+                                    if (deltaDeg < -180f) deltaDeg += 360f
+                                    lastAngle = newAngle
+                                    rotationDeg += deltaDeg
+                                    RotaryDialStateStore.setRotation(folder.id, rotationDeg)
+                                    val step = floor(rotationDeg / slotStepDeg).toInt()
+                                    if (step != lastHapticStep) {
+                                        lastHapticStep = step
+                                        haptics.dragTick()
+                                    }
+                                    change.consume()
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Modifier
+                }
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        val minDimPx = with(density) { min(maxWidth.toPx(), maxHeight.toPx()) }
+        val iconSizeDp = if (isExpandedFootprint) {
+            with(density) { (minDimPx * 0.19f).toDp() }.coerceIn(26.dp, 44.dp)
+        } else {
+            with(density) { (minDimPx * 0.24f).toDp() }.coerceIn(9.dp, 14.dp)
+        }
+        val iconSizePx = with(density) { iconSizeDp.toPx() }
+        val orbitRadiusPx = if (isExpandedFootprint) {
+            (minDimPx * 0.43f - iconSizePx * 0.56f).coerceAtLeast(16f)
+        } else {
+            (minDimPx * 0.32f).coerceAtLeast(8f)
+        }
+
+        // Precision orbital track & ticks behind icons
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val r = orbitRadiusPx
+            drawCircle(
+                color = inkColor.copy(alpha = if (isExpandedFootprint) 0.14f else 0.18f),
+                radius = r,
+                center = center,
+                style = Stroke(width = if (isExpandedFootprint) 1.4.dp.toPx() else 0.9.dp.toPx())
+            )
+            if (isExpandedFootprint) {
+                val ticks = 24
+                for (t in 0 until ticks) {
+                    val deg = t * (360f / ticks) + rotationDeg
+                    val rad = (deg - 90f) * (PI / 180.0)
+                    val inner = r - 3.dp.toPx()
+                    val outer = r + 3.dp.toPx()
+                    drawLine(
+                        color = if (t % 3 == 0) accent.copy(alpha = 0.55f) else inkColor.copy(alpha = 0.16f),
+                        start = center + androidx.compose.ui.geometry.Offset(
+                            (inner * cos(rad)).toFloat(),
+                            (inner * sin(rad)).toFloat()
+                        ),
+                        end = center + androidx.compose.ui.geometry.Offset(
+                            (outer * cos(rad)).toFloat(),
+                            (outer * sin(rad)).toFloat()
+                        ),
+                        strokeWidth = if (t % 3 == 0) 1.5.dp.toPx() else 0.8.dp.toPx(),
+                        cap = StrokeCap.Round
+                    )
+                }
+            }
+        }
+
+        if (memberEntries.isEmpty()) {
+            Icon(
+                imageVector = Icons.Outlined.Folder,
+                contentDescription = folder.title,
+                tint = inkColor,
+                modifier = Modifier.size(if (isExpandedFootprint) 28.dp else 18.dp)
+            )
+        } else {
+            val total = memberEntries.size
+            val visibleCount = slotCount
+            val virtualStep = if (total > visibleCount) {
+                floor(-rotationDeg / slotStepDeg).toInt()
+            } else {
+                0
+            }
+            val effectiveBaseDeg = if (total > visibleCount) {
+                rotationDeg + virtualStep * slotStepDeg
+            } else {
+                rotationDeg
+            }
+
+            for (slot in 0 until visibleCount) {
+                val entryIdx = ((slot + virtualStep) % total + total) % total
+                val entry = memberEntries[entryIdx]
+                val angleDeg = slot * slotStepDeg + effectiveBaseDeg - 90f
+                val angleRad = angleDeg * (PI / 180.0)
+                val ox = (orbitRadiusPx * cos(angleRad)).roundToInt()
+                val oy = (orbitRadiusPx * sin(angleRad)).roundToInt()
+
+                Box(
+                    modifier = Modifier
+                        .offset { IntOffset(ox, oy) }
+                        .size(iconSizeDp)
+                        .clip(BoringThemeTokens.visuals.iconShape)
+                        .then(
+                            if (isExpandedFootprint && enableDirectLaunch) {
+                                Modifier.clickable {
+                                    haptics.tap()
+                                    when (entry) {
+                                        is FolderMemberEntry.App -> onLaunchMemberApp?.invoke(entry.app) ?: onOpenPopup()
+                                        is FolderMemberEntry.Shortcut -> onLaunchMemberShortcut?.invoke(entry.item) ?: onOpenPopup()
+                                    }
+                                }
+                            } else {
+                                Modifier
+                            }
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    when (entry) {
+                        is FolderMemberEntry.App -> MiniAppIcon(
+                            app = entry.app,
+                            override = overrides[entry.app.appKey],
+                            appsRepository = appsRepository
+                        )
+                        is FolderMemberEntry.Shortcut -> MiniShortcutIcon(
+                            item = entry.item,
+                            label = entry.label,
+                            appsRepository = appsRepository
+                        )
+                    }
+                }
+            }
+
+            if (isExpandedFootprint) {
+                val hubSizeDp = with(density) { (minDimPx * 0.31f).toDp() }.coerceIn(44.dp, 76.dp)
+                Surface(
+                    shape = CircleShape,
+                    color = tokens.badgeContainer,
+                    border = BorderStroke(1.dp, accent.copy(alpha = 0.42f)),
+                    modifier = Modifier
+                        .size(hubSizeDp)
+                        .clip(CircleShape)
+                        .then(
+                            if (enableDirectLaunch) {
+                                Modifier.clickable {
+                                    haptics.tap()
+                                    onOpenPopup()
+                                }
+                            } else {
+                                Modifier
+                            }
+                        )
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        if (showLabel) {
+                            Text(
+                                text = folder.title,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = tokens.badgeContent,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                        Text(
+                            text = "$total",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 10.sp,
+                            color = accent,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(accent.copy(alpha = 0.85f))
+                )
             }
         }
     }

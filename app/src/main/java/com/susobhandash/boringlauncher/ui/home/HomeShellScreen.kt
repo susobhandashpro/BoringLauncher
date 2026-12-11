@@ -90,6 +90,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.animation.core.animate
+import kotlinx.coroutines.Job
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -129,6 +132,7 @@ import com.susobhandash.boringlauncher.core.model.DockBackgroundPreset
 import com.susobhandash.boringlauncher.core.model.DockCornerPreset
 import com.susobhandash.boringlauncher.core.model.DockStylePreset
 import com.susobhandash.boringlauncher.core.model.FrostedGlassPolarity
+import com.susobhandash.boringlauncher.core.model.DrawerFolderPreviewGrid
 import com.susobhandash.boringlauncher.core.model.DrawerViewMode
 import com.susobhandash.boringlauncher.core.model.FontFamilyPreset
 import com.susobhandash.boringlauncher.core.model.GridSpec
@@ -353,6 +357,7 @@ fun HomeShellScreen(
     onSelectDockCorners: (DockCornerPreset) -> Unit,
     onSetDockShowLabels: (Boolean) -> Unit,
     onSelectDrawerViewMode: (DrawerViewMode) -> Unit,
+    onSelectDrawerFolderPreviewGrid: (DrawerFolderPreviewGrid) -> Unit,
     onSelectLastDrawerCategory: (Long?) -> Unit,
     onSetShowDrawerCategoryLabels: (Boolean) -> Unit,
     onSetWallpaperEnabled: (Boolean) -> Unit,
@@ -387,7 +392,9 @@ fun HomeShellScreen(
     onSetAppLockPin: suspend (String) -> Boolean,
     onClearAppLockPin: suspend () -> Unit,
     onExportBackup: () -> Unit,
-    onImportBackup: () -> Unit
+    onImportBackup: () -> Unit,
+    openSettingsFromEntry: Boolean = false,
+    onSettingsEntryClosed: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
@@ -423,11 +430,25 @@ fun HomeShellScreen(
     val isTorchOn by torchController.isTorchOn.collectAsStateWithLifecycle()
     val mediaSnapshot by mediaPlaybackController.state.collectAsStateWithLifecycle()
 
-    var showSettings by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(openSettingsFromEntry) }
+    var entryWasOpen by remember { mutableStateOf(openSettingsFromEntry) }
+    LaunchedEffect(openSettingsFromEntry) {
+        if (openSettingsFromEntry) showSettings = true
+        else if (entryWasOpen) showSettings = false
+        entryWasOpen = openSettingsFromEntry
+    }
+    fun closeSettings() { showSettings = false }
     var showWidgetPicker by remember { mutableStateOf(false) }
+    LaunchedEffect(openSettingsFromEntry, showSettings, showWidgetPicker) {
+        if (openSettingsFromEntry && !showSettings && !showWidgetPicker) onSettingsEntryClosed()
+    }
     var widgetPickerForShelf by remember { mutableStateOf(false) }
     var pendingWidgetStackTargetId by remember { mutableStateOf<Long?>(null) }
     var showDrawer by remember { mutableStateOf(false) }
+    var drawerPresence by remember { mutableFloatStateOf(1f) }
+    var drawerOpeningProgress by remember { mutableStateOf<Float?>(null) }
+    var drawerOpeningJob by remember { mutableStateOf<Job?>(null) }
+    var folderPresence by remember { mutableFloatStateOf(1f) }
     var pendingPhotoSliderPlacementId by remember { mutableStateOf<Long?>(null) }
     var pendingStackPhotoItemId by remember { mutableStateOf<Long?>(null) }
     var isWallpaperSwitchBusy by remember { mutableStateOf(false) }
@@ -490,6 +511,32 @@ fun HomeShellScreen(
     val haptics = rememberBoringHaptics()
     val quietEffects = BoringThemeTokens.reducedEffects
     val density = LocalDensity.current
+    val motionReduced = BoringThemeTokens.reducedEffects
+    val drawerTravelPx = with(density) { configuration.screenHeightDp.dp.toPx() }
+    fun interruptDrawerOpening() {
+        drawerOpeningJob?.cancel()
+        drawerOpeningProgress = null
+    }
+    fun settleDrawerOpening(open: Boolean) {
+        drawerOpeningJob?.cancel()
+        drawerOpeningJob = scope.launch {
+            val target = if (open) 1f else 0f
+            if (motionReduced) drawerOpeningProgress = target
+            else animate(drawerOpeningProgress ?: 1f, target,
+                animationSpec = spring(dampingRatio = 1f, stiffness = Spring.StiffnessMedium)) { value, _ ->
+                drawerOpeningProgress = value
+            }
+            if (!open) showDrawer = false
+            drawerOpeningProgress = null
+        }
+    }
+    fun openDrawer() {
+        drawerOpeningJob?.cancel()
+        drawerOpeningProgress = 0f
+        showDrawer = true
+        settleDrawerOpening(open = true)
+    }
+
 
     LaunchedEffect(pagerState) {
         var lastSettledPage = pagerState.settledPage
@@ -537,7 +584,9 @@ fun HomeShellScreen(
                     val existingJson = placements.firstOrNull { it.id == targetPlacementId }?.widgetConfigJson
                     val updated = PhotoSliderConfig.parse(existingJson).copy(
                         folderUri = treeUri.toString(),
-                        folderName = folderName
+                        folderName = folderName,
+                        lastIndex = 0,
+                        lastUri = null
                     )
                     workspaceRepository.updateWidgetConfig(targetPlacementId, updated.toJson())
                 } else if (targetStackItemId != null) {
@@ -546,7 +595,9 @@ fun HomeShellScreen(
                         ?.widgetConfigJson
                     val updated = PhotoSliderConfig.parse(existingJson).copy(
                         folderUri = treeUri.toString(),
-                        folderName = folderName
+                        folderName = folderName,
+                        lastIndex = 0,
+                        lastUri = null
                     )
                     workspaceRepository.updateWidgetStackItemConfig(targetStackItemId, updated.toJson())
                 }
@@ -573,11 +624,15 @@ fun HomeShellScreen(
         if (!isWallpaperSwitchBusy) {
             scope.launch {
                 isWallpaperSwitchBusy = true
-                val result = wallpaperEngine.applyNextWallpaper(forceAdvance = true)
+                val result = wallpaperEngine.performWidgetAction { wallpaperEngine.applyNextWallpaper(forceAdvance = true) }
                 isWallpaperSwitchBusy = false
-                result.onSuccess { msg ->
-                    snackbarHostState.showSnackbar(msg)
+                result.onSuccess { message ->
+                    if (message.contains("History unavailable:")) {
+                        haptics.reject()
+                        snackbarHostState.showSnackbar(message)
+                    } else haptics.confirm()
                 }.onFailure { err ->
+                    haptics.reject()
                     snackbarHostState.showSnackbar(
                         err.message ?: "Configure a wallpaper folder or provider in Settings"
                     )
@@ -1007,7 +1062,14 @@ fun HomeShellScreen(
         animationSpec = tween(durationMillis = 220),
         label = "frostedHomeBlur"
     )
-    val effectiveWindowBlurDp = if (BoringThemeTokens.reducedEffects) 0.dp else maxOf(homeBlurDp, preferences.wallpaperBlurDp.dp)
+    val overlayPresence = when {
+        showSettings || showWidgetPicker -> 1f
+        openFolderState != null -> folderPresence
+        showDrawer -> drawerPresence
+        else -> 1f
+    }
+    val effectiveWindowBlurDp = if (BoringThemeTokens.reducedEffects) 0.dp
+        else maxOf(homeBlurDp * overlayPresence, preferences.wallpaperBlurDp.dp)
     val windowBlurPx = with(density) { effectiveWindowBlurDp.toPx().roundToInt() }
     val hostActivity = context as? Activity
     val hostView = LocalView.current
@@ -1094,7 +1156,7 @@ fun HomeShellScreen(
             movingPlacement != null -> movingPlacement = null
             showAccessibilityPrompt -> showAccessibilityPrompt = false
             showWidgetPicker -> showWidgetPicker = false
-            showSettings -> showSettings = false
+            showSettings -> closeSettings()
             showDrawer -> showDrawer = false
             isOnShelf || currentHomePage != 0 -> scope.launch { pagerState.animateScrollToPage(shelfOffset) }
         }
@@ -1125,22 +1187,37 @@ fun HomeShellScreen(
                 }
             )
             .pointerInput(
-                showDrawer,
                 showSettings,
                 openFolderState,
                 showWidgetPicker,
                 dragSession != null,
                 resizingPlacementId,
-                preferences.swipeDownNotificationsEnabled
+                preferences.swipeDownNotificationsEnabled,
+                motionReduced,
+                drawerTravelPx
             ) {
                 var verticalDrag = 0f
                 var handled = false
+                var openingDrawer = false
                 detectVerticalDragGestures(
                     onDragStart = {
                         verticalDrag = 0f
                         handled = false
+                        openingDrawer = false
                     },
-                    onVerticalDrag = { _, dragAmount ->
+                    onDragEnd = {
+                        if (openingDrawer) settleDrawerOpening(open = verticalDrag < -90f)
+                    },
+                    onDragCancel = {
+                        if (openingDrawer) settleDrawerOpening(open = false)
+                    },
+                    onVerticalDrag = { change, dragAmount ->
+                        if (openingDrawer) {
+                            change.consume()
+                            verticalDrag += dragAmount
+                            drawerOpeningProgress = (-verticalDrag / (drawerTravelPx * 0.65f)).coerceIn(0f, 1f)
+                            return@detectVerticalDragGestures
+                        }
                         if (handled ||
                             showDrawer ||
                             showSettings ||
@@ -1152,8 +1229,11 @@ fun HomeShellScreen(
                             return@detectVerticalDragGestures
                         }
                         verticalDrag += dragAmount
-                        if (verticalDrag < -90f) {
-                            handled = true
+                        if (verticalDrag < -12f) {
+                            change.consume()
+                            drawerOpeningJob?.cancel()
+                            openingDrawer = true
+                            drawerOpeningProgress = (-verticalDrag / (drawerTravelPx * 0.65f)).coerceIn(0f, 1f)
                             showDrawer = true
                         } else if (verticalDrag > 95f) {
                             handled = true
@@ -1171,7 +1251,7 @@ fun HomeShellScreen(
                 .align(Alignment.Center)
                 .graphicsLayer { translationY = -searchImeShiftPx }
                 .then(
-                    if (homeBlurDp > 0.5.dp) Modifier.blur(homeBlurDp) else Modifier
+                    if (homeBlurDp > 0.5.dp) Modifier.blur(homeBlurDp * overlayPresence) else Modifier
                 )
                 .padding(
                     horizontal = if (formFactor == DeviceFormFactor.TABLET) 28.dp else 16.dp,
@@ -1213,7 +1293,6 @@ fun HomeShellScreen(
                             onToggleCardHidden = onToggleShelfCardHidden,
                             onToggleTorch = { torchController.toggle() },
                             onOpenSystemSettings = { openAndroidSettings(context) },
-                            onLockScreen = { triggerLockFromWidget() },
                             onExpandNotifications = { LauncherSystemActions.expandNotifications(context) },
                             onOpenSystemClock = { openSystemClock(context) },
                             onEditShelfScribble = { editingScribblePlacementId = SHELF_NOTE_PLACEMENT_ID },
@@ -1322,6 +1401,9 @@ fun HomeShellScreen(
                         onTapFolder = { folder, placement ->
                             openFolderState = OpenFolderState(folder.id, placement)
                         },
+                        onLaunchFolderShortcut = { item ->
+                            onLaunchPinnedShortcut(item.packageName, item.activityName, item.userSerial)
+                        },
                         onLongPressFolder = { folder, placement ->
                             folderActionTarget = FolderActionTarget(folder, placement)
                         },
@@ -1359,6 +1441,31 @@ fun HomeShellScreen(
                         onPickStackPhotoFolder = { stackItemId ->
                             pendingStackPhotoItemId = stackItemId
                             photoSliderFolderLauncher.launch(null)
+                        },
+                        onPersistPhotoSliderPosition = { placement, idx, uri ->
+                            scope.launch {
+                                val latestPlacement = placements.firstOrNull { it.id == placement.id } ?: placement
+                                val current = PhotoSliderConfig.parse(latestPlacement.widgetConfigJson)
+                                if (current.lastIndex != idx || current.lastUri != uri) {
+                                    workspaceRepository.updateWidgetConfig(
+                                        latestPlacement.id,
+                                        current.copy(lastIndex = idx, lastUri = uri).toJson()
+                                    )
+                                }
+                            }
+                        },
+                        onPersistStackPhotoPosition = { stackItemId, idx, uri ->
+                            scope.launch {
+                                val latestItem = widgetStackItemsMap.values.flatten()
+                                    .firstOrNull { it.id == stackItemId }
+                                val current = PhotoSliderConfig.parse(latestItem?.widgetConfigJson)
+                                if (current.lastIndex != idx || current.lastUri != uri) {
+                                    workspaceRepository.updateWidgetStackItemConfig(
+                                        stackItemId,
+                                        current.copy(lastIndex = idx, lastUri = uri).toJson()
+                                    )
+                                }
+                            }
                         },
                         onOpenAddWidgetToStack = { stackPlacementId ->
                             pendingWidgetStackTargetId = stackPlacementId
@@ -1580,7 +1687,7 @@ fun HomeShellScreen(
                             enabled = showBottomPageControls,
                             interactionSource = drawerPillInteraction,
                             indication = null,
-                            onClick = { haptics.tap(); showDrawer = true }
+                            onClick = { haptics.tap(); openDrawer() }
                         ), contentAlignment = Alignment.Center) {
                             Surface(
                                 shape = drawerPillShape,
@@ -1715,64 +1822,27 @@ fun HomeShellScreen(
             }
         }
 
-        val drawerEnter = when (preferences.surfaceStyle) {
-            SurfaceStyle.FLUID_EXPRESSIVE -> slideInVertically(
-                initialOffsetY = { it / 2 },
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioLowBouncy,
-                    stiffness = Spring.StiffnessMediumLow
-                )
-            ) + scaleIn(
-                initialScale = 0.94f,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                    stiffness = Spring.StiffnessMediumLow
-                )
-            ) + fadeIn(tween(180))
-
-            SurfaceStyle.MATERIAL -> slideInVertically(
-                initialOffsetY = { it / 3 },
-                animationSpec = tween(170)
-            ) + fadeIn(tween(150))
-
-            else -> slideInVertically(
-                initialOffsetY = { it / 2 },
-                animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
-            ) + fadeIn()
-        }
-        val drawerExit = when (preferences.surfaceStyle) {
-            SurfaceStyle.FLUID_EXPRESSIVE -> slideOutVertically(
-                targetOffsetY = { it / 2 },
-                animationSpec = spring(stiffness = Spring.StiffnessMedium)
-            ) + scaleOut(targetScale = 0.96f) + fadeOut(tween(150))
-
-            SurfaceStyle.MATERIAL -> slideOutVertically(
-                targetOffsetY = { it / 3 },
-                animationSpec = tween(150)
-            ) + fadeOut(tween(140))
-
-            else -> slideOutVertically(
-                targetOffsetY = { it / 2 },
-                animationSpec = spring(stiffness = Spring.StiffnessMedium)
-            ) + fadeOut()
-        }
-
         AnimatedVisibility(
             visible = showDrawer,
-            enter = drawerEnter,
-            exit = drawerExit
+            enter = androidx.compose.animation.EnterTransition.None,
+            exit = androidx.compose.animation.ExitTransition.None
         ) {
             AppDrawerOverlay(
+                openingProgress = drawerOpeningProgress,
+                onOpeningInterrupted = { interruptDrawerOpening() },
+                onVisibilityProgress = { drawerPresence = it },
                 formFactor = formFactor,
                 apps = apps,
                 categories = categories,
                 overrides = overrides,
                 appsRepository = appsRepository,
                 preferredViewMode = preferences.drawerViewMode,
+                folderPreviewGrid = preferences.drawerFolderPreviewGrid,
                 lastSelectedCategoryId = preferences.lastDrawerCategoryId,
                 showCategoryLabels = preferences.showDrawerCategoryLabels,
                 isDraggingOut = dragSession?.source is DragSource.DrawerApp,
                 onSelectViewMode = onSelectDrawerViewMode,
+                onSelectFolderPreviewGrid = onSelectDrawerFolderPreviewGrid,
                 onSelectCategory = onSelectLastDrawerCategory,
                 onToggleCategoryLabels = onSetShowDrawerCategoryLabels,
                 onRequestDefaultHome = onRequestDefaultHome,
@@ -2053,7 +2123,7 @@ fun HomeShellScreen(
                 onClearAppLockPin = onClearAppLockPin,
                 onExportBackup = onExportBackup,
                 onImportBackup = onImportBackup,
-                onDismiss = { showSettings = false }
+                onDismiss = { closeSettings() }
             )
         }
 
@@ -2227,6 +2297,7 @@ fun HomeShellScreen(
             val livePlacement = placements.firstOrNull { it.id == state.placement.id } ?: state.placement
             if (liveFolder != null) {
                 FolderPopupDialog(
+                    onVisibilityProgress = { folderPresence = it },
                     folder = liveFolder,
                     placement = livePlacement,
                     folderItems = folderItemsMap[liveFolder.id].orEmpty(),
@@ -2838,6 +2909,7 @@ private fun HomeGridPage(
     onTapFolder: (FolderEntity, HomePlacementEntity) -> Unit,
     onLongPressFolder: (FolderEntity, HomePlacementEntity) -> Unit,
     onTapShortcut: (HomePlacementEntity) -> Unit,
+    onLaunchFolderShortcut: (com.susobhandash.boringlauncher.data.db.FolderItemEntity) -> Unit = {},
     onHoldStartApp: (InstalledApp, HomePlacementEntity) -> Unit,
     onHoldStartFolder: (FolderEntity, HomePlacementEntity) -> Unit,
     onHoldStartWidget: (HomePlacementEntity) -> Unit,
@@ -2850,6 +2922,8 @@ private fun HomeGridPage(
     onEditScribble: (Long) -> Unit,
     onPickPhotoSliderFolder: (Long) -> Unit,
     onPickStackPhotoFolder: (Long) -> Unit,
+    onPersistPhotoSliderPosition: (HomePlacementEntity, Int, String?) -> Unit = { _, _, _ -> },
+    onPersistStackPhotoPosition: (Long, Int, String?) -> Unit = { _, _, _ -> },
     onOpenAddWidgetToStack: (Long) -> Unit,
     onNextWallpaper: () -> Unit,
     onRequestNotificationAccess: () -> Unit,
@@ -3039,6 +3113,9 @@ private fun HomeGridPage(
                                 showLabel = showHomeLabels,
                                 isMoveSource = isMoveSource,
                                 enableClickModifier = !isResizingThis,
+                                enableRotaryDirectLaunch = !inMoveMode && !isResizingThis,
+                                onLaunchMemberApp = onTapApp,
+                                onLaunchMemberShortcut = onLaunchFolderShortcut,
                                 onClick = {
                                     if (inMoveMode) {
                                         onSelectMoveTarget(placement.column, placement.row, placement)
@@ -3218,12 +3295,16 @@ private fun HomeGridPage(
                                 BuiltinWidgetType.PHOTO_SLIDER -> PhotoSliderWidgetCard(
                                     config = PhotoSliderConfig.parse(placement.widgetConfigJson),
                                     isMoveSource = isMoveSource,
+                                    sliderKey = "placement_${placement.id}",
                                     onChooseFolder = {
                                         if (inMoveMode) {
                                             onSelectMoveTarget(placement.column, placement.row, placement)
                                         } else {
                                             onPickPhotoSliderFolder(placement.id)
                                         }
+                                    },
+                                    onPersistPosition = { idx, uri ->
+                                        onPersistPhotoSliderPosition(placement, idx, uri)
                                     },
                                     modifier = Modifier.fillMaxSize()
                                 )
@@ -3348,6 +3429,7 @@ private fun HomeGridPage(
                                     onLockFromWidget = onLockFromWidget,
                                     onEditScribble = onEditScribble,
                                     onPickPhotoSliderFolderForStackItem = onPickStackPhotoFolder,
+                                    onPersistPhotoSliderStackPosition = onPersistStackPhotoPosition,
                                     onNextWallpaper = onNextWallpaper,
                                     onRequestNotificationAccess = onRequestNotificationAccess,
                                     onOpenMediaSessionApp = onOpenMediaSessionApp,
@@ -3575,6 +3657,7 @@ private fun AdaptiveDockBar(
     onTapFolder: (FolderEntity, HomePlacementEntity) -> Unit,
     onLongPressFolder: (FolderEntity, HomePlacementEntity) -> Unit,
     onTapShortcut: (HomePlacementEntity) -> Unit,
+    onLaunchFolderShortcut: (com.susobhandash.boringlauncher.data.db.FolderItemEntity) -> Unit = {},
     onHoldArmed: (Boolean) -> Unit,
     onHoldStartApp: (InstalledApp, HomePlacementEntity) -> Unit,
     onHoldStartFolder: (FolderEntity, HomePlacementEntity) -> Unit,
@@ -3617,7 +3700,12 @@ private fun AdaptiveDockBar(
     val brushes = rememberSurfaceBrushes(dockTokens)
     val dockIsLightGlass = dockFrostedState?.plan?.polarity == FrostedGlassPolarity.LIGHT_GLASS
     val dockUseLightAccents = dockFrostedState != null && dockIsLightGlass && BoringThemeTokens.isDarkTheme
-    val dockHorizontalPadding = if (formFactor == DeviceFormFactor.TABLET) 16.dp else 12.dp
+    val dockHorizontalPadding = when {
+        formFactor == DeviceFormFactor.TABLET && dockCapacity >= 10 -> 10.dp
+        formFactor == DeviceFormFactor.TABLET -> 16.dp
+        dockCapacity >= 7 -> 8.dp
+        else -> 12.dp
+    }
     val inMoveMode = movingPlacement != null
 
     val dockShape = when (dockCorners) {
@@ -3729,12 +3817,22 @@ private fun AdaptiveDockBar(
         else -> null
     }
     val dockHeight = if (dockShowLabels) 82.dp else 66.dp
+    val dockSlotSpacing = when {
+        dockCapacity >= 10 -> 2.dp
+        dockCapacity >= 7 -> 4.dp
+        else -> 8.dp
+    }
     val maxDockWidth = when {
-        formFactor == DeviceFormFactor.TABLET -> 780.dp
+        formFactor == DeviceFormFactor.TABLET -> if (dockCapacity >= 9) 960.dp else 780.dp
         dockStyle == DockStylePreset.EDGE_SHELF -> 560.dp
+        dockCapacity >= 7 -> 520.dp
         else -> 460.dp
     }
-    val iconSize = if (dockShowLabels) 38.dp else 44.dp
+    val iconSize = when {
+        formFactor == DeviceFormFactor.PHONE && dockCapacity >= 7 -> if (dockShowLabels) 32.dp else 36.dp
+        formFactor == DeviceFormFactor.TABLET && dockCapacity >= 10 -> if (dockShowLabels) 34.dp else 40.dp
+        else -> if (dockShowLabels) 38.dp else 44.dp
+    }
 
     Box(
         modifier = modifier
@@ -3804,7 +3902,7 @@ private fun AdaptiveDockBar(
                     horizontal = dockHorizontalPadding,
                     vertical = if (dockShowLabels) 5.dp else 6.dp
                 ),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(dockSlotSpacing),
             verticalAlignment = Alignment.CenterVertically
         ) {
             repeat(dockCapacity) { slot ->

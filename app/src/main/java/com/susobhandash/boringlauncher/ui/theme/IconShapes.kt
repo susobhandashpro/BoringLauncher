@@ -35,6 +35,83 @@ private val SquircleShape: Shape = GenericShape { size, _ ->
     close()
 }
 
+private val TeardropShape: Shape = RoundedCornerShape(
+    topStartPercent = 50,
+    topEndPercent = 50,
+    bottomStartPercent = 50,
+    bottomEndPercent = 12
+)
+
+private val PebbleShape: Shape = RoundedCornerShape(
+    topStartPercent = 40,
+    topEndPercent = 55,
+    bottomStartPercent = 52,
+    bottomEndPercent = 36
+)
+
+private val ArchShape: Shape = RoundedCornerShape(
+    topStartPercent = 50,
+    topEndPercent = 50,
+    bottomStartPercent = 18,
+    bottomEndPercent = 18
+)
+
+private val CloverShape: Shape = GenericShape { size, _ ->
+    val cx = size.width / 2f
+    val cy = size.height / 2f
+    val rx = size.width / 2f
+    val ry = size.height / 2f
+    val steps = 96
+    for (i in 0..steps) {
+        val theta = (2.0 * PI * i) / steps
+        val modulation = 0.87 + 0.13 * (-cos(4.0 * theta))
+        val x = cx + (rx * modulation * cos(theta)).toFloat()
+        val y = cy + (ry * modulation * sin(theta)).toFloat()
+        if (i == 0) moveTo(x, y) else lineTo(x, y)
+    }
+    close()
+}
+
+private val FlowerShape: Shape = GenericShape { size, _ ->
+    val cx = size.width / 2f
+    val cy = size.height / 2f
+    val rx = size.width / 2f
+    val ry = size.height / 2f
+    val steps = 96
+    for (i in 0..steps) {
+        val theta = (2.0 * PI * i) / steps
+        val modulation = 0.91 + 0.09 * cos(8.0 * theta)
+        val x = cx + (rx * modulation * cos(theta)).toFloat()
+        val y = cy + (ry * modulation * sin(theta)).toFloat()
+        if (i == 0) moveTo(x, y) else lineTo(x, y)
+    }
+    close()
+}
+
+private val HexagonShape: Shape = GenericShape { size, _ ->
+    val cx = size.width / 2f
+    val cy = size.height / 2f
+    val rx = size.width / 2f
+    val ry = size.height / 2f
+    val verts = Array(6) { idx ->
+        val angle = (idx * 60.0 - 90.0) * (PI / 180.0)
+        (cx + rx * cos(angle).toFloat()) to (cy + ry * sin(angle).toFloat())
+    }
+    val roundFrac = 0.18f
+    for (i in 0 until 6) {
+        val prev = verts[(i + 5) % 6]
+        val curr = verts[i]
+        val next = verts[(i + 1) % 6]
+        val startX = curr.first + (prev.first - curr.first) * roundFrac
+        val startY = curr.second + (prev.second - curr.second) * roundFrac
+        val endX = curr.first + (next.first - curr.first) * roundFrac
+        val endY = curr.second + (next.second - curr.second) * roundFrac
+        if (i == 0) moveTo(startX, startY) else lineTo(startX, startY)
+        quadraticTo(curr.first, curr.second, endX, endY)
+    }
+    close()
+}
+
 /**
  * Resolves the Compose [Shape] used to clip app icons across the launcher.
  */
@@ -43,18 +120,8 @@ fun IconShapePreset.toComposeShape(): Shape = when (this) {
     IconShapePreset.CIRCLE -> CircleShape
     IconShapePreset.SQUIRCLE -> SquircleShape
     IconShapePreset.ROUNDED_SQUARE -> RoundedCornerShape(24)
-    IconShapePreset.TEARDROP -> RoundedCornerShape(
-        topStartPercent = 50,
-        topEndPercent = 50,
-        bottomStartPercent = 50,
-        bottomEndPercent = 12
-    )
-    IconShapePreset.PEBBLE -> RoundedCornerShape(
-        topStartPercent = 40,
-        topEndPercent = 55,
-        bottomStartPercent = 52,
-        bottomEndPercent = 36
-    )
+    IconShapePreset.TEARDROP -> TeardropShape
+    IconShapePreset.PEBBLE -> PebbleShape
 }
 
 /**
@@ -65,6 +132,12 @@ fun FolderShapePreset.toComposeShape(isExpandedFootprint: Boolean): Shape = when
     FolderShapePreset.SQUIRCLE -> SquircleShape
     FolderShapePreset.CIRCLE -> CircleShape
     FolderShapePreset.PILL -> RoundedCornerShape(percent = 50)
+    FolderShapePreset.TEARDROP -> TeardropShape
+    FolderShapePreset.PEBBLE -> PebbleShape
+    FolderShapePreset.CLOVER -> CloverShape
+    FolderShapePreset.ARCH -> ArchShape
+    FolderShapePreset.FLOWER -> FlowerShape
+    FolderShapePreset.HEXAGON -> HexagonShape
     FolderShapePreset.CUT_CORNER -> CutCornerShape(if (isExpandedFootprint) 18.dp else 12.dp)
     FolderShapePreset.SHARP -> RoundedCornerShape(6.dp)
 }

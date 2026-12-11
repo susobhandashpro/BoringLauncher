@@ -1,6 +1,13 @@
 package com.susobhandash.boringlauncher.ui.drawer
 
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.core.animate
+import androidx.compose.runtime.rememberUpdatedState
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -14,9 +21,11 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -32,6 +41,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -57,6 +67,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Label
 import androidx.compose.material.icons.automirrored.outlined.LabelOff
 import androidx.compose.material.icons.outlined.MoreHoriz
@@ -65,6 +76,8 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.Shield
@@ -88,7 +101,9 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -106,6 +121,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -115,6 +131,9 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -123,12 +142,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import com.susobhandash.boringlauncher.core.model.AppCategoryMapper
 import com.susobhandash.boringlauncher.core.model.DeviceFormFactor
+import com.susobhandash.boringlauncher.core.model.DrawerFolderPreviewGrid
 import com.susobhandash.boringlauncher.core.model.DrawerViewMode
 import com.susobhandash.boringlauncher.core.model.InstalledApp
 import com.susobhandash.boringlauncher.core.model.LetterSection
@@ -156,19 +177,35 @@ import com.susobhandash.boringlauncher.ui.theme.rememberFrostedLayerState
 import com.susobhandash.boringlauncher.ui.theme.rememberResolvedSurfaceTokensAndBrushes
 import com.susobhandash.boringlauncher.ui.theme.rememberSurfaceBrushes
 import com.susobhandash.boringlauncher.ui.theme.tactilePressScale
-import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 enum class DrawerMode {
     ALPHABETICAL,
     CATEGORIES,
+    FOLDERS,
     HIDDEN
 }
+
+private fun DrawerViewMode.toDrawerMode(): DrawerMode = when (this) {
+    DrawerViewMode.ALPHABETICAL -> DrawerMode.ALPHABETICAL
+    DrawerViewMode.CATEGORIES -> DrawerMode.CATEGORIES
+    DrawerViewMode.FOLDERS -> DrawerMode.FOLDERS
+}
+
+private data class DrawerCategoryFolder(
+    val key: Long,
+    val title: String,
+    val iconKey: String?,
+    val systemKey: String?,
+    val category: AppCategoryEntity?,
+    val apps: List<InstalledApp>
+)
 
 /**
  * Refined swipe-up app drawer:
  * - Default A–Z/# view with right-edge vertical index scroller (tap or scrub) and editorial section dividers
  * - Categorized view with batch Category Organizer and thumb-reachable bottom category bar
+ * - Folder view grouping categories into 2-column folders (2×2 or 3×3 preview) that expand full screen
  * - Long-press and drag any app onto Home slots or directly into Home folders
  * - Pull-down at the top of the list smoothly closes the drawer
  */
@@ -181,10 +218,12 @@ fun AppDrawerOverlay(
     overrides: Map<String, AppOverrideEntity>,
     appsRepository: InstalledAppsRepository,
     preferredViewMode: DrawerViewMode,
+    folderPreviewGrid: DrawerFolderPreviewGrid,
     lastSelectedCategoryId: Long?,
     showCategoryLabels: Boolean,
     isDraggingOut: Boolean,
     onSelectViewMode: (DrawerViewMode) -> Unit,
+    onSelectFolderPreviewGrid: (DrawerFolderPreviewGrid) -> Unit,
     onSelectCategory: (Long?) -> Unit,
     onToggleCategoryLabels: (Boolean) -> Unit,
     onRequestDefaultHome: () -> Unit,
@@ -198,36 +237,26 @@ fun AppDrawerOverlay(
     onUpdateCategory: (Long, String, String?) -> Unit,
     onDeleteCategory: (Long) -> Unit,
     onAssignCategoriesBatch: (Map<String, Long?>) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onVisibilityProgress: (Float) -> Unit = {},
+    openingProgress: Float? = null,
+    onOpeningInterrupted: () -> Unit = {}
 ) {
     var searchQuery by rememberSaveable { mutableStateOf("") }
     val keyboard = LocalSoftwareKeyboardController.current
-    BackHandler(enabled = true) {
-        if (searchQuery.isNotEmpty()) { searchQuery = ""; keyboard?.hide() }
-        else { keyboard?.hide(); onDismiss() }
+    BackHandler(enabled = searchQuery.isNotEmpty()) {
+        searchQuery = ""; keyboard?.hide()
     }
 
     val tokens = BoringThemeTokens.surfaces
     val brushes = rememberSurfaceBrushes(tokens)
     val haptics = rememberBoringHaptics()
     val columns = if (formFactor == DeviceFormFactor.TABLET) 6 else 4
-    var mode by remember {
-        mutableStateOf(
-            if (preferredViewMode == DrawerViewMode.CATEGORIES) {
-                DrawerMode.CATEGORIES
-            } else {
-                DrawerMode.ALPHABETICAL
-            }
-        )
-    }
+    var mode by remember { mutableStateOf(preferredViewMode.toDrawerMode()) }
 
     LaunchedEffect(preferredViewMode) {
         if (mode != DrawerMode.HIDDEN) {
-            val target = if (preferredViewMode == DrawerViewMode.CATEGORIES) {
-                DrawerMode.CATEGORIES
-            } else {
-                DrawerMode.ALPHABETICAL
-            }
+            val target = preferredViewMode.toDrawerMode()
             if (mode != target) mode = target
         }
     }
@@ -279,6 +308,65 @@ fun AppDrawerOverlay(
     var showOrganizerSheet by remember { mutableStateOf(false) }
     var editingCategory by remember { mutableStateOf<AppCategoryEntity?>(null) }
     var deletingCategoryConfirm by remember { mutableStateOf<AppCategoryEntity?>(null) }
+    var showFoldersMenu by remember { mutableStateOf(false) }
+    var showOpenFolderMenu by remember { mutableStateOf(false) }
+
+    val folderGroups = remember(categories, regularVisibleApps, overrides) {
+        val grouped = categories.mapNotNull { category ->
+            val catApps = regularVisibleApps
+                .filter { overrides[it.appKey]?.categoryId == category.id }
+                .sortedBy { (overrides[it.appKey]?.customLabel ?: it.label).lowercase() }
+            if (catApps.isEmpty()) null
+            else DrawerCategoryFolder(
+                key = category.id,
+                title = category.name,
+                iconKey = category.iconKey,
+                systemKey = category.systemKey,
+                category = category,
+                apps = catApps
+            )
+        }
+        val otherApps = regularVisibleApps
+            .filter { overrides[it.appKey]?.categoryId == null }
+            .sortedBy { (overrides[it.appKey]?.customLabel ?: it.label).lowercase() }
+        if (otherApps.isNotEmpty()) {
+            grouped + DrawerCategoryFolder(
+                key = -1L,
+                title = "Other",
+                iconKey = null,
+                systemKey = "other",
+                category = null,
+                apps = otherApps
+            )
+        } else {
+            grouped
+        }
+    }
+
+    var openedFolderKey by rememberSaveable { mutableStateOf<Long?>(null) }
+    var closingFolderKey by remember { mutableStateOf<Long?>(null) }
+    val folderCardBounds = remember { mutableStateMapOf<Long, Rect>() }
+    val folderOpenProgress = remember { androidx.compose.animation.core.Animatable(0f) }
+    var folderDragProgress by remember { mutableStateOf<Float?>(null) }
+    var folderTransitionJob by remember { mutableStateOf<Job?>(null) }
+    var drawerContentBounds by remember { mutableStateOf<Rect?>(null) }
+
+    LaunchedEffect(mode, searchQuery) {
+        if (mode != DrawerMode.FOLDERS || searchQuery.isNotEmpty()) {
+            openedFolderKey = null
+            closingFolderKey = null
+            folderDragProgress = null
+        }
+    }
+
+    LaunchedEffect(folderGroups, openedFolderKey) {
+        val activeKey = openedFolderKey
+        if (activeKey != null && folderGroups.none { it.key == activeKey }) {
+            openedFolderKey = null
+            closingFolderKey = null
+            folderDragProgress = null
+        }
+    }
 
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -313,57 +401,152 @@ fun AppDrawerOverlay(
     val density = LocalDensity.current
     val dismissThresholdPx = with(density) { 96.dp.toPx() }
     var pullDownPx by remember { mutableFloatStateOf(0f) }
-    val animatedPullPx by animateFloatAsState(
-        targetValue = pullDownPx,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-        label = "drawerPull"
-    )
 
-    val pullToDismissConnection = remember(dismissThresholdPx) {
-        object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (pullDownPx > 0f && available.y < 0f) {
-                    val consumedY = available.y.coerceAtLeast(-pullDownPx)
-                    pullDownPx = (pullDownPx + consumedY).coerceAtLeast(0f)
-                    return Offset(0f, consumedY)
-                }
-                return Offset.Zero
-            }
-
-            override fun onPostScroll(
-                consumed: Offset,
-                available: Offset,
-                source: NestedScrollSource
-            ): Offset {
-                if (source == NestedScrollSource.UserInput && available.y > 0f) {
-                    pullDownPx = (pullDownPx + available.y * 0.7f).coerceAtMost(dismissThresholdPx * 2.2f)
-                    return Offset(0f, available.y)
-                }
-                return Offset.Zero
-            }
-
-            override suspend fun onPreFling(available: Velocity): Velocity {
-                if (pullDownPx >= dismissThresholdPx || (pullDownPx > 24f && available.y > 900f)) {
-                    pullDownPx = 0f
-                    onDismiss()
-                    return available
-                }
-                pullDownPx = 0f
-                return Velocity.Zero
-            }
-
-            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                if (pullDownPx >= dismissThresholdPx) {
-                    pullDownPx = 0f
-                    onDismiss()
-                } else {
-                    pullDownPx = 0f
-                }
-                return Velocity.Zero
-            }
+    val motionScope = rememberCoroutineScope()
+    val reducedEffects = BoringThemeTokens.reducedEffects
+    val currentDismiss by rememberUpdatedState(onDismiss)
+    val heightPx = with(density) { LocalConfiguration.current.screenHeightDp.dp.toPx() }
+    var settleJob by remember { mutableStateOf<Job?>(null) }
+    val externalProgress by rememberUpdatedState(openingProgress)
+    val interruptOpening by rememberUpdatedState(onOpeningInterrupted)
+    val animatedPullPx = openingProgress?.let { (1f - it) * heightPx } ?: pullDownPx
+    fun takeControl() {
+        externalProgress?.let {
+            pullDownPx = (1f - it) * heightPx
+            interruptOpening()
         }
     }
 
+    fun settleDrawer(close: Boolean) {
+        takeControl()
+        settleJob?.cancel()
+        settleJob = motionScope.launch {
+            val target = if (close) heightPx else 0f
+            if (reducedEffects) pullDownPx = target
+            else animate(pullDownPx, target, animationSpec = spring(dampingRatio = 1f, stiffness = Spring.StiffnessMedium)) { value, _ ->
+                pullDownPx = value
+            }
+            if (close) currentDismiss()
+        }
+    }
+    fun openFolder(key: Long) {
+        folderTransitionJob?.cancel()
+        folderDragProgress = null
+        closingFolderKey = null
+        openedFolderKey = key
+    }
+
+    fun closeFolder() {
+        val key = openedFolderKey ?: return
+        closingFolderKey = key
+        openedFolderKey = null
+        folderTransitionJob?.cancel()
+        folderTransitionJob = motionScope.launch {
+            folderDragProgress?.let { folderOpenProgress.snapTo(it); folderDragProgress = null }
+            if (reducedEffects) folderOpenProgress.snapTo(0f)
+            else folderOpenProgress.animateTo(
+                targetValue = 0f,
+                animationSpec = if (tokens.style == SurfaceStyle.MATERIAL) {
+                    tween(durationMillis = 120)
+                } else {
+                    spring(dampingRatio = 0.88f, stiffness = Spring.StiffnessMedium)
+                }
+            )
+            closingFolderKey = null
+        }
+    }
+
+    LaunchedEffect(openedFolderKey) {
+        val key = openedFolderKey ?: return@LaunchedEffect
+        folderTransitionJob?.cancel()
+        folderTransitionJob = motionScope.launch {
+            folderOpenProgress.snapTo(0f)
+            if (reducedEffects) folderOpenProgress.snapTo(1f)
+            else folderOpenProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = if (tokens.style == SurfaceStyle.MATERIAL) {
+                    tween(durationMillis = 160)
+                } else {
+                    spring(
+                        dampingRatio = if (tokens.style == SurfaceStyle.FLUID_EXPRESSIVE) 0.62f else 0.80f,
+                        stiffness = Spring.StiffnessMediumLow
+                    )
+                }
+            )
+        }
+    }
+
+    val activeDisplayFolderKey = openedFolderKey ?: closingFolderKey
+    val displayedOpenFolder = remember(folderGroups, activeDisplayFolderKey) {
+        activeDisplayFolderKey?.let { key -> folderGroups.firstOrNull { it.key == key } }
+    }
+
+    PredictiveBackHandler(
+        enabled = openedFolderKey != null && searchQuery.isEmpty() && !showOrganizerSheet &&
+            !showCreateCategoryDialog && editingCategory == null && deletingCategoryConfirm == null &&
+            !showCategoryMenu && !showFoldersMenu && !showOpenFolderMenu
+    ) { events ->
+        folderTransitionJob?.cancel()
+        folderOpenProgress.stop()
+        val start = folderOpenProgress.value
+        try {
+            events.collect { event -> folderOpenProgress.snapTo(start * (1f - event.progress)) }
+            closeFolder()
+        } catch (cancelled: CancellationException) {
+            folderTransitionJob = motionScope.launch {
+                if (reducedEffects) folderOpenProgress.snapTo(1f)
+                else folderOpenProgress.animateTo(1f, spring(dampingRatio = 1f, stiffness = Spring.StiffnessMedium))
+            }
+            throw cancelled
+        }
+    }
+
+    PredictiveBackHandler(enabled = openedFolderKey == null && searchQuery.isEmpty() && !showOrganizerSheet &&
+        !showCreateCategoryDialog && editingCategory == null && deletingCategoryConfirm == null &&
+        !showCategoryMenu && !showFoldersMenu && !showOpenFolderMenu) { events ->
+        takeControl()
+        settleJob?.cancel()
+        keyboard?.hide()
+        val start = pullDownPx
+        try {
+            events.collect { event -> pullDownPx = start + (heightPx - start) * event.progress }
+            settleDrawer(close = true)
+        } catch (cancelled: CancellationException) {
+            settleDrawer(close = false)
+            throw cancelled
+        }
+    }
+    androidx.compose.runtime.SideEffect { onVisibilityProgress((1f - animatedPullPx / heightPx).coerceIn(0f, 1f)) }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { onVisibilityProgress(1f) } }
+    val pullToDismissConnection = remember(dismissThresholdPx, heightPx, reducedEffects) { object : NestedScrollConnection {
+        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+            if (source != NestedScrollSource.UserInput) return Offset.Zero
+            takeControl()
+            settleJob?.cancel()
+            if (pullDownPx > 0f && available.y < 0f) {
+                val consumed = available.y.coerceAtLeast(-pullDownPx)
+                pullDownPx = (pullDownPx + consumed).coerceAtLeast(0f)
+                return Offset(0f, consumed)
+            }
+            return Offset.Zero
+        }
+        override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+            if (source == NestedScrollSource.UserInput && available.y > 0f) {
+                takeControl()
+                settleJob?.cancel()
+                pullDownPx = (pullDownPx + available.y * 0.7f).coerceAtMost(dismissThresholdPx * 2.2f)
+                return Offset(0f, available.y)
+            }
+            return Offset.Zero
+        }
+        override suspend fun onPreFling(available: Velocity): Velocity {
+            if (pullDownPx <= 0f) return Velocity.Zero
+            settleDrawer(pullDownPx >= dismissThresholdPx || (pullDownPx > 24f && available.y > 900f))
+            return available
+        }
+    }
+
+    }
     val pullAlpha = (1f - (animatedPullPx / (dismissThresholdPx * 2.5f))).coerceIn(0.6f, 1f)
     val drawerVisualAlpha = if (isDraggingOut) 0f else pullAlpha
     val drawerTopCorner = when (tokens.style) {
@@ -413,7 +596,7 @@ fun AppDrawerOverlay(
         }
         val animatedSheetHeight by animateDpAsState(
             targetValue = targetSheetHeight,
-            animationSpec = when (tokens.style) {
+            animationSpec = if (reducedEffects) tween(durationMillis = 0) else when (tokens.style) {
                 SurfaceStyle.MATERIAL -> tween(durationMillis = 160)
                 SurfaceStyle.FLUID_EXPRESSIVE -> spring(
                     dampingRatio = 0.56f,
@@ -435,7 +618,7 @@ fun AppDrawerOverlay(
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
-                        onClick = onDismiss
+                        onClick = { settleDrawer(close = true) }
                     )
             )
         }
@@ -479,12 +662,29 @@ fun AppDrawerOverlay(
             ProvideFrostedSurfaceContrast(drawerFrostedState?.plan ?: BoringThemeTokens.frostedGlobalPlan) {
             val tokens = BoringThemeTokens.surfaces
             val brushes = rememberSurfaceBrushes(tokens)
+            val openFolderProgress = if (displayedOpenFolder != null) {
+                (folderDragProgress ?: folderOpenProgress.value).coerceIn(0f, 1f)
+            } else {
+                0f
+            }
+            val baseDrawerAlpha = if (displayedOpenFolder != null) {
+                (1f - (openFolderProgress / 0.55f).coerceIn(0f, 1f))
+            } else {
+                1f
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .onGloballyPositioned { drawerContentBounds = it.boundsInWindow() },
+                contentAlignment = Alignment.TopCenter
+            ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .windowInsetsPadding(bottomClearanceInsets)
                     .widthIn(max = if (formFactor == DeviceFormFactor.TABLET) 1040.dp else 560.dp)
                     .padding(horizontal = if (formFactor == DeviceFormFactor.TABLET) 28.dp else 16.dp)
+                    .graphicsLayer { alpha = baseDrawerAlpha }
             ) {
                 DrawerTopHeader(
                     mode = mode,
@@ -495,9 +695,11 @@ fun AppDrawerOverlay(
                         when (nextMode) {
                             DrawerMode.ALPHABETICAL -> onSelectViewMode(DrawerViewMode.ALPHABETICAL)
                             DrawerMode.CATEGORIES -> onSelectViewMode(DrawerViewMode.CATEGORIES)
+                            DrawerMode.FOLDERS -> onSelectViewMode(DrawerViewMode.FOLDERS)
                             DrawerMode.HIDDEN -> Unit
                         }
                     },
+                    onReturnFromHidden = { preferredViewMode.toDrawerMode() },
                     onPullDownDelta = { delta ->
                         pullDownPx = (pullDownPx + delta * 0.7f).coerceIn(0f, dismissThresholdPx * 2.2f)
                     },
@@ -973,6 +1175,45 @@ fun AppDrawerOverlay(
                             }
                         }
 
+                        DrawerMode.FOLDERS -> {
+                            DrawerFoldersView(
+                                formFactor = formFactor,
+                                folderGroups = folderGroups,
+                                folderPreviewGrid = folderPreviewGrid,
+                                overrides = overrides,
+                                appsRepository = appsRepository,
+                                showMenu = showFoldersMenu,
+                                onToggleMenu = { showFoldersMenu = it },
+                                onSelectPreviewGrid = { grid ->
+                                    haptics.segmentTick()
+                                    onSelectFolderPreviewGrid(grid)
+                                },
+                                onOpenFolder = { folder ->
+                                    haptics.tap()
+                                    openFolder(folder.key)
+                                },
+                                onBoundsChanged = { key, bounds -> folderCardBounds[key] = bounds },
+                                onOpenOrganizer = { catId ->
+                                    if (catId != null && catId >= 0L) selectedCategoryId = catId
+                                    showOrganizerSheet = true
+                                },
+                                onNewCategory = { showCreateCategoryDialog = true },
+                                onEditCategory = { editingCategory = it },
+                                onDeleteCategory = { deletingCategoryConfirm = it },
+                                onPullDownDelta = { delta ->
+                                    pullDownPx = (pullDownPx + delta * 0.7f).coerceIn(0f, dismissThresholdPx * 2.2f)
+                                },
+                                onPullRelease = {
+                                    if (pullDownPx >= dismissThresholdPx) {
+                                        pullDownPx = 0f
+                                        onDismiss()
+                                    } else {
+                                        pullDownPx = 0f
+                                    }
+                                }
+                            )
+                        }
+
                         DrawerMode.HIDDEN -> {
                             if (hiddenApps.isEmpty()) {
                                 EmptyPullableMessage(
@@ -1239,6 +1480,56 @@ fun AppDrawerOverlay(
                         }
                     }
                 }
+            }
+
+            if (displayedOpenFolder != null) {
+                OpenedCategoryFolderOverlay(
+                    folder = displayedOpenFolder,
+                    columns = columns,
+                    overrides = overrides,
+                    appsRepository = appsRepository,
+                    canDragToHome = !isDraggingOut,
+                    progress = openFolderProgress,
+                    sourceBounds = folderCardBounds[displayedOpenFolder.key],
+                    targetBounds = drawerContentBounds,
+                    bottomInsets = bottomClearanceInsets,
+                    maxContentWidth = if (formFactor == DeviceFormFactor.TABLET) 1040.dp else 560.dp,
+                    horizontalPadding = if (formFactor == DeviceFormFactor.TABLET) 28.dp else 16.dp,
+                    showMenu = showOpenFolderMenu,
+                    onToggleMenu = { showOpenFolderMenu = it },
+                    onBack = {
+                        haptics.tap()
+                        closeFolder()
+                    },
+                    onPullProgress = { progress ->
+                        folderTransitionJob?.cancel()
+                        folderDragProgress = progress
+                    },
+                    onPullRelease = { shouldClose ->
+                        if (shouldClose) closeFolder()
+                        else {
+                            folderTransitionJob?.cancel()
+                            folderTransitionJob = motionScope.launch {
+                                folderDragProgress?.let { folderOpenProgress.snapTo(it); folderDragProgress = null }
+                                if (reducedEffects) folderOpenProgress.snapTo(1f)
+                                else folderOpenProgress.animateTo(1f, spring(dampingRatio = 1f, stiffness = Spring.StiffnessMedium))
+                            }
+                        }
+                    },
+                    onLaunchApp = onLaunchApp,
+                    onLongPressApp = onLongPressApp,
+                    onStartDragApp = onStartDragApp,
+                    onMoveDragApp = onMoveDragApp,
+                    onEndDragApp = onEndDragApp,
+                    onCancelDragApp = onCancelDragApp,
+                    onOrganizeApps = {
+                        if (displayedOpenFolder.key >= 0L) selectedCategoryId = displayedOpenFolder.key
+                        showOrganizerSheet = true
+                    },
+                    onEditCategory = displayedOpenFolder.category?.let { cat -> { editingCategory = cat } },
+                    onDeleteCategory = displayedOpenFolder.category?.let { cat -> { deletingCategoryConfirm = cat } }
+                )
+            }
             }
             }
         }
@@ -1648,6 +1939,7 @@ private fun DrawerTopHeader(
     mode: DrawerMode,
     hiddenCount: Int,
     onSelectMode: (DrawerMode) -> Unit,
+    onReturnFromHidden: () -> DrawerMode,
     onPullDownDelta: (Float) -> Unit,
     onPullRelease: () -> Unit
 ) {
@@ -1692,11 +1984,14 @@ private fun DrawerTopHeader(
             Surface(
                 shape = RoundedCornerShape(segmentOuterCorner),
                 color = tokens.badgeContainer,
-                border = BorderStroke(1.dp, controls.border)
+                border = BorderStroke(1.dp, controls.border),
+                modifier = Modifier.weight(1f, fill = false)
             ) {
                 Row(
-                    modifier = Modifier.padding(segmentInset),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    modifier = Modifier
+                        .horizontalScroll(rememberScrollState())
+                        .padding(segmentInset),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     ModePill(
                         label = "A–Z",
@@ -1710,8 +2005,16 @@ private fun DrawerTopHeader(
                         outerTabCorner = segmentInnerCorner,
                         onClick = { onSelectMode(DrawerMode.CATEGORIES) }
                     )
+                    ModePill(
+                        label = "Folders",
+                        selected = mode == DrawerMode.FOLDERS,
+                        outerTabCorner = segmentInnerCorner,
+                        onClick = { onSelectMode(DrawerMode.FOLDERS) }
+                    )
                 }
             }
+
+            Spacer(modifier = Modifier.width(8.dp))
 
             val hiddenInteraction = remember { MutableInteractionSource() }
             val hiddenShape = rememberExpressivePressShape(
@@ -1739,18 +2042,18 @@ private fun DrawerTopHeader(
                         indication = null
                     ) {
                         onSelectMode(
-                            if (mode == DrawerMode.HIDDEN) DrawerMode.ALPHABETICAL else DrawerMode.HIDDEN
+                            if (mode == DrawerMode.HIDDEN) onReturnFromHidden() else DrawerMode.HIDDEN
                         )
                     }
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.VisibilityOff,
-                        contentDescription = "Hidden apps",
+                        contentDescription = if (hiddenCount > 0) "Hidden apps ($hiddenCount)" else "Hidden apps",
                         tint = if (mode == DrawerMode.HIDDEN) {
                             MaterialTheme.colorScheme.onPrimary
                         } else {
@@ -1758,15 +2061,18 @@ private fun DrawerTopHeader(
                         },
                         modifier = Modifier.size(16.dp)
                     )
-                    Text(
-                        text = if (hiddenCount > 0) "Hidden ($hiddenCount)" else "Hidden",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (mode == DrawerMode.HIDDEN) {
-                            MaterialTheme.colorScheme.onPrimary
-                        } else {
-                            tokens.badgeContent
-                        }
-                    )
+                    if (hiddenCount > 0) {
+                        Text(
+                            text = "$hiddenCount",
+                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                            color = if (mode == DrawerMode.HIDDEN) {
+                                MaterialTheme.colorScheme.onPrimary
+                            } else {
+                                tokens.badgeContent
+                            },
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }
@@ -1822,7 +2128,8 @@ private fun ModePill(
             style = MaterialTheme.typography.labelLarge,
             color = fgColor,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
         )
     }
 }
@@ -2094,6 +2401,909 @@ internal fun CategoryNameDialog(
                     enabled = name.isNotBlank(),
                     onClick = { onConfirm(name.trim(), selectedIconKey) }
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DrawerFoldersView(
+    formFactor: DeviceFormFactor,
+    folderGroups: List<DrawerCategoryFolder>,
+    folderPreviewGrid: DrawerFolderPreviewGrid,
+    overrides: Map<String, AppOverrideEntity>,
+    appsRepository: InstalledAppsRepository,
+    showMenu: Boolean,
+    onToggleMenu: (Boolean) -> Unit,
+    onSelectPreviewGrid: (DrawerFolderPreviewGrid) -> Unit,
+    onOpenFolder: (DrawerCategoryFolder) -> Unit,
+    onBoundsChanged: (Long, Rect) -> Unit,
+    onOpenOrganizer: (Long?) -> Unit,
+    onNewCategory: () -> Unit,
+    onEditCategory: (AppCategoryEntity) -> Unit,
+    onDeleteCategory: (AppCategoryEntity) -> Unit,
+    onPullDownDelta: (Float) -> Unit,
+    onPullRelease: () -> Unit
+) {
+    val tokens = BoringThemeTokens.surfaces
+    val controls = launcherControlColors()
+    val haptics = rememberBoringHaptics()
+    val isFlat = tokens.style == SurfaceStyle.MATERIAL
+    val folderColumns = if (formFactor == DeviceFormFactor.TABLET) 3 else 2
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 4.dp, bottom = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "${folderGroups.size} folder${if (folderGroups.size == 1) "" else "s"}",
+                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                color = tokens.mutedOnOverlay,
+                modifier = Modifier.padding(start = 4.dp)
+            )
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(if (isFlat) 12.dp else 18.dp),
+                    color = tokens.badgeContainer,
+                    border = BorderStroke(1.dp, controls.border)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        DrawerFolderPreviewGrid.entries.forEach { option ->
+                            val selected = option == folderPreviewGrid
+                            Surface(
+                                shape = RoundedCornerShape(if (isFlat) 9.dp else 15.dp),
+                                color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(if (isFlat) 9.dp else 15.dp))
+                                    .clickable { onSelectPreviewGrid(option) }
+                            ) {
+                                Text(
+                                    text = option.displayName,
+                                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimary else controls.onInactive,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                val menuInteraction = remember { MutableInteractionSource() }
+                val menuTriggerShape = rememberExpressivePressShape(
+                    interactionSource = menuInteraction,
+                    restingCorner = if (isFlat) 12.dp else 16.dp,
+                    pressedCorner = 10.dp,
+                    flatCorner = 12.dp
+                )
+                val menuCorner = adaptiveCardCorner(22.dp)
+                val menuContainer = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.985f)
+                val itemShape = RoundedCornerShape(if (isFlat) 10.dp else 14.dp)
+
+                Box {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .semantics(mergeDescendants = true) {
+                                contentDescription = "Folder view options"
+                            }
+                            .clickable(
+                                interactionSource = menuInteraction,
+                                indication = null,
+                                onClick = {
+                                    haptics.tap()
+                                    onToggleMenu(true)
+                                }
+                            )
+                    ) {
+                        Surface(
+                            shape = menuTriggerShape,
+                            color = if (showMenu) MaterialTheme.colorScheme.primary else controls.inactive,
+                            border = BorderStroke(
+                                1.dp,
+                                if (showMenu) MaterialTheme.colorScheme.primary else controls.border
+                            ),
+                            modifier = Modifier
+                                .size(38.dp)
+                                .tactilePressScale(menuInteraction, pressedScale = 0.92f)
+                                .clip(menuTriggerShape)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Outlined.MoreHoriz,
+                                    contentDescription = null,
+                                    tint = if (showMenu) MaterialTheme.colorScheme.onPrimary else controls.onInactive,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                        }
+                    }
+                    DropdownMenu(
+                        expanded = showMenu,
+                        onDismissRequest = { onToggleMenu(false) },
+                        shape = RoundedCornerShape(menuCorner),
+                        containerColor = menuContainer,
+                        border = BorderStroke(1.dp, controls.border),
+                        shadowElevation = 6.dp
+                    ) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = "Organize apps",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = controls.onInactive,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Outlined.Tune,
+                                    contentDescription = null,
+                                    tint = controls.secondary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            },
+                            onClick = {
+                                onToggleMenu(false)
+                                onOpenOrganizer(null)
+                            },
+                            modifier = Modifier
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                .clip(itemShape)
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = "New category",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = controls.onInactive,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Outlined.Add,
+                                    contentDescription = null,
+                                    tint = controls.secondary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            },
+                            onClick = {
+                                onToggleMenu(false)
+                                onNewCategory()
+                            },
+                            modifier = Modifier
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                .clip(itemShape)
+                        )
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                            color = controls.border.copy(alpha = 0.55f)
+                        )
+                        DrawerFolderPreviewGrid.entries.forEach { gridOption ->
+                            val selected = gridOption == folderPreviewGrid
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = "${gridOption.displayName} folder preview",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = if (selected) MaterialTheme.colorScheme.primary else controls.onInactive,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Outlined.GridView,
+                                        contentDescription = null,
+                                        tint = if (selected) MaterialTheme.colorScheme.primary else controls.secondary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                },
+                                onClick = {
+                                    onToggleMenu(false)
+                                    onSelectPreviewGrid(gridOption)
+                                },
+                                modifier = Modifier
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    .clip(itemShape)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (folderGroups.isEmpty()) {
+            EmptyPullableMessage(
+                text = "No categorized apps visible yet.",
+                actionLabel = "Organize Apps",
+                onAction = { onOpenOrganizer(null) },
+                onPullDownDelta = onPullDownDelta,
+                onPullRelease = onPullRelease
+            )
+        } else {
+            val folderRows = remember(folderGroups, folderColumns) { folderGroups.chunked(folderColumns) }
+            LazyColumn(
+                contentPadding = PaddingValues(top = 4.dp, bottom = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                items(folderRows.size, key = { idx ->
+                    folderRows[idx].joinToString("-") { it.key.toString() }
+                }) { rowIdx ->
+                    val rowFolders = folderRows[rowIdx]
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        rowFolders.forEach { folder ->
+                            DrawerCategoryFolderCard(
+                                folder = folder,
+                                previewGrid = folderPreviewGrid,
+                                overrides = overrides,
+                                appsRepository = appsRepository,
+                                onClick = { onOpenFolder(folder) },
+                                onBoundsChanged = { bounds -> onBoundsChanged(folder.key, bounds) },
+                                onOrganizeApps = { onOpenOrganizer(folder.category?.id) },
+                                onEditCategory = folder.category?.let { cat -> { onEditCategory(cat) } },
+                                onDeleteCategory = folder.category?.let { cat -> { onDeleteCategory(cat) } },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        repeat(folderColumns - rowFolders.size) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun DrawerCategoryFolderCard(
+    folder: DrawerCategoryFolder,
+    previewGrid: DrawerFolderPreviewGrid,
+    overrides: Map<String, AppOverrideEntity>,
+    appsRepository: InstalledAppsRepository,
+    onClick: () -> Unit,
+    onBoundsChanged: (Rect) -> Unit,
+    onOrganizeApps: () -> Unit,
+    onEditCategory: (() -> Unit)?,
+    onDeleteCategory: (() -> Unit)?,
+    modifier: Modifier = Modifier
+) {
+    val tokens = BoringThemeTokens.surfaces
+    val controls = launcherControlColors()
+    val haptics = rememberBoringHaptics()
+    val isFlat = tokens.style == SurfaceStyle.MATERIAL
+    val isFrostedOrNeon = tokens.style == SurfaceStyle.FROSTED || tokens.style == SurfaceStyle.NEON
+    val interactionSource = remember { MutableInteractionSource() }
+    val cardShape = rememberExpressivePressShape(
+        interactionSource = interactionSource,
+        restingCorner = adaptiveCardCorner(if (isFlat) 18.dp else 26.dp),
+        pressedCorner = 16.dp,
+        flatCorner = 18.dp
+    )
+    val containerColor = when {
+        isFrostedOrNeon -> tokens.badgeContainer.copy(alpha = if (tokens.style == SurfaceStyle.FROSTED) 0.68f else 0.78f)
+        tokens.style == SurfaceStyle.FLUID_EXPRESSIVE -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.42f)
+        else -> controls.inactive
+    }
+    val borderColor = if (isFrostedOrNeon) tokens.cardBorder else controls.border
+    val gridSize = previewGrid.gridSize
+    val previewApps = remember(folder.apps, gridSize) {
+        folder.apps.take(gridSize * gridSize)
+    }
+    var showContextMenu by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Surface(
+                shape = cardShape,
+                color = containerColor,
+                border = BorderStroke(1.dp, borderColor),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(1f)
+                    .onGloballyPositioned { onBoundsChanged(it.boundsInWindow()) }
+                    .tactilePressScale(interactionSource, pressedScale = 0.95f)
+                    .neonGlowBorder(cardShape, glowRadius = 9.dp, strokeWidth = 1.dp)
+                    .clip(cardShape)
+                    .combinedClickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                        onClick = onClick,
+                        onLongClick = {
+                            haptics.longPress()
+                            showContextMenu = true
+                        }
+                    )
+            ) {
+                val cellPadding = if (gridSize == 2) 14.dp else 10.dp
+                val cellGap = if (gridSize == 2) 10.dp else 6.dp
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(cellPadding),
+                    verticalArrangement = Arrangement.spacedBy(cellGap)
+                ) {
+                    for (r in 0 until gridSize) {
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(cellGap)
+                        ) {
+                            for (c in 0 until gridSize) {
+                                val app = previewApps.getOrNull(r * gridSize + c)
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxSize(),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (app != null) {
+                                        DrawerFolderMiniIcon(
+                                            app = app,
+                                            override = overrides[app.appKey],
+                                            appsRepository = appsRepository
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            val menuCorner = adaptiveCardCorner(22.dp)
+            val itemShape = RoundedCornerShape(if (isFlat) 10.dp else 14.dp)
+            DropdownMenu(
+                expanded = showContextMenu,
+                onDismissRequest = { showContextMenu = false },
+                shape = RoundedCornerShape(menuCorner),
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.985f),
+                border = BorderStroke(1.dp, controls.border),
+                shadowElevation = 6.dp
+            ) {
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = "Open folder",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = controls.onInactive,
+                            fontWeight = FontWeight.Medium
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Outlined.FolderOpen,
+                            contentDescription = null,
+                            tint = controls.secondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    },
+                    onClick = {
+                        showContextMenu = false
+                        onClick()
+                    },
+                    modifier = Modifier
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                        .clip(itemShape)
+                )
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = "Organize apps",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = controls.onInactive,
+                            fontWeight = FontWeight.Medium
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Outlined.Tune,
+                            contentDescription = null,
+                            tint = controls.secondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    },
+                    onClick = {
+                        showContextMenu = false
+                        onOrganizeApps()
+                    },
+                    modifier = Modifier
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                        .clip(itemShape)
+                )
+                if (onEditCategory != null && onDeleteCategory != null) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        color = controls.border.copy(alpha = 0.55f)
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = "Edit category",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = controls.onInactive,
+                                fontWeight = FontWeight.Medium
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Outlined.Edit,
+                                contentDescription = null,
+                                tint = controls.secondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        },
+                        onClick = {
+                            showContextMenu = false
+                            onEditCategory()
+                        },
+                        modifier = Modifier
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                            .clip(itemShape)
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = "Delete category",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.error,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Outlined.Delete,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        },
+                        onClick = {
+                            showContextMenu = false
+                            onDeleteCategory()
+                        },
+                        modifier = Modifier
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                            .clip(itemShape)
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(7.dp))
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                imageVector = CategoryGlyphs.resolve(folder.iconKey, folder.systemKey, folder.title),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(15.dp)
+            )
+            Text(
+                text = folder.title,
+                style = MaterialTheme.typography.labelLarge,
+                color = tokens.contentOnOverlay,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                text = "${folder.apps.size}",
+                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                color = tokens.mutedOnOverlay,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun DrawerFolderMiniIcon(
+    app: InstalledApp,
+    override: AppOverrideEntity?,
+    appsRepository: InstalledAppsRepository
+) {
+    val visuals = BoringThemeTokens.visuals
+    val renderConfig = visuals.renderConfigFor(
+        customIconPack = override?.customIconPack,
+        customIconDrawable = override?.customIconDrawable,
+        useDrawerIconPack = true
+    )
+    val iconBitmap by produceState<ImageBitmap?>(
+        initialValue = null,
+        key1 = app.appKey,
+        key2 = renderConfig
+    ) {
+        value = appsRepository.getAppIcon(app.appKey, renderConfig)
+    }
+    if (iconBitmap != null) {
+        Image(
+            bitmap = iconBitmap!!,
+            contentDescription = override?.customLabel ?: app.label,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .fillMaxSize()
+                .aspectRatio(1f)
+                .clip(visuals.iconShape)
+        )
+    }
+}
+
+@Composable
+private fun OpenedCategoryFolderOverlay(
+    folder: DrawerCategoryFolder,
+    columns: Int,
+    overrides: Map<String, AppOverrideEntity>,
+    appsRepository: InstalledAppsRepository,
+    canDragToHome: Boolean,
+    progress: Float,
+    sourceBounds: Rect?,
+    targetBounds: Rect?,
+    bottomInsets: WindowInsets,
+    maxContentWidth: androidx.compose.ui.unit.Dp,
+    horizontalPadding: androidx.compose.ui.unit.Dp,
+    showMenu: Boolean,
+    onToggleMenu: (Boolean) -> Unit,
+    onBack: () -> Unit,
+    onPullProgress: (Float) -> Unit,
+    onPullRelease: (Boolean) -> Unit,
+    onLaunchApp: (InstalledApp) -> Unit,
+    onLongPressApp: (InstalledApp) -> Unit,
+    onStartDragApp: (InstalledApp, Offset) -> Unit,
+    onMoveDragApp: (Offset) -> Unit,
+    onEndDragApp: (Offset) -> Unit,
+    onCancelDragApp: () -> Unit,
+    onOrganizeApps: () -> Unit,
+    onEditCategory: (() -> Unit)?,
+    onDeleteCategory: (() -> Unit)?
+) {
+    val tokens = BoringThemeTokens.surfaces
+    val controls = launcherControlColors()
+    val haptics = rememberBoringHaptics()
+    val isFlat = tokens.style == SurfaceStyle.MATERIAL
+    val density = LocalDensity.current
+    val collapseDistancePx = with(density) { 180.dp.toPx() }
+    var pullCollapseAccPx by remember(folder.key) { mutableFloatStateOf(0f) }
+
+    val folderNestedScroll = remember(folder.key, collapseDistancePx) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source != NestedScrollSource.UserInput) return Offset.Zero
+                if (pullCollapseAccPx > 0f && available.y < 0f) {
+                    val consumed = available.y.coerceAtLeast(-pullCollapseAccPx)
+                    pullCollapseAccPx = (pullCollapseAccPx + consumed).coerceAtLeast(0f)
+                    onPullProgress((1f - pullCollapseAccPx / collapseDistancePx).coerceIn(0f, 1f))
+                    return Offset(0f, consumed)
+                }
+                return Offset.Zero
+            }
+
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput && available.y > 0f) {
+                    pullCollapseAccPx = (pullCollapseAccPx + available.y * 0.85f).coerceAtMost(collapseDistancePx)
+                    onPullProgress((1f - pullCollapseAccPx / collapseDistancePx).coerceIn(0f, 1f))
+                    return Offset(0f, available.y)
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (pullCollapseAccPx <= 0f) return Velocity.Zero
+                val currentProgress = (1f - pullCollapseAccPx / collapseDistancePx).coerceIn(0f, 1f)
+                val shouldClose = currentProgress < 0.65f || available.y > 950f
+                pullCollapseAccPx = 0f
+                onPullRelease(shouldClose)
+                return available
+            }
+        }
+    }
+
+    val targetCenter = targetBounds?.center ?: Offset.Zero
+    val sourceCenter = sourceBounds?.center ?: targetCenter
+    val minScale = if (sourceBounds != null && targetBounds != null && targetBounds.width > 1f) {
+        (sourceBounds.width / targetBounds.width).coerceIn(0.25f, 0.85f)
+    } else {
+        0.42f
+    }
+    val heroScale = lerp(minScale, 1f, progress)
+    val heroOffsetX = (sourceCenter.x - targetCenter.x) * (1f - progress)
+    val heroOffsetY = (sourceCenter.y - targetCenter.y) * (1f - progress)
+    val overlayAlpha = (progress / 0.22f).coerceIn(0f, 1f)
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                translationX = heroOffsetX
+                translationY = heroOffsetY
+                scaleX = heroScale
+                scaleY = heroScale
+                alpha = overlayAlpha
+            }
+            .nestedScroll(folderNestedScroll)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = {}
+            ),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(bottomInsets)
+                .widthIn(max = maxContentWidth)
+                .padding(horizontal = horizontalPadding)
+        ) {
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .pointerInput(folder.key, collapseDistancePx) {
+                        detectVerticalDragGestures(
+                            onVerticalDrag = { change, amount ->
+                                if (amount > 0f || pullCollapseAccPx > 0f) {
+                                    change.consume()
+                                    pullCollapseAccPx = (pullCollapseAccPx + amount * 0.85f)
+                                        .coerceIn(0f, collapseDistancePx)
+                                    onPullProgress((1f - pullCollapseAccPx / collapseDistancePx).coerceIn(0f, 1f))
+                                }
+                            },
+                            onDragEnd = {
+                                if (pullCollapseAccPx > 0f) {
+                                    val shouldClose = (1f - pullCollapseAccPx / collapseDistancePx) < 0.65f
+                                    pullCollapseAccPx = 0f
+                                    onPullRelease(shouldClose)
+                                }
+                            },
+                            onDragCancel = {
+                                if (pullCollapseAccPx > 0f) {
+                                    pullCollapseAccPx = 0f
+                                    onPullRelease(false)
+                                }
+                            }
+                        )
+                    }
+                    .padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                IconButton(
+                    onClick = onBack,
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                        contentDescription = "Back to folders",
+                        tint = tokens.contentOnOverlay
+                    )
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                ) {
+                    Icon(
+                        imageVector = CategoryGlyphs.resolve(folder.iconKey, folder.systemKey, folder.title),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .padding(8.dp)
+                            .size(19.dp)
+                    )
+                }
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = folder.title,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = tokens.contentOnOverlay,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "${folder.apps.size} app${if (folder.apps.size == 1) "" else "s"}",
+                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                        color = tokens.mutedOnOverlay
+                    )
+                }
+
+                val menuInteraction = remember { MutableInteractionSource() }
+                val menuTriggerShape = rememberExpressivePressShape(
+                    interactionSource = menuInteraction,
+                    restingCorner = if (isFlat) 12.dp else 16.dp,
+                    pressedCorner = 10.dp,
+                    flatCorner = 12.dp
+                )
+                val menuCorner = adaptiveCardCorner(22.dp)
+                val itemShape = RoundedCornerShape(if (isFlat) 10.dp else 14.dp)
+
+                Box {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .semantics(mergeDescendants = true) {
+                                contentDescription = "Category folder options"
+                            }
+                            .clickable(
+                                interactionSource = menuInteraction,
+                                indication = null,
+                                onClick = {
+                                    haptics.tap()
+                                    onToggleMenu(true)
+                                }
+                            )
+                    ) {
+                        Surface(
+                            shape = menuTriggerShape,
+                            color = if (showMenu) MaterialTheme.colorScheme.primary else controls.inactive,
+                            border = BorderStroke(
+                                1.dp,
+                                if (showMenu) MaterialTheme.colorScheme.primary else controls.border
+                            ),
+                            modifier = Modifier
+                                .size(38.dp)
+                                .tactilePressScale(menuInteraction, pressedScale = 0.92f)
+                                .clip(menuTriggerShape)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Outlined.MoreHoriz,
+                                    contentDescription = null,
+                                    tint = if (showMenu) MaterialTheme.colorScheme.onPrimary else controls.onInactive,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    DropdownMenu(
+                        expanded = showMenu,
+                        onDismissRequest = { onToggleMenu(false) },
+                        shape = RoundedCornerShape(menuCorner),
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.985f),
+                        border = BorderStroke(1.dp, controls.border),
+                        shadowElevation = 6.dp
+                    ) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = "Organize apps",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = controls.onInactive,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Outlined.Tune,
+                                    contentDescription = null,
+                                    tint = controls.secondary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            },
+                            onClick = {
+                                onToggleMenu(false)
+                                onOrganizeApps()
+                            },
+                            modifier = Modifier
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                .clip(itemShape)
+                        )
+                        if (onEditCategory != null && onDeleteCategory != null) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                color = controls.border.copy(alpha = 0.55f)
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = "Edit category",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = controls.onInactive,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Edit,
+                                        contentDescription = null,
+                                        tint = controls.secondary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                },
+                                onClick = {
+                                    onToggleMenu(false)
+                                    onEditCategory()
+                                },
+                                modifier = Modifier
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    .clip(itemShape)
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = "Delete category",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.error,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Delete,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                },
+                                onClick = {
+                                    onToggleMenu(false)
+                                    onDeleteCategory()
+                                },
+                                modifier = Modifier
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    .clip(itemShape)
+                            )
+                        }
+                    }
+                }
+            }
+
+            LazyColumn(
+                contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) {
+                item {
+                    AppRowsGrid(
+                        apps = folder.apps,
+                        columns = columns,
+                        overrides = overrides,
+                        appsRepository = appsRepository,
+                        canDragToHome = canDragToHome,
+                        onLaunchApp = onLaunchApp,
+                        onLongPressApp = onLongPressApp,
+                        onStartDragApp = onStartDragApp,
+                        onMoveDragApp = onMoveDragApp,
+                        onEndDragApp = onEndDragApp,
+                        onCancelDragApp = onCancelDragApp
+                    )
+                }
             }
         }
     }

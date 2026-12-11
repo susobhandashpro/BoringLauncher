@@ -19,6 +19,7 @@ import com.susobhandash.boringlauncher.core.model.DeviceProfileDefaults
 import com.susobhandash.boringlauncher.core.model.DockBackgroundPreset
 import com.susobhandash.boringlauncher.core.model.DockCornerPreset
 import com.susobhandash.boringlauncher.core.model.DockStylePreset
+import com.susobhandash.boringlauncher.core.model.DrawerFolderPreviewGrid
 import com.susobhandash.boringlauncher.core.model.DrawerViewMode
 import com.susobhandash.boringlauncher.core.model.FontFamilyPreset
 import com.susobhandash.boringlauncher.core.model.GridSpec
@@ -89,6 +90,7 @@ data class LauncherPreferences(
     val dockCorners: DockCornerPreset = DockCornerPreset.SOFT,
     val dockShowLabels: Boolean = false,
     val drawerViewMode: DrawerViewMode = DrawerViewMode.ALPHABETICAL,
+    val drawerFolderPreviewGrid: DrawerFolderPreviewGrid = DrawerFolderPreviewGrid.GRID_2X2,
     val lastDrawerCategoryId: Long? = null,
     val showDrawerCategoryLabels: Boolean = true,
     val neonPrimaryArgb: Long = NeonAccentPreset.ELECTRIC_CYAN.primaryArgb,
@@ -172,6 +174,10 @@ class LauncherPreferencesRepository(private val context: Context) {
             ?.let { raw -> DrawerViewMode.entries.firstOrNull { it.name == raw } }
             ?: DrawerViewMode.ALPHABETICAL
 
+        val drawerFolderPreviewGrid = prefs[KEY_DRAWER_FOLDER_PREVIEW_GRID]
+            ?.let { raw -> DrawerFolderPreviewGrid.entries.firstOrNull { it.name == raw } }
+            ?: DrawerFolderPreviewGrid.GRID_2X2
+
         val launcherMode = prefs[KEY_LAUNCHER_MODE]
             ?.let { raw -> LauncherMode.entries.firstOrNull { it.name == raw } }
             ?: LauncherMode.REGULAR
@@ -242,6 +248,7 @@ class LauncherPreferencesRepository(private val context: Context) {
             dockCorners = dockCorners,
             dockShowLabels = prefs[KEY_DOCK_SHOW_LABELS] ?: false,
             drawerViewMode = drawerViewMode,
+            drawerFolderPreviewGrid = drawerFolderPreviewGrid,
             lastDrawerCategoryId = prefs[KEY_DRAWER_LAST_CATEGORY_ID]?.takeIf { it >= 0L },
             showDrawerCategoryLabels = prefs[KEY_DRAWER_CATEGORY_LABELS] ?: true,
             neonPrimaryArgb = prefs[KEY_NEON_PRIMARY_ARGB] ?: NeonAccentPreset.ELECTRIC_CYAN.primaryArgb,
@@ -516,6 +523,12 @@ class LauncherPreferencesRepository(private val context: Context) {
     suspend fun setDrawerViewMode(mode: DrawerViewMode) {
         context.launcherDataStore.edit { prefs ->
             prefs[KEY_DRAWER_VIEW_MODE] = mode.name
+        }
+    }
+
+    suspend fun setDrawerFolderPreviewGrid(grid: DrawerFolderPreviewGrid) {
+        context.launcherDataStore.edit { prefs ->
+            prefs[KEY_DRAWER_FOLDER_PREVIEW_GRID] = grid.name
         }
     }
 
@@ -837,6 +850,7 @@ class LauncherPreferencesRepository(private val context: Context) {
             prefs[KEY_DOCK_CORNERS] = restored.dockCorners.name
             prefs[KEY_DOCK_SHOW_LABELS] = restored.dockShowLabels
             prefs[KEY_DRAWER_VIEW_MODE] = restored.drawerViewMode.name
+            prefs[KEY_DRAWER_FOLDER_PREVIEW_GRID] = restored.drawerFolderPreviewGrid.name
             prefs[KEY_DRAWER_LAST_CATEGORY_ID] = restored.lastDrawerCategoryId ?: -1L
             prefs[KEY_DRAWER_CATEGORY_LABELS] = restored.showDrawerCategoryLabels
             prefs[KEY_NEON_PRIMARY_ARGB] = restored.neonPrimaryArgb
@@ -917,6 +931,7 @@ class LauncherPreferencesRepository(private val context: Context) {
         private val KEY_DOCK_CORNERS = stringPreferencesKey("dock_corners")
         private val KEY_DOCK_SHOW_LABELS = booleanPreferencesKey("dock_show_labels")
         private val KEY_DRAWER_VIEW_MODE = stringPreferencesKey("drawer_view_mode")
+        private val KEY_DRAWER_FOLDER_PREVIEW_GRID = stringPreferencesKey("drawer_folder_preview_grid")
         private val KEY_DRAWER_LAST_CATEGORY_ID = longPreferencesKey("drawer_last_category_id")
         private val KEY_DRAWER_CATEGORY_LABELS = booleanPreferencesKey("drawer_category_labels")
         private val KEY_NEON_PRIMARY_ARGB = longPreferencesKey("neon_primary_argb")

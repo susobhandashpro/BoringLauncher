@@ -17,8 +17,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -737,5 +742,333 @@ internal fun ReferenceAnalogFace(style: ClockStyle, now: LocalDateTime, previewM
         }
         drawCircle(if (orbit) secondary else contrastPanel, r * 0.088f, handCenter)
         drawCircle(if (orbit) ink else onContrastPanel, r * 0.032f, handCenter)
+    }
+}
+
+/** Six new expressive analog faces: Heritage, Industrial, Kinetic Rings, Graphic Eclipse, Tech Skeleton & Tactical Radar. */
+@Composable
+internal fun ExtendedAnalogFace(
+    style: ClockStyle,
+    now: LocalDateTime,
+    previewMode: Boolean,
+    transparentBackground: Boolean
+) {
+    val tokens = BoringThemeTokens.surfaces
+    val scheme = MaterialTheme.colorScheme
+    val ink = tokens.contentOnOverlay
+    val mutedInk = tokens.mutedOnOverlay
+    val primary = scheme.primary
+    val onPrimary = scheme.onPrimary
+    val secondary = scheme.secondary
+    val panel = scheme.primaryContainer
+    val onPanel = scheme.onPrimaryContainer
+    val contrastPanel = scheme.tertiaryContainer
+    val onContrastPanel = scheme.onTertiaryContainer
+    val quietEffects = BoringThemeTokens.reducedEffects
+
+    val paint = remember {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+        }
+    }
+    val dateShort = now.format(DateTimeFormatter.ofPattern("EEE d", Locale.getDefault())).uppercase(Locale.getDefault())
+    val dayNum = now.format(DateTimeFormatter.ofPattern("dd", Locale.getDefault()))
+
+    Canvas(Modifier.fillMaxSize().padding(if (previewMode) 4.dp else 9.dp)) {
+        val r = size.minDimension * 0.44f
+        val c = center
+        val minute = now.minute + now.second / 60f
+        val hour = (now.hour % 12) + minute / 60f
+
+        fun polar(angleDeg: Float, dist: Float): Offset {
+            val rad = (angleDeg - 90f) * (PI / 180.0)
+            return Offset(c.x + (dist * cos(rad)).toFloat(), c.y + (dist * sin(rad)).toFloat())
+        }
+
+        fun drawTextAt(label: String, at: Offset, textSize: Float, color: Color) {
+            paint.textSize = textSize
+            paint.color = color.toArgb()
+            drawIntoCanvas {
+                it.nativeCanvas.drawText(label, at.x, at.y - (paint.ascent() + paint.descent()) / 2f, paint)
+            }
+        }
+
+        when (style) {
+            ClockStyle.CUSHION_CHRONO -> {
+                // Rounded-squircle heritage bezel + 6 o'clock small-seconds sub-dial + 3 o'clock date badge
+                val bezelSize = r * 1.92f
+                val bezelTopLeft = Offset(c.x - bezelSize / 2f, c.y - bezelSize / 2f)
+                if (!transparentBackground) {
+                    drawRoundRect(
+                        color = tokens.badgeContainer.copy(alpha = 0.72f),
+                        topLeft = bezelTopLeft,
+                        size = Size(bezelSize, bezelSize),
+                        cornerRadius = CornerRadius(r * 0.56f)
+                    )
+                }
+                drawRoundRect(
+                    color = primary.copy(alpha = 0.45f),
+                    topLeft = bezelTopLeft,
+                    size = Size(bezelSize, bezelSize),
+                    cornerRadius = CornerRadius(r * 0.56f),
+                    style = Stroke(width = r * 0.032f)
+                )
+                for (i in 0 until 12) {
+                    val isCardinal = i % 3 == 0
+                    val p1 = polar(i * 30f, r * if (isCardinal) 0.74f else 0.80f)
+                    val p2 = polar(i * 30f, r * 0.88f)
+                    drawLine(
+                        color = if (isCardinal) primary else ink.copy(alpha = 0.65f),
+                        start = p1,
+                        end = p2,
+                        strokeWidth = r * if (isCardinal) 0.055f else 0.028f,
+                        cap = StrokeCap.Round
+                    )
+                }
+                // Small-seconds sub-dial at 6 o'clock
+                val subCenter = c + Offset(0f, r * 0.40f)
+                val subR = r * 0.27f
+                drawCircle(ink.copy(alpha = 0.08f), subR, subCenter)
+                drawCircle(ink.copy(alpha = 0.28f), subR, subCenter, style = Stroke(r * 0.016f))
+                for (q in 0 until 4) {
+                    val rad = (q * 90.0 - 90.0) * PI / 180.0
+                    drawCircle(
+                        ink.copy(alpha = 0.65f),
+                        r * 0.016f,
+                        subCenter + Offset(cos(rad).toFloat(), sin(rad).toFloat()) * (subR * 0.74f)
+                    )
+                }
+                if (!previewMode) {
+                    val secRad = (now.second * 6.0 - 90.0) * PI / 180.0
+                    drawLine(
+                        color = primary,
+                        start = subCenter,
+                        end = subCenter + Offset(cos(secRad).toFloat(), sin(secRad).toFloat()) * (subR * 0.78f),
+                        strokeWidth = r * 0.025f,
+                        cap = StrokeCap.Round
+                    )
+                    // 3 o'clock date chip
+                    val dateCenter = c + Offset(r * 0.47f, 0f)
+                    drawRoundRect(
+                        color = panel,
+                        topLeft = dateCenter - Offset(r * 0.16f, r * 0.12f),
+                        size = Size(r * 0.32f, r * 0.24f),
+                        cornerRadius = CornerRadius(r * 0.07f)
+                    )
+                    drawTextAt(dayNum, dateCenter, r * 0.15f, onPanel)
+                }
+                // Lume capsule hands
+                drawLine(ink, polar(hour * 30f + 180f, r * 0.12f), polar(hour * 30f, r * 0.46f), r * 0.095f, StrokeCap.Round)
+                drawLine(primary, polar(hour * 30f + 180f, r * 0.04f), polar(hour * 30f, r * 0.36f), r * 0.032f, StrokeCap.Round)
+                drawLine(ink, polar(minute * 6f + 180f, r * 0.14f), polar(minute * 6f, r * 0.70f), r * 0.068f, StrokeCap.Round)
+                drawLine(primary, polar(minute * 6f + 180f, r * 0.04f), polar(minute * 6f, r * 0.58f), r * 0.024f, StrokeCap.Round)
+                drawCircle(primary, r * 0.065f, c)
+                drawCircle(onPrimary, r * 0.024f, c)
+            }
+
+            ClockStyle.RAMS_MINIMAL -> {
+                // Braun / Dieter Rams industrial dial: crisp 60 ticks, stark hands, signature accent second needle
+                val dialBg = if (transparentBackground) Color.Transparent else tokens.badgeContainer.copy(alpha = 0.60f)
+                if (dialBg != Color.Transparent) {
+                    drawCircle(dialBg, r, c)
+                }
+                drawCircle(ink.copy(alpha = 0.22f), r, c, style = Stroke(r * 0.02f))
+                for (i in 0 until 60) {
+                    if (previewMode && i % 5 != 0) continue
+                    val isHour = i % 5 == 0
+                    val inner = r * if (isHour) 0.78f else 0.86f
+                    drawLine(
+                        color = if (isHour) ink else mutedInk.copy(alpha = 0.45f),
+                        start = polar(i * 6f, inner),
+                        end = polar(i * 6f, r * 0.92f),
+                        strokeWidth = r * if (isHour) 0.036f else 0.014f,
+                        cap = StrokeCap.Butt
+                    )
+                }
+                if (!previewMode) {
+                    drawTextAt(dateShort, c + Offset(0f, r * 0.42f), r * 0.135f, mutedInk)
+                }
+                val ramsAccent = if (tokens.style == com.susobhandash.boringlauncher.core.model.SurfaceStyle.NEON) {
+                    primary
+                } else {
+                    Color(0xFFFF6D00)
+                }
+                drawLine(ink, polar(hour * 30f + 180f, r * 0.14f), polar(hour * 30f, r * 0.48f), r * 0.072f, StrokeCap.Round)
+                drawLine(ink, polar(minute * 6f + 180f, r * 0.16f), polar(minute * 6f, r * 0.75f), r * 0.048f, StrokeCap.Round)
+                if (!previewMode) {
+                    drawLine(ramsAccent, polar(now.second * 6f + 180f, r * 0.22f), polar(now.second * 6f, r * 0.84f), r * 0.022f, StrokeCap.Round)
+                }
+                drawCircle(ramsAccent, r * 0.056f, c)
+                drawCircle(ink, r * 0.018f, c)
+            }
+
+            ClockStyle.CHRONO_RINGS -> {
+                // Handless concentric progress arcs for Minute (outer) & Hour (inner) + orbiting seconds dot
+                val outerR = r * 0.86f
+                val innerR = r * 0.62f
+                drawCircle(ink.copy(alpha = 0.10f), outerR, c, style = Stroke(r * 0.11f))
+                drawCircle(ink.copy(alpha = 0.10f), innerR, c, style = Stroke(r * 0.10f))
+                val minSweep = (minute / 60f * 360f).coerceAtLeast(8f)
+                val hrSweep = (hour / 12f * 360f).coerceAtLeast(8f)
+                drawArc(
+                    color = primary,
+                    startAngle = -90f,
+                    sweepAngle = minSweep,
+                    useCenter = false,
+                    topLeft = Offset(c.x - outerR, c.y - outerR),
+                    size = Size(outerR * 2f, outerR * 2f),
+                    style = Stroke(width = r * 0.11f, cap = StrokeCap.Round)
+                )
+                drawArc(
+                    color = secondary,
+                    startAngle = -90f,
+                    sweepAngle = hrSweep,
+                    useCenter = false,
+                    topLeft = Offset(c.x - innerR, c.y - innerR),
+                    size = Size(innerR * 2f, innerR * 2f),
+                    style = Stroke(width = r * 0.10f, cap = StrokeCap.Round)
+                )
+                // Active tip markers
+                drawCircle(onPrimary, r * 0.032f, polar(minute * 6f, outerR))
+                if (!previewMode) {
+                    val secPos = polar(now.second * 6f, r * 0.99f)
+                    drawCircle(primary, r * 0.042f, secPos)
+                }
+                drawTextAt(
+                    String.format(Locale.getDefault(), "%02d:%02d", now.hour, now.minute),
+                    c + Offset(0f, -r * 0.05f),
+                    r * 0.23f,
+                    ink
+                )
+                if (!previewMode) {
+                    drawTextAt(dateShort, c + Offset(0f, r * 0.21f), r * 0.125f, mutedInk)
+                }
+            }
+
+            ClockStyle.ECLIPSE_DIAL -> {
+                // Diagonal dual-tone split dial with high-contrast numerals
+                val circlePath = Path().apply {
+                    addOval(androidx.compose.ui.geometry.Rect(c.x - r, c.y - r, c.x + r, c.y + r))
+                }
+                clipPath(circlePath) {
+                    drawCircle(panel, r, c)
+                    val splitPath = Path().apply {
+                        moveTo(c.x - r * 1.1f, c.y + r * 1.1f)
+                        lineTo(c.x + r * 1.1f, c.y - r * 1.1f)
+                        lineTo(c.x + r * 1.1f, c.y + r * 1.1f)
+                        close()
+                    }
+                    drawPath(splitPath, contrastPanel)
+                }
+                drawCircle(primary.copy(alpha = 0.45f), r, c, style = Stroke(r * 0.022f))
+                drawTextAt("12", c + Offset(0f, -r * 0.68f), r * 0.28f, onPanel)
+                drawTextAt("3", c + Offset(r * 0.70f, 0f), r * 0.28f, onContrastPanel)
+                drawTextAt("6", c + Offset(0f, r * 0.68f), r * 0.28f, onContrastPanel)
+                drawTextAt("9", c + Offset(-r * 0.70f, 0f), r * 0.28f, onPanel)
+                drawLine(onPanel, polar(hour * 30f + 180f, r * 0.12f), polar(hour * 30f, r * 0.46f), r * 0.088f, StrokeCap.Round)
+                drawLine(primary, polar(minute * 6f + 180f, r * 0.14f), polar(minute * 6f, r * 0.70f), r * 0.058f, StrokeCap.Round)
+                if (!previewMode) {
+                    drawLine(onContrastPanel, polar(now.second * 6f + 180f, r * 0.18f), polar(now.second * 6f, r * 0.80f), r * 0.02f, StrokeCap.Round)
+                }
+                drawCircle(primary, r * 0.075f, c)
+                drawCircle(onPrimary, r * 0.026f, c)
+            }
+
+            ClockStyle.SKELETON_PULSE -> {
+                // Translucent layered balance wheel + gear rings + open-frame skeleton hands
+                drawCircle(primary.copy(alpha = 0.28f), r * 0.94f, c, style = Stroke(r * 0.026f))
+                drawCircle(
+                    color = ink.copy(alpha = 0.26f),
+                    radius = r * 0.66f,
+                    center = c,
+                    style = Stroke(
+                        width = r * 0.05f,
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(r * 0.09f, r * 0.07f), 0f)
+                    )
+                )
+                // Offset escapement balance ring at 7:30
+                val balCenter = c + Offset(-r * 0.24f, r * 0.24f)
+                val balR = r * 0.26f
+                drawCircle(primary.copy(alpha = 0.18f), balR, balCenter)
+                drawCircle(primary.copy(alpha = 0.70f), balR, balCenter, style = Stroke(r * 0.024f))
+                val spokes = if (quietEffects) 0f else (now.second * 6f)
+                for (s in 0 until 3) {
+                    val rad = (spokes + s * 120f) * PI / 180.0
+                    drawLine(
+                        color = primary.copy(alpha = 0.65f),
+                        start = balCenter,
+                        end = balCenter + Offset(cos(rad).toFloat(), sin(rad).toFloat()) * (balR * 0.9f),
+                        strokeWidth = r * 0.018f
+                    )
+                }
+                for (i in 0 until 12) {
+                    val p1 = polar(i * 30f, r * 0.78f)
+                    val p2 = polar(i * 30f, r * 0.89f)
+                    drawLine(
+                        color = if (i % 3 == 0) primary else ink.copy(alpha = 0.55f),
+                        start = p1,
+                        end = p2,
+                        strokeWidth = r * if (i % 3 == 0) 0.044f else 0.02f,
+                        cap = StrokeCap.Round
+                    )
+                }
+                // Skeletonized hands (outer shell + inner cutout)
+                drawLine(ink, c, polar(hour * 30f, r * 0.50f), r * 0.095f, StrokeCap.Round)
+                drawLine(tokens.cardContainer, polar(hour * 30f, r * 0.12f), polar(hour * 30f, r * 0.36f), r * 0.036f, StrokeCap.Round)
+                drawLine(primary, c, polar(minute * 6f, r * 0.75f), r * 0.068f, StrokeCap.Round)
+                drawLine(tokens.cardContainer, polar(minute * 6f, r * 0.14f), polar(minute * 6f, r * 0.58f), r * 0.024f, StrokeCap.Round)
+                if (!previewMode) {
+                    drawLine(secondary, polar(now.second * 6f + 180f, r * 0.20f), polar(now.second * 6f, r * 0.82f), r * 0.02f, StrokeCap.Round)
+                }
+                drawCircle(primary, r * 0.07f, c)
+                drawCircle(onPrimary, r * 0.028f, c)
+            }
+
+            ClockStyle.RADAR_SWEEP -> {
+                // Tactical concentric rings + trailing sweep wedge + crisp cardinal markers
+                drawCircle(primary.copy(alpha = 0.10f), r * 0.95f, c)
+                drawCircle(primary.copy(alpha = 0.34f), r * 0.95f, c, style = Stroke(r * 0.02f))
+                drawCircle(ink.copy(alpha = 0.14f), r * 0.64f, c, style = Stroke(r * 0.014f))
+                drawCircle(ink.copy(alpha = 0.14f), r * 0.34f, c, style = Stroke(r * 0.014f))
+                drawLine(ink.copy(alpha = 0.12f), c - Offset(r * 0.9f, 0f), c + Offset(r * 0.9f, 0f), r * 0.01f)
+                drawLine(ink.copy(alpha = 0.12f), c - Offset(0f, r * 0.9f), c + Offset(0f, r * 0.9f), r * 0.01f)
+
+                val sweepLeadDeg = (if (previewMode) 60f else now.second * 6f) - 90f
+                if (!quietEffects) {
+                    rotate(degrees = sweepLeadDeg, pivot = c) {
+                        drawArc(
+                            brush = Brush.sweepGradient(
+                                0.0f to Color.Transparent,
+                                0.80f to Color.Transparent,
+                                1.0f to primary.copy(alpha = 0.34f),
+                                center = c
+                            ),
+                            startAngle = -72f,
+                            sweepAngle = 72f,
+                            useCenter = true,
+                            topLeft = c - Offset(r * 0.93f, r * 0.93f),
+                            size = Size(r * 1.86f, r * 1.86f)
+                        )
+                    }
+                }
+                for (i in 0 until 12) {
+                    drawCircle(
+                        color = if (i % 3 == 0) primary else ink.copy(alpha = 0.45f),
+                        radius = r * if (i % 3 == 0) 0.036f else 0.018f,
+                        center = polar(i * 30f, r * 0.84f)
+                    )
+                }
+                drawLine(ink, polar(hour * 30f + 180f, r * 0.10f), polar(hour * 30f, r * 0.48f), r * 0.082f, StrokeCap.Round)
+                drawLine(ink.copy(alpha = 0.92f), polar(minute * 6f + 180f, r * 0.12f), polar(minute * 6f, r * 0.72f), r * 0.052f, StrokeCap.Round)
+                if (!previewMode) {
+                    drawLine(primary, c, polar(now.second * 6f, r * 0.90f), r * 0.024f, StrokeCap.Round)
+                }
+                drawCircle(primary, r * 0.068f, c)
+                drawCircle(onPrimary, r * 0.025f, c)
+            }
+
+            else -> Unit
+        }
     }
 }

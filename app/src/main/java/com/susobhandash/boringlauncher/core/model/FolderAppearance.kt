@@ -8,6 +8,12 @@ enum class FolderShapePreset(val displayName: String) {
     SQUIRCLE("Squircle"),
     CIRCLE("Circle"),
     PILL("Soft Pill"),
+    TEARDROP("Teardrop"),
+    PEBBLE("Pebble"),
+    CLOVER("Clover"),
+    ARCH("Arch"),
+    FLOWER("Scallop"),
+    HEXAGON("Hexagon"),
     CUT_CORNER("Chamfer"),
     SHARP("Crisp")
 }

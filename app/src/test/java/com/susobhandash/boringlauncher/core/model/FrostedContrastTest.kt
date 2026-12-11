@@ -9,42 +9,51 @@ import org.junit.Test
 class FrostedContrastTest {
 
     @Test
-    fun brightCreamWallpaper_withoutSmoke_resolvesLightGlassDarkInk() {
-        // Warm cream ~#AFA896 has relative luminance ~0.39
+    fun resolveWallpaperPolarity_switchesAtThresholdsWithHysteresis() {
         val creamLuma = FrostedContrastSolver.relativeLuminanceArgb(0xFFAFA896.toInt())
-        val metrics = FrostedBackdropMetrics(
+        val brightMetrics = FrostedBackdropMetrics(
             meanLuminance = creamLuma,
             upperLuminance = creamLuma + 0.04f,
             lowerLuminance = creamLuma - 0.03f
         )
-
-        val plan = FrostedContrastSolver.resolveSurfacePlan(
-            darkTheme = true,
-            adaptiveSmokedFrost = false,
-            wallpaperScrimAlpha = 0f,
-            reducedEffects = false,
-            localMetrics = metrics,
-            globalMetrics = metrics
+        assertEquals(
+            FrostedGlassPolarity.LIGHT_GLASS,
+            FrostedContrastSolver.resolveWallpaperPolarity(
+                metrics = brightMetrics,
+                previous = FrostedGlassPolarity.DARK_GLASS,
+                wallpaperScrimAlpha = 0f
+            )
         )
 
-        assertEquals(FrostedGlassPolarity.LIGHT_GLASS, plan.polarity)
-        assertEquals(0f, plan.smokeOverlayAlpha, 0.0001f)
-        assertTrue(plan.pearlOverlayAlpha >= 0.14f)
+        // Dead band (0.10..0.18) preserves previous polarity
+        val midMetrics = FrostedBackdropMetrics(0.14f, 0.18f, 0.10f)
+        assertEquals(
+            FrostedGlassPolarity.DARK_GLASS,
+            FrostedContrastSolver.resolveWallpaperPolarity(midMetrics, FrostedGlassPolarity.DARK_GLASS, 0f)
+        )
+        assertEquals(
+            FrostedGlassPolarity.LIGHT_GLASS,
+            FrostedContrastSolver.resolveWallpaperPolarity(midMetrics, FrostedGlassPolarity.LIGHT_GLASS, 0f)
+        )
+
+        // Heavy dimming pushes effective luminance <= 0.10 -> DARK_GLASS
+        assertEquals(
+            FrostedGlassPolarity.DARK_GLASS,
+            FrostedContrastSolver.resolveWallpaperPolarity(
+                metrics = brightMetrics,
+                previous = FrostedGlassPolarity.LIGHT_GLASS,
+                wallpaperScrimAlpha = 0.50f
+            )
+        )
     }
 
     @Test
-    fun patternedBrightWallpaper_raisesPearlLiftToProtectDarkInk() {
-        // Mirrors middle "WORLD NEEDS" card: bright cream surrounds dark blurred letters
-        val cardMetrics = FrostedBackdropMetrics(
-            meanLuminance = 0.25f,
-            upperLuminance = 0.42f,
-            lowerLuminance = 0.08f
-        )
-        val globalMetrics = FrostedBackdropMetrics(
-            meanLuminance = 0.36f,
-            upperLuminance = 0.44f,
-            lowerLuminance = 0.28f
-        )
+    fun patternedBrightWallpaper_lightGlass_raisesPearlVeilFromPixelMetrics() {
+        val darkSpot = 0xFF141822.toInt()
+        val creamPatch = 0xFFEAE2D6.toInt()
+        val cardMetrics = FrostedContrastSolver.computeMetricsFromArgb(
+            listOf(creamPatch, creamPatch, darkSpot, creamPatch)
+        )!!
 
         val plan = FrostedContrastSolver.resolveSurfacePlan(
             darkTheme = true,
@@ -52,23 +61,22 @@ class FrostedContrastTest {
             wallpaperScrimAlpha = 0f,
             reducedEffects = false,
             localMetrics = cardMetrics,
-            globalMetrics = globalMetrics
+            globalMetrics = cardMetrics,
+            wallpaperPolarity = FrostedGlassPolarity.LIGHT_GLASS
         )
 
         assertEquals(FrostedGlassPolarity.LIGHT_GLASS, plan.polarity)
+        assertEquals(0f, plan.smokeOverlayAlpha, 0.0001f)
         assertTrue(
-            "Busy dark-spotted card over bright base should get elevated pearl veil",
-            plan.pearlOverlayAlpha >= 0.35f
+            "Busy dark-spotted patch under light glass must raise pearl veil to protect dark ink",
+            plan.pearlOverlayAlpha >= 0.45f
         )
     }
 
     @Test
-    fun darkWallpaper_withoutSmoke_keepsDarkGlassWhiteInk() {
-        val nightMetrics = FrostedBackdropMetrics(
-            meanLuminance = 0.07f,
-            upperLuminance = 0.11f,
-            lowerLuminance = 0.02f
-        )
+    fun darkWallpaper_darkGlass_keepsMinimalVeilWhenAlreadyDark() {
+        val deepNight = 0xFF0E121A.toInt()
+        val nightMetrics = FrostedContrastSolver.computeMetricsFromArgb(listOf(deepNight, deepNight))!!
 
         val plan = FrostedContrastSolver.resolveSurfacePlan(
             darkTheme = true,
@@ -76,7 +84,8 @@ class FrostedContrastTest {
             wallpaperScrimAlpha = 0f,
             reducedEffects = false,
             localMetrics = nightMetrics,
-            globalMetrics = nightMetrics
+            globalMetrics = nightMetrics,
+            wallpaperPolarity = FrostedGlassPolarity.DARK_GLASS
         )
 
         assertEquals(FrostedGlassPolarity.DARK_GLASS, plan.polarity)
@@ -85,12 +94,9 @@ class FrostedContrastTest {
     }
 
     @Test
-    fun adaptiveSmokedFrost_onBrightCreamAndDiagonal_enforcesStrongDarkSmoke() {
-        val creamMetrics = FrostedBackdropMetrics(
-            meanLuminance = 0.39f,
-            upperLuminance = 0.45f,
-            lowerLuminance = 0.06f
-        )
+    fun adaptiveSmokedFrost_onBrightCream_enforcesStrongDarkSmoke() {
+        val creamPatch = 0xFFEAE2D6.toInt()
+        val creamMetrics = FrostedContrastSolver.computeMetricsFromArgb(listOf(creamPatch, creamPatch))!!
 
         val plan = FrostedContrastSolver.resolveSurfacePlan(
             darkTheme = true,
@@ -98,51 +104,42 @@ class FrostedContrastTest {
             wallpaperScrimAlpha = 0f,
             reducedEffects = false,
             localMetrics = creamMetrics,
-            globalMetrics = creamMetrics
+            globalMetrics = creamMetrics,
+            wallpaperPolarity = FrostedGlassPolarity.DARK_GLASS
         )
 
         assertEquals(FrostedGlassPolarity.DARK_GLASS, plan.polarity)
         assertEquals(0f, plan.pearlOverlayAlpha, 0.0001f)
-        assertTrue("Smoke must meaningfully darken beige/cream (> 0.24)", plan.smokeOverlayAlpha >= 0.24f)
-        assertTrue(plan.smokeOverlayAlpha <= 0.78f)
+        assertTrue("Smoke must meaningfully darken bright cream", plan.smokeOverlayAlpha >= 0.70f)
     }
 
     @Test
-    fun homeReadabilityDim_shiftsBrightCreamIntoDarkGlassCleanly() {
-        val creamMetrics = FrostedBackdropMetrics(
-            meanLuminance = 0.40f,
-            upperLuminance = 0.44f,
-            lowerLuminance = 0.36f
-        )
-
-        val mildDimPlan = FrostedContrastSolver.resolveSurfacePlan(
+    fun appearanceFixedFallback_withoutWallpaperPolarity_followsTheme() {
+        val creamMetrics = FrostedBackdropMetrics(0.40f, 0.44f, 0.36f)
+        val darkPlan = FrostedContrastSolver.resolveSurfacePlan(
             darkTheme = true,
             adaptiveSmokedFrost = false,
-            wallpaperScrimAlpha = 0.15f,
+            wallpaperScrimAlpha = 0f,
             reducedEffects = false,
             localMetrics = creamMetrics,
             globalMetrics = creamMetrics
         )
-        assertEquals(FrostedGlassPolarity.LIGHT_GLASS, mildDimPlan.polarity)
+        assertEquals(FrostedGlassPolarity.DARK_GLASS, darkPlan.polarity)
 
-        val heavyDimPlan = FrostedContrastSolver.resolveSurfacePlan(
-            darkTheme = true,
+        val lightPlan = FrostedContrastSolver.resolveSurfacePlan(
+            darkTheme = false,
             adaptiveSmokedFrost = false,
-            wallpaperScrimAlpha = 0.35f,
+            wallpaperScrimAlpha = 0f,
             reducedEffects = false,
             localMetrics = creamMetrics,
             globalMetrics = creamMetrics
         )
-        assertEquals(FrostedGlassPolarity.DARK_GLASS, heavyDimPlan.polarity)
+        assertEquals(FrostedGlassPolarity.LIGHT_GLASS, lightPlan.polarity)
     }
 
     @Test
-    fun lightMode_alwaysPreservesLightGlassAcrossDarkWallpapers() {
-        val darkMetrics = FrostedBackdropMetrics(
-            meanLuminance = 0.05f,
-            upperLuminance = 0.08f,
-            lowerLuminance = 0.02f
-        )
+    fun lightMode_withDarkPixels_raisesPearlToProtectDarkInk() {
+        val darkMetrics = FrostedBackdropMetrics(0.05f, 0.08f, 0.02f)
 
         val plan = FrostedContrastSolver.resolveSurfacePlan(
             darkTheme = false,
@@ -150,7 +147,8 @@ class FrostedContrastTest {
             wallpaperScrimAlpha = 0f,
             reducedEffects = false,
             localMetrics = darkMetrics,
-            globalMetrics = darkMetrics
+            globalMetrics = darkMetrics,
+            wallpaperPolarity = FrostedGlassPolarity.LIGHT_GLASS
         )
 
         assertEquals(FrostedGlassPolarity.LIGHT_GLASS, plan.polarity)

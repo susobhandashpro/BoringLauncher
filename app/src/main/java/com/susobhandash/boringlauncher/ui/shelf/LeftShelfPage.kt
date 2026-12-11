@@ -1,11 +1,14 @@
 package com.susobhandash.boringlauncher.ui.shelf
 
 import android.Manifest
+import android.app.ActivityManager
+import android.app.usage.StorageStatsManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.BatteryManager
 import android.os.Environment
 import android.os.StatFs
+import android.os.storage.StorageManager
 import android.provider.CalendarContract
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -40,6 +43,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.BatteryAlert
+import androidx.compose.material.icons.outlined.BatteryChargingFull
+import androidx.compose.material.icons.outlined.BatteryStd
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.EditNote
@@ -48,7 +54,7 @@ import androidx.compose.material.icons.outlined.FlashlightOff
 import androidx.compose.material.icons.outlined.FlashlightOn
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
-import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Tune
@@ -153,7 +159,6 @@ fun LeftShelfPage(
     onToggleCardHidden: (String, Boolean) -> Unit,
     onToggleTorch: () -> Unit,
     onOpenSystemSettings: () -> Unit,
-    onLockScreen: () -> Unit,
     onExpandNotifications: () -> Unit,
     onOpenSystemClock: () -> Unit,
     onEditShelfScribble: () -> Unit,
@@ -206,8 +211,10 @@ fun LeftShelfPage(
         }
     }
 
-    val batteryStatus = remember(now.minute) { readBatterySummary(context) }
-    val freeStorageGb = remember(now.minute) { readFreeStorageGb() }
+    var systemStatsTick by remember { mutableStateOf(0) }
+    val batteryStatus = remember(now.minute, systemStatsTick) { readBatterySummary(context) }
+    val storageSummary = remember(now.minute, systemStatsTick) { readStorageSummaryGb(context) }
+    val ramSummary = remember(now.minute, systemStatsTick) { readRamUsageSummary(context) }
     var notifAccessGranted by remember {
         mutableStateOf(ShelfNotificationTracker.isPermissionGranted(context))
     }
@@ -225,6 +232,7 @@ fun LeftShelfPage(
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
+                systemStatsTick++
                 syncNotificationPermissionAndSnapshot()
             }
         }
@@ -721,29 +729,54 @@ fun LeftShelfPage(
                                 )
                             ),
                             modifier = Modifier
-                                .weight(1.35f)
+                                .weight(1.42f)
                                 .fillMaxHeight()
                                 .tactilePressScale(batteryInteraction, pressedScale = 0.96f)
+                                .clip(batteryShape)
+                                .clickable(
+                                    interactionSource = batteryInteraction,
+                                    indication = null
+                                ) {
+                                    haptics.tap()
+                                    systemStatsTick++
+                                }
                         ) {
                             Column(
-                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 10.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
                                 verticalArrangement = Arrangement.Center
                             ) {
-                                Text(
-                                    text = "${batteryStatus.first}%${if (batteryStatus.second) " ⚡" else ""}",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = cardTokens.badgeContent,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    val batteryIcon = when {
+                                        batteryStatus.second -> Icons.Outlined.BatteryChargingFull
+                                        batteryStatus.first <= 15 -> Icons.Outlined.BatteryAlert
+                                        else -> Icons.Outlined.BatteryStd
+                                    }
+                                    Icon(
+                                        imageVector = batteryIcon,
+                                        contentDescription = "Battery",
+                                        tint = cardTokens.badgeContent,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = "${batteryStatus.first}%",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = cardTokens.badgeContent,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
-                                    text = "${freeStorageGb} GB free",
+                                    text = "${storageSummary.first}/${storageSummary.second} GB free",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = cardTokens.mutedOnOverlay,
                                     maxLines = 1,
+                                    softWrap = false,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
@@ -759,7 +792,7 @@ fun LeftShelfPage(
                                 haptics.confirm()
                                 onToggleTorch()
                             },
-                            modifier = Modifier.weight(1f).fillMaxHeight()
+                            modifier = Modifier.weight(0.92f).fillMaxHeight()
                         )
                         ShelfControlChip(
                             icon = Icons.Outlined.Settings,
@@ -770,19 +803,72 @@ fun LeftShelfPage(
                                 haptics.tap()
                                 onOpenSystemSettings()
                             },
-                            modifier = Modifier.weight(1f).fillMaxHeight()
+                            modifier = Modifier.weight(0.92f).fillMaxHeight()
                         )
-                        ShelfControlChip(
-                            icon = Icons.Outlined.Lock,
-                            label = "Lock",
-                            active = false,
-                            enabled = true,
-                            onClick = {
-                                haptics.confirm()
-                                onLockScreen()
-                            },
-                            modifier = Modifier.weight(1f).fillMaxHeight()
+                        val ramInteraction = remember { MutableInteractionSource() }
+                        val ramShape = rememberExpressivePressShape(
+                            interactionSource = ramInteraction,
+                            restingCorner = 18.dp,
+                            pressedCorner = 11.dp,
+                            flatCorner = 12.dp
                         )
+                        Surface(
+                            shape = ramShape,
+                            color = cardTokens.badgeContainer,
+                            border = BorderStroke(
+                                0.9.dp,
+                                cardTokens.cardBorder.copy(
+                                    alpha = if (cardTokens.contentOnOverlay.luminance() < 0.5f) 0.72f else 0.38f
+                                )
+                            ),
+                            modifier = Modifier
+                                .weight(1.08f)
+                                .fillMaxHeight()
+                                .tactilePressScale(ramInteraction, pressedScale = 0.92f)
+                                .clip(ramShape)
+                                .clickable(
+                                    interactionSource = ramInteraction,
+                                    indication = null
+                                ) {
+                                    haptics.tap()
+                                    systemStatsTick++
+                                }
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(vertical = 10.dp, horizontal = 5.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Memory,
+                                        contentDescription = "Used RAM",
+                                        tint = cardTokens.badgeContent,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = "${ramSummary.usedGbLabel}/${ramSummary.totalGbLabel}G",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = cardTokens.badgeContent,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Text(
+                                    text = "RAM ${ramSummary.usedPercent}%",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = cardTokens.mutedOnOverlay,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -1157,9 +1243,56 @@ private fun readBatterySummary(context: android.content.Context): Pair<Int, Bool
     return level to charging
 }
 
-private fun readFreeStorageGb(): Int {
+private data class RamUsageSummary(
+    val usedGbLabel: String,
+    val totalGbLabel: String,
+    val usedPercent: Int
+)
+
+private fun readRamUsageSummary(context: android.content.Context): RamUsageSummary {
     return runCatching {
-        val stat = StatFs(Environment.getDataDirectory().path)
-        (stat.availableBytes / (1024L * 1024L * 1024L)).toInt().coerceAtLeast(0)
-    }.getOrDefault(0)
+        val am = context.getSystemService(ActivityManager::class.java)
+        val info = ActivityManager.MemoryInfo()
+        if (am != null) {
+            am.getMemoryInfo(info)
+            val total = info.totalMem.coerceAtLeast(1L)
+            val used = (total - info.availMem).coerceAtLeast(0L)
+            val gbDivisor = 1024.0 * 1024.0 * 1024.0
+            val usedGb = used / gbDivisor
+            val totalGb = Math.round(total / gbDivisor).coerceAtLeast(1L)
+            val pct = ((used * 100L) / total).toInt().coerceIn(0, 100)
+            RamUsageSummary(
+                usedGbLabel = String.format(java.util.Locale.US, "%.1f", usedGb),
+                totalGbLabel = totalGb.toString(),
+                usedPercent = pct
+            )
+        } else {
+            RamUsageSummary("0.0", "0", 0)
+        }
+    }.getOrDefault(RamUsageSummary("0.0", "0", 0))
+}
+
+private fun readStorageSummaryGb(context: android.content.Context): Pair<Int, Int> {
+    return runCatching {
+        val ssm = context.getSystemService(StorageStatsManager::class.java)
+        if (ssm != null) {
+            val freeBytes = ssm.getFreeBytes(StorageManager.UUID_DEFAULT)
+            val totalBytes = ssm.getTotalBytes(StorageManager.UUID_DEFAULT)
+            val freeGb = (freeBytes / 1_000_000_000L).toInt().coerceAtLeast(0)
+            val totalGb = (totalBytes / 1_000_000_000L).toInt().coerceAtLeast(freeGb)
+            freeGb to totalGb
+        } else {
+            val stat = StatFs(Environment.getDataDirectory().path)
+            val freeGb = (stat.availableBytes / 1_000_000_000L).toInt().coerceAtLeast(0)
+            val totalGb = (stat.totalBytes / 1_000_000_000L).toInt().coerceAtLeast(freeGb)
+            freeGb to totalGb
+        }
+    }.getOrElse {
+        runCatching {
+            val stat = StatFs(Environment.getDataDirectory().path)
+            val freeGb = (stat.availableBytes / 1_000_000_000L).toInt().coerceAtLeast(0)
+            val totalGb = (stat.totalBytes / 1_000_000_000L).toInt().coerceAtLeast(freeGb)
+            freeGb to totalGb
+        }.getOrDefault(0 to 0)
+    }
 }

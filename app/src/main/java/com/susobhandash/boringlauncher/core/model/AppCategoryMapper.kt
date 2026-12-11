@@ -16,7 +16,13 @@ data class LetterSection(
 
 enum class DrawerViewMode {
     ALPHABETICAL,
-    CATEGORIES
+    CATEGORIES,
+    FOLDERS
+}
+
+enum class DrawerFolderPreviewGrid(val gridSize: Int, val displayName: String) {
+    GRID_2X2(2, "2×2"),
+    GRID_3X3(3, "3×3")
 }
 
 /**

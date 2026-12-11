@@ -1,5 +1,14 @@
 package com.susobhandash.boringlauncher.ui.settings
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material.icons.outlined.ArrowBack
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.ui.zIndex
+import com.susobhandash.boringlauncher.ui.widgets.WallpaperLibraryControls
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -147,7 +156,7 @@ private enum class SettingsSection {
 }
 
 /**
- * Premium accordion-segmented Launcher Settings sheet where only one section expands at a time.
+ * Full-screen category/detail settings. Legacy function name keeps one shared action implementation.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -242,31 +251,42 @@ fun LauncherSettingsSheet(
         }
     }
 
+    val routeStates = rememberSaveableStateHolder()
     val haptics = rememberBoringHaptics()
-    var expandedSection by remember { mutableStateOf<SettingsSection?>(null) }
+    var expandedSection by rememberSaveable { mutableStateOf<SettingsSection?>(null) }
     fun toggleSection(section: SettingsSection) {
         haptics.tap()
-        expandedSection = if (expandedSection == section) null else section
+        expandedSection = section
     }
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    fun navigateBack() { if (expandedSection != null) expandedSection = null else onDismiss() }
+    BackHandler { navigateBack() }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(
-            topStart = adaptiveCardCorner(28.dp),
-            topEnd = adaptiveCardCorner(28.dp)
-        )
-    ) {
+    Surface(modifier = Modifier.fillMaxSize().zIndex(30f), color = MaterialTheme.colorScheme.surface) {
+      Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { navigateBack() }) { Icon(Icons.Outlined.ArrowBack, "Back") }
+            Text(if (expandedSection == null) "BoringLauncher" else when (expandedSection!!) {
+                SettingsSection.ICONS -> "Icons & Shapes"
+                SettingsSection.DOCK -> "Dock"
+                SettingsSection.TYPOGRAPHY -> "Fonts & Labels"
+                SettingsSection.THEME -> "Surface Aesthetic"
+                SettingsSection.WALLPAPER -> "Wallpaper"
+                SettingsSection.GRID_GESTURES -> "Home, Shelf & Gestures"
+                SettingsSection.AUTO_RULES -> "Minimal Auto-Rules"
+                SettingsSection.APP_LOCK -> "App Lock"
+                SettingsSection.BACKUP_RESTORE -> "Backup & Restore"
+            }, style = MaterialTheme.typography.titleLarge)
+        }
+        routeStates.SaveableStateProvider(expandedSection?.name ?: "landing") {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
+                .weight(1f)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            if (expandedSection == null) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -378,7 +398,7 @@ fun LauncherSettingsSheet(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(18.dp))
                     .clickable {
-                        haptics.confirm()
+                        haptics.tap()
                         onDismiss()
                         onEnterMinimalMode()
                     }
@@ -410,6 +430,8 @@ fun LauncherSettingsSheet(
                 }
             }
 
+            }
+
             // 1. Icons & Shapes
             val homePackLabel = iconPacks.firstOrNull { it.packageName == preferences.iconPackPackage }?.label
                 ?: if (preferences.themedIconsEnabled) "Themed System" else "Default"
@@ -423,6 +445,7 @@ fun LauncherSettingsSheet(
                 homePackLabel
             }
 
+            if (expandedSection == null || expandedSection == SettingsSection.ICONS) {
             SettingsAccordionCard(
                 title = "Icons & Shapes",
                 summary = "$packSummary • ${preferences.iconShape.displayName} • ${(preferences.iconScale * 100).roundToInt()}%",
@@ -568,6 +591,7 @@ fun LauncherSettingsSheet(
                     onChangePercent = { onSetIconScale(it / 100f) }
                 )
             }
+            }
 
             // 2. Dock Customization
             val dockSummary = if (!preferences.dockEnabled) {
@@ -575,12 +599,9 @@ fun LauncherSettingsSheet(
             } else {
                 "${preferences.dockStyle.displayName} • ${storedGrid.dockCapacity} slots • ${preferences.dockBackground.displayName}"
             }
-            val maxDock = if (formFactor == DeviceFormFactor.TABLET) {
-                GridSpec.TABLET_DOCK_CAPACITY
-            } else {
-                GridSpec.PHONE_DOCK_CAPACITY
-            }
+            val maxDock = DeviceProfileDefaults.maxDockFor(formFactor)
             val minDock = if (formFactor == DeviceFormFactor.TABLET) 4 else 3
+            if (expandedSection == null || expandedSection == SettingsSection.DOCK) {
             SettingsAccordionCard(
                 title = "Dock",
                 summary = dockSummary,
@@ -681,6 +702,7 @@ fun LauncherSettingsSheet(
                     }
                 }
             }
+            }
 
             // 2. Font & Labels
             val fontSummary = if (preferences.fontPreset == FontFamilyPreset.CUSTOM && preferences.customFontName != null) {
@@ -688,6 +710,7 @@ fun LauncherSettingsSheet(
             } else {
                 preferences.fontPreset.displayName
             }
+            if (expandedSection == null || expandedSection == SettingsSection.TYPOGRAPHY) {
             SettingsAccordionCard(
                 title = "Font & Labels",
                 summary = "$fontSummary • ${(preferences.fontScale * 100).roundToInt()}% • ${if (preferences.showHomeLabels) "Labels on" else "Labels hidden"}",
@@ -790,10 +813,12 @@ fun LauncherSettingsSheet(
                     )
                 }
             }
+            }
 
 
 
             // 3. Surface & Theme
+            if (expandedSection == null || expandedSection == SettingsSection.THEME) {
             SettingsAccordionCard(
                 title = "Surface Aesthetic",
                 summary = preferences.surfaceStyle.displayName,
@@ -918,6 +943,7 @@ fun LauncherSettingsSheet(
                     }
                 }
             }
+            }
 
             // 4. Wallpaper Engine
             val wallpaperSummary = when {
@@ -935,6 +961,7 @@ fun LauncherSettingsSheet(
                 preferences.wallpaperScrimAlpha > 0f -> "Home dim ${(preferences.wallpaperScrimAlpha * 100).roundToInt()}%"
                 else -> "Off"
             }
+            if (expandedSection == null || expandedSection == SettingsSection.WALLPAPER) {
             SettingsAccordionCard(
                 title = "Wallpaper Engine",
                 summary = wallpaperSummary,
@@ -943,6 +970,8 @@ fun LauncherSettingsSheet(
                 cardBorder = tokens.cardBorder,
                 onToggle = { toggleSection(SettingsSection.WALLPAPER) }
             ) {
+                WallpaperLibraryControls(wallpaperEngine)
+
                 val isManualSource = preferences.wallpaperSourceMode == WallpaperSourceMode.MANUAL
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1223,8 +1252,10 @@ fun LauncherSettingsSheet(
                     )
                 }
             }
+            }
 
             // 5. Grid & Gestures
+            if (expandedSection == null || expandedSection == SettingsSection.GRID_GESTURES) {
             SettingsAccordionCard(
                 title = "Grid & Gestures",
                 summary = "${storedGrid.columns}×${storedGrid.rows} • ${storedGrid.pageCount} pages • ${if (isDeviceAdminActive || isAccessibilityEnabled) "Lock active" else "Setup lock"}",
@@ -1373,9 +1404,11 @@ fun LauncherSettingsSheet(
                     }
                 }
             }
+            }
 
             // Smart Auto-Rules accordion
             val enabledRuleCount = preferences.autoMinimalRules.count { it.enabled }
+            if (expandedSection == null || expandedSection == SettingsSection.AUTO_RULES) {
             SettingsAccordionCard(
                 title = "Auto Minimal Rules",
                 summary = if (preferences.autoMinimalRulesEnabled) {
@@ -1395,6 +1428,7 @@ fun LauncherSettingsSheet(
                     onToggleEnabled = onSetAutoMinimalEnabled,
                     onUpdateRules = onUpdateAutoMinimalRules
                 )
+            }
             }
 
             // App Lock PIN accordion
@@ -1418,6 +1452,7 @@ fun LauncherSettingsSheet(
             }
 
             var activePinDialog by remember { mutableStateOf<PinManageMode?>(null) }
+            if (expandedSection == null || expandedSection == SettingsSection.APP_LOCK) {
             SettingsAccordionCard(
                 title = "App Lock PIN",
                 summary = if (preferences.hasAppLockPin) {
@@ -1492,6 +1527,7 @@ fun LauncherSettingsSheet(
                     }
                 }
             }
+            }
 
             activePinDialog?.let { pinMode ->
                 ManageAppLockPinDialog(
@@ -1504,6 +1540,7 @@ fun LauncherSettingsSheet(
             }
 
             // Backup & Restore accordion
+            if (expandedSection == null || expandedSection == SettingsSection.BACKUP_RESTORE) {
             SettingsAccordionCard(
                 title = "Backup & Restore",
                 summary = "Export or import settings, layout, folders & categories",
@@ -1546,6 +1583,7 @@ fun LauncherSettingsSheet(
                     }
                 }
             }
+            }
 
             Text("BoringLauncher ${BuildConfig.VERSION_NAME} · Build ${BuildConfig.VERSION_CODE}",
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1554,6 +1592,8 @@ fun LauncherSettingsSheet(
             Spacer(modifier = Modifier.height(10.dp))
         }
     }
+      }
+      }
 }
 
 @Composable
@@ -1618,25 +1658,6 @@ private fun SettingsAccordionCard(
     val isFlatMaterial = style == SurfaceStyle.MATERIAL
     val isExpressive = style == SurfaceStyle.FLUID_EXPRESSIVE
     val interactionSource = remember { MutableInteractionSource() }
-    val bringIntoViewRequester = remember { BringIntoViewRequester() }
-    LaunchedEffect(expanded) {
-        if (expanded) {
-            delay(180)
-            runCatching { bringIntoViewRequester.bringIntoView() }
-        }
-    }
-    val chevronRotation by animateFloatAsState(
-        targetValue = if (expanded) 180f else 0f,
-        animationSpec = if (isFlatMaterial) {
-            tween(durationMillis = 120)
-        } else {
-            spring(
-                dampingRatio = if (isExpressive) 0.56f else Spring.DampingRatioMediumBouncy,
-                stiffness = Spring.StiffnessMediumLow
-            )
-        },
-        label = "accordionChevron"
-    )
     val cardShape = rememberAdaptiveCardShape(24.dp)
     val headerPressShape = rememberExpressivePressShape(
         interactionSource = interactionSource,
@@ -1655,7 +1676,7 @@ private fun SettingsAccordionCard(
         modifier = Modifier
             .fillMaxWidth()
             .neonGlowBorder(cardShape, glowRadius = 10.dp, strokeWidth = 1.25.dp)
-            .bringIntoViewRequester(bringIntoViewRequester)
+
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
@@ -1666,6 +1687,7 @@ private fun SettingsAccordionCard(
                     .clickable(
                         interactionSource = interactionSource,
                         indication = null,
+                        enabled = !expanded,
                         onClick = onToggle
                     )
                     .padding(horizontal = 16.dp, vertical = 14.dp),
@@ -1700,11 +1722,10 @@ private fun SettingsAccordionCard(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                Icon(
-                    imageVector = Icons.Outlined.ExpandMore,
-                    contentDescription = if (expanded) "Collapse $title" else "Expand $title",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.rotate(chevronRotation)
+                if (!expanded) Icon(
+                    imageVector = Icons.Outlined.ChevronRight,
+                    contentDescription = "Open $title",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 

@@ -205,7 +205,7 @@ class InstalledAppsRepository(
             val activities = runCatching { service.getActivityList(null, user) }.getOrDefault(emptyList())
             for (info in activities) {
                 val component = info.componentName
-                if (component.packageName == context.packageName) continue
+                // The explicit LauncherSettings alias is a normal discoverable app entry.
 
                 val key = AppKey.build(serial, component.packageName, component.className)
                 val appInfo = info.applicationInfo

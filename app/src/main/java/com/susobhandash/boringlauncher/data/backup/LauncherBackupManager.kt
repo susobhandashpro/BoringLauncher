@@ -10,6 +10,7 @@ import com.susobhandash.boringlauncher.core.model.DeviceProfileDefaults
 import com.susobhandash.boringlauncher.core.model.DockBackgroundPreset
 import com.susobhandash.boringlauncher.core.model.DockCornerPreset
 import com.susobhandash.boringlauncher.core.model.DockStylePreset
+import com.susobhandash.boringlauncher.core.model.DrawerFolderPreviewGrid
 import com.susobhandash.boringlauncher.core.model.DrawerViewMode
 import com.susobhandash.boringlauncher.core.model.FocusSessionState
 import com.susobhandash.boringlauncher.core.model.FontFamilyPreset
@@ -428,6 +429,7 @@ class LauncherBackupManager(
         put("dockCorners", prefs.dockCorners.name)
         put("dockShowLabels", prefs.dockShowLabels)
         put("drawerViewMode", prefs.drawerViewMode.name)
+        put("drawerFolderPreviewGrid", prefs.drawerFolderPreviewGrid.name)
         putNullableLong("lastDrawerCategoryId", prefs.lastDrawerCategoryId)
         put("showDrawerCategoryLabels", prefs.showDrawerCategoryLabels)
         put("neonPrimaryArgb", prefs.neonPrimaryArgb)
@@ -610,6 +612,7 @@ class LauncherBackupManager(
             dockCorners = obj.optEnum("dockCorners", defaultPrefs.dockCorners),
             dockShowLabels = obj.optBoolean("dockShowLabels", defaultPrefs.dockShowLabels),
             drawerViewMode = obj.optEnum("drawerViewMode", defaultPrefs.drawerViewMode),
+            drawerFolderPreviewGrid = obj.optEnum("drawerFolderPreviewGrid", defaultPrefs.drawerFolderPreviewGrid),
             lastDrawerCategoryId = obj.optLongOrNull("lastDrawerCategoryId")?.takeIf { it >= 0L },
             showDrawerCategoryLabels = obj.optBoolean("showDrawerCategoryLabels", defaultPrefs.showDrawerCategoryLabels),
             neonPrimaryArgb = obj.optLong("neonPrimaryArgb", NeonAccentPreset.ELECTRIC_CYAN.primaryArgb),
@@ -629,7 +632,7 @@ class LauncherBackupManager(
                 .coerceIn(GridSpec.MIN_GRID_COLUMNS, GridSpec.MAX_GRID_COLUMNS),
             rows = obj.optInt("rows", fallback.rows)
                 .coerceIn(GridSpec.MIN_GRID_ROWS, GridSpec.MAX_TABLET_ROWS),
-            dockCapacity = obj.optInt("dockCapacity", fallback.dockCapacity).coerceIn(3, 8),
+            dockCapacity = obj.optInt("dockCapacity", fallback.dockCapacity).coerceIn(3, GridSpec.MAX_TABLET_DOCK),
             pageCount = obj.optInt("pageCount", fallback.pageCount).coerceIn(1, 9)
         )
     }

@@ -15,14 +15,16 @@ class DeviceProfileTest {
     }
 
     @Test
-    fun defaultDockCapacities_matchPhone5AndTablet8() {
+    fun defaultAndMaxDockCapacities_matchPhoneAndTabletContracts() {
         assertEquals(5, DeviceProfileDefaults.defaultGridFor(DeviceFormFactor.PHONE).dockCapacity)
         assertEquals(8, DeviceProfileDefaults.defaultGridFor(DeviceFormFactor.TABLET).dockCapacity)
+        assertEquals(8, DeviceProfileDefaults.maxDockFor(DeviceFormFactor.PHONE))
+        assertEquals(11, DeviceProfileDefaults.maxDockFor(DeviceFormFactor.TABLET))
     }
 
     @Test(expected = IllegalArgumentException::class)
     fun gridSpec_rejectsDockAboveTabletMax() {
-        GridSpec(columns = 6, rows = 5, dockCapacity = 9)
+        GridSpec(columns = 6, rows = 5, dockCapacity = 12)
     }
 
     @Test

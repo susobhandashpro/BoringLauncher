@@ -33,7 +33,7 @@
 | UI Framework | Jetpack Compose (BOM `2026.09.00`), Material 3 `1.5.0` (Expressive APIs), `material-icons-extended` `1.7.8` |
 | Persistence | Room `2.8.5` (`BoringDatabase` **version 8**, exported schemas), Preferences DataStore `1.1.7` |
 | Background & Lifecycle | WorkManager `2.12.0`, Lifecycle Runtime/Compose `2.11.0`, Coroutines Android `1.10.2` |
-| Current Release Baseline | `versionName = "0.6.7"`, `versionCode = 16` (signed Release installed on primary profile; current result owner-accepted for main integration; no Build16 tests/lint or controlled rotation checks; Build13 tests remain historical) |
+| Current Release Baseline | `versionName = "0.8.0"`, `versionCode = 18` (`feat/launcher-polish-settings`: `55/55` unit tests, `lintVitalRelease`, signed Release APK built; manual owner install/testing pending) |
 
 ---
 
@@ -109,3 +109,19 @@ Accepted main/release baseline remains v0.6.7/code16. Owner-review trial **v0.6.
 ### NP-08 accepted patch — 2026-12-10
 
 Owner accepted v0.6.8/code16's light-glass improvement after personal phone review and requested docs/commit/push on `fix/light-frost-translucency`. Supplied current screenshots show light-glass visibility on several wallpapers; image5 was explicitly identified as an old pre-patch capture and excluded. Preserve the same installed signed artifact and retained code16. No new formal release, main merge, build/install or automated verification requested by this source-handoff step. Main baseline remains v0.6.7/code16 pending separate integration. NP01–NP07 stay planned/unimplemented; dark appearance, usage and wallpaper-flicker scope unchanged.
+
+## Build17 implementation handoff — 2026-12-10
+
+Current source is v0.7.0/code17 on `feat/launcher-polish-settings`, based on accepted NP08 e2397e6. NP01–NP07 implementation is complete; installation and testing remain deferred. Last accepted phone package remains v0.6.8/code16; main is unchanged at v0.6.7/code16. No commit/push/merge authorized for this cycle.
+
+`WallpaperLibrary` is a bounded device-local SHA256 image store with atomic metadata, current/previous and24 favourites within64MiB. Engine-owned widget action state provides shared busy/Applied feedback; the common successful-apply path covers rotation. Saved copies do not enter Room or the existing JSON backup. System wallpaper IDs prevent a stale copy being offered as current after an external replacement. `WallpaperLibraryControls` is shared by the Next overflow and Wallpaper settings. Existing Frosted snapshot/renderer, source scheduling and usage calculations remain intact.
+
+`LauncherSettings` is an exported MAIN/LAUNCHER activity alias targeting MainActivity, which routes it to the same full-screen settings used by Home. HOME intents clear the entry route. Existing callbacks/launchers are reused, category scroll state retained, and Minimal selection preserved through dismissal/picker completion. Drawer/folder motion now tracks direct progress, including predictive Back and shared backdrop blur; native haptics coalesce nested feedback. Full scope, implementation decisions and deferred owner checks are recorded in [NEXT-BUILD-CHECKLIST.md](docs/NEXT-BUILD-CHECKLIST.md).
+
+Final Build17 APK: `.artifacts/np01-07-polish/BoringLauncher-v0.7.0-build17-review.apk`; 54148878 bytes; SHA256 `7D6ACF9D118EDE651853C04EDA409C04C139632AC088461F95FA087C5A19BE90`.
+Updated Build17 follow-up APK (wallpaper Previous/preview grid fix + Drawer `Folders` view with configurable `2×2`/`3×3` previews & full-screen open folders): `app/build/outputs/apk/release/BoringLauncher.apk`; 54329102 bytes; SHA256 `00F5D5314BE34720CBCE090231E8B3694D7C78EF3CBFBEE069CB8AC411DF84AA`. Owner install/testing pending. Detailed package evidence: [PHASE-LOG.md](docs/PHASE-LOG.md).
+
+
+## Build18 implementation handoff — 2026-12-11
+
+`v0.8.0` / `versionCode = 18` on `feat/launcher-polish-settings`: expanded dock limits (`8` Phone / `11` Tablet), persisted Photo Slider indices/URIs + anti-flicker runtime store + `25% / 50% / 25%` tap zones, fixed Next Wallpaper widget trailing spacing/cropping, added 6 new analog clock faces (`Cushion Chrono`, `Rams Dial`, `Chrono Rings`, `Eclipse Dial`, `Skeleton Pulse`, `Radar Sweep`), 6 Android-inspired folder shapes (`Teardrop`, `Pebble`, `Clover`, `Arch`, `Scallop`, `Hexagon`), interactive `Rotary Dial` folder mode, and Shelf battery icon + `free/total GB` storage + live Used RAM tile. `testDebugUnitTest` (`55/55` across `16` suites), `lintVitalRelease`, and signed `:app:assembleRelease` (`54,411,026` bytes, SHA-256 `7B049DA1E455B8A44AD1360739ED06EDDF1031ECC69DE52419285EF7087A3A27`) passed; manual owner install/testing pending. Build 19 backlog logged in [NEXT-BUILD-CHECKLIST.md](docs/NEXT-BUILD-CHECKLIST.md).

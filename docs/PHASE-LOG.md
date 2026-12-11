@@ -511,3 +511,52 @@ Files: `FrostedMaterialRenderer.kt`, `FrostedContrast.kt`, `BoringTheme.kt`, `Bo
 Owner reported the v0.6.8/code16 light-glass result is much better and acceptable, supplied several Home/Shelf wallpaper examples and authorized documentation/commit/push. Image5 is old pre-patch material, per explicit owner correction; it is not current-result evidence. This is owner-reported acceptance, not agent-executed automated coverage or exhaustive rotation validation.
 
 Retain the existing installed incremental APK and SHA-256 `79967D9D80D0AA9E4C99FA7845EBBCB230F23CAE67F999E75A64B771B9523723`; no version increment, rebuild, reinstall or publication in this step. Commit/push target is `fix/light-frost-translucency`; main merge was not requested. No tests/lint run. NP01–NP07 remain deferred to the next planned build; screenshots/captures/binaries/signing material excluded from Git.
+
+## v0.7.0 Build17 — NP01–NP07 review build (2026-12-10)
+
+Owner authorized the next logged set with installation and testing deferred. Implemented measured builtin layouts, semantic/native haptics and press refinements, in-widget wallpaper completion, private favourites/Previous history, direct drawer/folder/Back gesture progress, the app-drawer settings icon and shared full-screen category/detail settings. Accepted NP08 light/dark Frosted material and all existing stored data, backup format and offline permissions are retained.
+
+Source review addressed duplicate drawer exit animations, current-position animation handoff, settings opened from Minimal mode through widget-picker completion, remaining native drag haptics, atomic library storage/bounds/failures, and external wallpaper-ID reconciliation. This is development review and compilation, not runtime evidence. Pending owner scenarios are in NEXT-BUILD-CHECKLIST.md.
+
+Changed implementation: `MainActivity.kt`, `AndroidManifest.xml`, `InstalledAppsRepository.kt`, `WallpaperEngine.kt`, new `WallpaperLibrary.kt`, new `WallpaperLibraryControls.kt`, `BuiltinWidgets.kt`, `HomeShellScreen.kt`, `HomeInteractions.kt`, `AppDrawerOverlay.kt`, `FolderPopupDialog.kt`, `LauncherSettingsSheet.kt`, `BoringHaptics.kt`, `BoringSurfaceEffects.kt`, PIN error feedback in `AppLockPinDialogs.kt`, and version identity in `app/build.gradle.kts`. Documentation synchronized in AGENTS/README/PROJECT/REQUIREMENTS/ROADMAP/checklist.
+
+
+### Build17 package evidence — 2026-12-10
+
+- VersionName **0.7.0**, versionCode **17**, package `com.susobhandash.boringlauncher`; non-debuggable signed Release review package.
+- `:app:assembleRelease --console=plain -x lintVitalAnalyzeRelease -x lintVitalReportRelease -x lintVitalRelease` succeeded. Build/package inspection only; no tests/lint or runtime validation performed.
+- Artifact: `.artifacts/np01-07-polish/BoringLauncher-v0.7.0-build17-review.apk`, **54,148,878 bytes**, SHA-256 **7D6ACF9D118EDE651853C04EDA409C04C139632AC088461F95FA087C5A19BE90**. Package inspection, checksum file and assembly log retained alongside the ignored APK.
+- APK signature verified; certificate SHA-256 `133fac6d3c608b07d835108a2c1cea7e54033629f7056f7e4ba70caab0867667` matches the prior accepted v0.6.8/code16 artifact. All four ABIs: arm64-v8a, armeabi-v7a, x86, x86_64. No permissions added versus the accepted APK; no INTERNET/location permission. Existing transitive ACCESS_NETWORK_STATE remains unchanged.
+- LauncherSettings MAIN/LAUNCHER alias present in packaged manifest, separate from HOME routing. No Room schema, JSON-backup format, accepted NP08 renderer or usage-calculation changes.
+- **Installation and testing deferred.** No ADB/phone/browser actions, data clear, uninstall, commit, push, merge or publication. Branch `feat/launcher-polish-settings` remains local with uncommitted source/docs; main and installed package unchanged.
+
+### Build17 follow-up — Wallpaper Preview/Previous Fix & Drawer Category Folders (2026-12-10)
+
+- **Requested / implemented:**
+  - Kept `WallpaperLibraryControls` mounted while `busy` is true (`BuiltinWidgets.kt`, `WallpaperLibraryControls.kt`) and executed `performWidgetAction` inside `WallpaperEngine.backdropScope.async` (`WallpaperEngine.kt`) so tapping **Previous wallpaper** or a saved favourite never aborts mid-apply.
+  - Resolved authoritative `WallpaperManager.getWallpaperId(...)` after `setBitmap` in `applyNextWallpaper` and `applySavedWallpaper` and guarded `WallpaperLibrary.reconcileSystemIds` against `-1` and 12s internal apply races.
+  - Added downsampled `LruCache`-backed `decodeThumbnail` in `WallpaperLibrary.kt` and replaced the text-only favourites alert with a `ThemedLauncherDialog` 2-column visual preview grid (portrait cards, titles, `Current`/`Previous` badges, tap-to-apply, remove button), plus thumbnail previews on `Previous wallpaper` and Settings `Saved wallpapers`.
+  - Added **`Folders`** drawer mode (`DrawerViewMode.FOLDERS`, `DrawerFolderPreviewGrid` `2×2`/`3×3` preference + JSON backup parity in `AppCategoryMapper.kt`, `LauncherPreferencesRepository.kt`, `LauncherBackupManager.kt`, `HomeShellScreen.kt`, `MainActivity.kt`, and `AppDrawerOverlay.kt`): hides empty categories, places `Other` at the end, shows 2 folders per row on phones (`3` on tablet), configures `2×2`/`3×3` previews inline, and expands folders full-screen from their bounds with Predictive Back / pull-down returning to the Folder View.
+- **Updated Release APK evidence:**
+  - `:app:assembleRelease --console=plain --no-daemon -x lintVitalAnalyzeRelease -x lintVitalReportRelease -x lintVitalRelease` succeeded (`BUILD SUCCESSFUL`).
+  - Artifact: `app/build/outputs/apk/release/BoringLauncher.apk`, **54,329,102 bytes**, SHA-256 `00F5D5314BE34720CBCE090231E8B3694D7C78EF3CBFBEE069CB8AC411DF84AA`.
+  - `apksigner verify --print-certs`: V2 signer SHA-256 `133fac6d3c608b07d835108a2c1cea7e54033629f7056f7e4ba70caab0867667` (matches prior installed release key). `aapt2 dump badging`: `com.susobhandash.boringlauncher`, `versionCode='17'`, `versionName='0.7.0'`, non-debuggable, no `INTERNET` or location permissions.
+  - Automated unit tests, lint, ADB installation, and on-device runtime acceptance remain left to the owner (`I will install and test`).
+
+---
+
+## v0.8.0 Build 18 — Dock Expansion, Photo Slider Persistence, Next Wallpaper Layout, 6 Analog Clocks, Android Folder Shapes, Rotary Dial & Shelf Live Stats (2026-12-11)
+
+- **Requested / implemented:**
+  - **Dock Capacity Expansion:** Raised Phone max dock capacity to **`8`** (`MAX_PHONE_DOCK`) and Tablet max dock capacity to **`11`** (`MAX_TABLET_DOCK`), keeping `5` / `8` defaults (`DeviceProfile.kt`, `LauncherSettingsSheet.kt`, `LauncherBackupManager.kt`, `HomeShellScreen.kt`, `DeviceProfileTest.kt`).
+  - **Photo Slider Persistence, Anti-Flicker & `25% / 50% / 25%` Tap Zones:** Added `PhotoSliderRuntimeStore` (folder listing cache, active position cache, `LruCache` bitmap cache, stable bitmap hold) + persisted `lastIndex` / `lastUri` in `PhotoSliderConfig` across Home and Widget Stack placements, and split tap regions into **25% left** (instant continuous previous), **50% center** (double-tap open preview), and **25% right** (instant continuous next) (`PhotoSliderWidget.kt`, `WidgetStackCard.kt`, `HomeShellScreen.kt`, `PhotoSliderConfigTest.kt`).
+  - **Next Wallpaper Widget Cropping Fix:** Tightened the trailing `34×44.dp` 3-dot trigger, spacing, and compact width threshold so title, source label, and preview image use available width cleanly (`BuiltinWidgets.kt`, `WallpaperLibraryControls.kt`).
+  - **6 New Analog Clock Faces:** Added **`Cushion Chrono`**, **`Rams Dial`**, **`Chrono Rings`**, **`Eclipse Dial`**, **`Skeleton Pulse`**, and **`Radar Sweep`** (`ClockWidgetFaces.kt`, `ReferenceClockFaces.kt`).
+  - **6 Android-Inspired Folder Shapes & Rotary Circular Dial:** Added `Teardrop`, `Pebble`, `Clover`, `Arch`, `Scallop`, and `Hexagon` folder shapes (`FolderAppearance.kt`, `IconShapes.kt`, `FolderPopupDialog.kt`) and interactive **`Rotary Dial`** folder cover mode with radial drag spinning, haptic ticks, virtual indexing, direct app/shortcut launch, and center-hub popup access (`LauncherEntities.kt`, `FolderTile.kt`, `HomeShellScreen.kt`, `FolderMemberEntryTest.kt`).
+  - **Shelf System & Utilities Upgrade:** Added battery level/charging icon beside `%`, `StorageStatsManager` `<free>/<total> GB free` storage readout, and replaced `Lock` with a zero-permission live **Used RAM** tile (`ActivityManager.getMemoryInfo`, tap to refresh) (`LeftShelfPage.kt`, `HomeShellScreen.kt`).
+  - **Updated `FrostedContrastTest.kt`** to match the current NP-08 / Build 16 `FrostedContrastSolver` contract.
+- **Verification & Release APK evidence:**
+  - `testDebugUnitTest`: **55/55 tests passed across 16 suites** (`0` failures, `0` skipped).
+  - `lintVitalRelease` & signed `:app:assembleRelease`: `BUILD SUCCESSFUL`.
+  - Artifact: `app/build/outputs/apk/release/BoringLauncher.apk`, **54,411,026 bytes**, SHA-256 `7B049DA1E455B8A44AD1360739ED06EDDF1031ECC69DE52419285EF7087A3A27`, `versionCode = 18`, `versionName = "0.8.0"`, offline-only (no `INTERNET` / location permissions).
+  - Manual phone installation and on-device runtime acceptance belong to the owner.
