@@ -74,6 +74,7 @@ import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FolderOpen
@@ -192,13 +193,17 @@ private fun DrawerViewMode.toDrawerMode(): DrawerMode = when (this) {
     DrawerViewMode.FOLDERS -> DrawerMode.FOLDERS
 }
 
+private const val OTHER_CATEGORY_KEY = -1L
+private const val PRIVATE_SPACE_CATEGORY_KEY = -2L
+
 private data class DrawerCategoryFolder(
     val key: Long,
     val title: String,
     val iconKey: String?,
     val systemKey: String?,
     val category: AppCategoryEntity?,
-    val apps: List<InstalledApp>
+    val apps: List<InstalledApp>,
+    val isPrivateSpace: Boolean = false
 )
 
 /**
@@ -219,11 +224,13 @@ fun AppDrawerOverlay(
     appsRepository: InstalledAppsRepository,
     preferredViewMode: DrawerViewMode,
     folderPreviewGrid: DrawerFolderPreviewGrid,
+    folderPreviewDirectLaunch: Boolean = false,
     lastSelectedCategoryId: Long?,
     showCategoryLabels: Boolean,
     isDraggingOut: Boolean,
     onSelectViewMode: (DrawerViewMode) -> Unit,
     onSelectFolderPreviewGrid: (DrawerFolderPreviewGrid) -> Unit,
+    onSetFolderPreviewDirectLaunch: (Boolean) -> Unit = {},
     onSelectCategory: (Long?) -> Unit,
     onToggleCategoryLabels: (Boolean) -> Unit,
     onRequestDefaultHome: () -> Unit,
@@ -292,12 +299,20 @@ fun AppDrawerOverlay(
 
     var selectedCategoryId by remember { mutableStateOf(lastSelectedCategoryId) }
     var showUncategorized by remember { mutableStateOf(lastSelectedCategoryId == null) }
+    var showPrivateSpaceTab by remember { mutableStateOf(false) }
+    val hasPrivateSpaceEntry = hasPrivateSpace || privateVisibleApps.isNotEmpty() || requiresDefaultHomeForPrivateSpace
+
+    LaunchedEffect(hasPrivateSpaceEntry) {
+        if (!hasPrivateSpaceEntry && showPrivateSpaceTab) {
+            showPrivateSpaceTab = false
+        }
+    }
 
     LaunchedEffect(categories, lastSelectedCategoryId) {
         if (selectedCategoryId != null && categories.none { it.id == selectedCategoryId }) {
             selectedCategoryId = lastSelectedCategoryId?.takeIf { id -> categories.any { it.id == id } }
                 ?: categories.firstOrNull()?.id
-        } else if (selectedCategoryId == null && !showUncategorized && categories.isNotEmpty()) {
+        } else if (selectedCategoryId == null && !showUncategorized && !showPrivateSpaceTab && categories.isNotEmpty()) {
             selectedCategoryId = lastSelectedCategoryId?.takeIf { id -> categories.any { it.id == id } }
                 ?: categories.first().id
         }
@@ -310,7 +325,15 @@ fun AppDrawerOverlay(
     var showFoldersMenu by remember { mutableStateOf(false) }
     var showOpenFolderMenu by remember { mutableStateOf(false) }
 
-    val folderGroups = remember(categories, regularVisibleApps, overrides) {
+    val folderGroups = remember(
+        categories,
+        regularVisibleApps,
+        privateVisibleApps,
+        overrides,
+        hasPrivateSpaceEntry,
+        isPrivateSpaceLocked,
+        requiresDefaultHomeForPrivateSpace
+    ) {
         val grouped = categories.mapNotNull { category ->
             val catApps = regularVisibleApps
                 .filter { overrides[it.appKey]?.categoryId == category.id }
@@ -328,9 +351,9 @@ fun AppDrawerOverlay(
         val otherApps = regularVisibleApps
             .filter { overrides[it.appKey]?.categoryId == null }
             .sortedBy { (overrides[it.appKey]?.customLabel ?: it.label).lowercase() }
-        if (otherApps.isNotEmpty()) {
+        val baseGroups = if (otherApps.isNotEmpty()) {
             grouped + DrawerCategoryFolder(
-                key = -1L,
+                key = OTHER_CATEGORY_KEY,
                 title = "Other",
                 iconKey = null,
                 systemKey = "other",
@@ -339,6 +362,24 @@ fun AppDrawerOverlay(
             )
         } else {
             grouped
+        }
+        if (hasPrivateSpaceEntry) {
+            val privateSorted = if (isPrivateSpaceLocked || requiresDefaultHomeForPrivateSpace) {
+                emptyList()
+            } else {
+                privateVisibleApps.sortedBy { (overrides[it.appKey]?.customLabel ?: it.label).lowercase() }
+            }
+            baseGroups + DrawerCategoryFolder(
+                key = PRIVATE_SPACE_CATEGORY_KEY,
+                title = "Private Space",
+                iconKey = "security",
+                systemKey = "private_space",
+                category = null,
+                apps = privateSorted,
+                isPrivateSpace = true
+            )
+        } else {
+            baseGroups
         }
     }
 
@@ -553,11 +594,20 @@ fun AppDrawerOverlay(
     }
     val drawerShape = RoundedCornerShape(topStart = drawerTopCorner, topEnd = drawerTopCorner)
 
-    val activeCategoryAppCount = remember(regularVisibleApps, overrides, selectedCategoryId, showUncategorized) {
-        if (showUncategorized) {
-            regularVisibleApps.count { overrides[it.appKey]?.categoryId == null }
-        } else {
-            regularVisibleApps.count { overrides[it.appKey]?.categoryId == selectedCategoryId }
+    val activeCategoryAppCount = remember(
+        regularVisibleApps,
+        privateVisibleApps,
+        overrides,
+        selectedCategoryId,
+        showUncategorized,
+        showPrivateSpaceTab,
+        isPrivateSpaceLocked,
+        requiresDefaultHomeForPrivateSpace
+    ) {
+        when {
+            showPrivateSpaceTab -> if (isPrivateSpaceLocked || requiresDefaultHomeForPrivateSpace) 0 else privateVisibleApps.size
+            showUncategorized -> regularVisibleApps.count { overrides[it.appKey]?.categoryId == null }
+            else -> regularVisibleApps.count { overrides[it.appKey]?.categoryId == selectedCategoryId }
         }
     }
     val activeCategoryRows = if (activeCategoryAppCount == 0) 1 else (activeCategoryAppCount + columns - 1) / columns
@@ -582,10 +632,11 @@ fun AppDrawerOverlay(
         val isCategoriesMode = mode == DrawerMode.CATEGORIES && searchQuery.isEmpty()
         val targetSheetHeight = if (isCategoriesMode) {
             val chromeHeight = 254.dp + bottomNavInsetDp // DrawerTopHeader + category title row + bottom category bar + nav clearance
+            val drawerRowHeightDp = (112f + (BoringThemeTokens.visuals.drawerIconScale - 1f).coerceAtLeast(0f) * 28f).roundToInt()
             val gridHeight = if (activeCategoryAppCount == 0) {
-                136.dp
+                if (showPrivateSpaceTab) 186.dp else 136.dp
             } else {
-                (activeCategoryRows * 112).dp + 20.dp
+                (activeCategoryRows * drawerRowHeightDp).dp + if (showPrivateSpaceTab) 84.dp else 20.dp
             }
             (chromeHeight + gridHeight).coerceIn(minOf(280.dp + bottomNavInsetDp, maxViewportHeight * 0.94f), maxViewportHeight * 0.94f)
         } else {
@@ -826,10 +877,16 @@ fun AppDrawerOverlay(
                             val hasUncategorized = remember(regularVisibleApps, overrides) {
                                 regularVisibleApps.any { overrides[it.appKey]?.categoryId == null }
                             }
-                            val tabKeys = remember(categories, hasUncategorized) {
-                                categories.map { it.id } + if (hasUncategorized) listOf(-1L) else emptyList()
+                            val tabKeys = remember(categories, hasUncategorized, hasPrivateSpaceEntry) {
+                                categories.map { it.id } +
+                                    (if (hasUncategorized) listOf(OTHER_CATEGORY_KEY) else emptyList()) +
+                                    (if (hasPrivateSpaceEntry) listOf(PRIVATE_SPACE_CATEGORY_KEY) else emptyList())
                             }
-                            val activeTabKey = if (showUncategorized) -1L else (selectedCategoryId ?: categories.firstOrNull()?.id ?: -1L)
+                            val activeTabKey = when {
+                                showPrivateSpaceTab && hasPrivateSpaceEntry -> PRIVATE_SPACE_CATEGORY_KEY
+                                showUncategorized -> OTHER_CATEGORY_KEY
+                                else -> selectedCategoryId ?: categories.firstOrNull()?.id ?: OTHER_CATEGORY_KEY
+                            }
                             val activeTabIndex = tabKeys.indexOf(activeTabKey).coerceAtLeast(0)
                             val catPagerState = rememberPagerState(
                                 initialPage = activeTabIndex,
@@ -843,27 +900,50 @@ fun AppDrawerOverlay(
                             }
                             LaunchedEffect(catPagerState.settledPage, tabKeys) {
                                 val settledKey = tabKeys.getOrNull(catPagerState.settledPage) ?: return@LaunchedEffect
-                                if (settledKey == -1L) {
-                                    if (!showUncategorized) {
-                                        haptics.tick()
-                                        showUncategorized = true
-                                        selectedCategoryId = null
-                                        onSelectCategory(null)
+                                when (settledKey) {
+                                    PRIVATE_SPACE_CATEGORY_KEY -> {
+                                        if (!showPrivateSpaceTab) {
+                                            haptics.tick()
+                                            showPrivateSpaceTab = true
+                                            showUncategorized = false
+                                        }
                                     }
-                                } else if (selectedCategoryId != settledKey || showUncategorized) {
-                                    haptics.tick()
-                                    showUncategorized = false
-                                    selectedCategoryId = settledKey
-                                    onSelectCategory(settledKey)
+                                    OTHER_CATEGORY_KEY -> {
+                                        if (!showUncategorized || showPrivateSpaceTab) {
+                                            haptics.tick()
+                                            showPrivateSpaceTab = false
+                                            showUncategorized = true
+                                            selectedCategoryId = null
+                                            onSelectCategory(null)
+                                        }
+                                    }
+                                    else -> {
+                                        if (showPrivateSpaceTab || showUncategorized || selectedCategoryId != settledKey) {
+                                            haptics.tick()
+                                            showPrivateSpaceTab = false
+                                            showUncategorized = false
+                                            selectedCategoryId = settledKey
+                                            onSelectCategory(settledKey)
+                                        }
+                                    }
                                 }
                             }
 
                             val selectedCategory = categories.firstOrNull { it.id == selectedCategoryId }
-                            val currentPageCount = remember(regularVisibleApps, overrides, selectedCategoryId, showUncategorized) {
-                                if (showUncategorized) {
-                                    regularVisibleApps.count { overrides[it.appKey]?.categoryId == null }
-                                } else {
-                                    regularVisibleApps.count { overrides[it.appKey]?.categoryId == selectedCategoryId }
+                            val currentPageCount = remember(
+                                regularVisibleApps,
+                                privateVisibleApps,
+                                overrides,
+                                selectedCategoryId,
+                                showUncategorized,
+                                showPrivateSpaceTab,
+                                isPrivateSpaceLocked,
+                                requiresDefaultHomeForPrivateSpace
+                            ) {
+                                when {
+                                    showPrivateSpaceTab -> if (isPrivateSpaceLocked || requiresDefaultHomeForPrivateSpace) 0 else privateVisibleApps.size
+                                    showUncategorized -> regularVisibleApps.count { overrides[it.appKey]?.categoryId == null }
+                                    else -> regularVisibleApps.count { overrides[it.appKey]?.categoryId == selectedCategoryId }
                                 }
                             }
 
@@ -886,10 +966,10 @@ fun AppDrawerOverlay(
                                             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
                                         ) {
                                             Icon(
-                                                imageVector = if (showUncategorized) {
-                                                    CategoryGlyphs.resolve(null, null, "other")
-                                                } else {
-                                                    CategoryGlyphs.resolve(
+                                                imageVector = when {
+                                                    showPrivateSpaceTab -> if (isPrivateSpaceLocked) Icons.Outlined.Lock else Icons.Outlined.Shield
+                                                    showUncategorized -> CategoryGlyphs.resolve(null, null, "other")
+                                                    else -> CategoryGlyphs.resolve(
                                                         selectedCategory?.iconKey,
                                                         selectedCategory?.systemKey,
                                                         selectedCategory?.name.orEmpty()
@@ -904,7 +984,11 @@ fun AppDrawerOverlay(
                                         }
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
-                                                text = if (showUncategorized) "Other" else selectedCategory?.name.orEmpty(),
+                                                text = when {
+                                                    showPrivateSpaceTab -> "Private Space"
+                                                    showUncategorized -> "Other"
+                                                    else -> selectedCategory?.name.orEmpty()
+                                                },
                                                 style = MaterialTheme.typography.titleMedium,
                                                 color = tokens.contentOnOverlay,
                                                 fontWeight = FontWeight.SemiBold,
@@ -912,7 +996,11 @@ fun AppDrawerOverlay(
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                             Text(
-                                                text = "$currentPageCount app${if (currentPageCount == 1) "" else "s"}",
+                                                text = when {
+                                                    showPrivateSpaceTab && requiresDefaultHomeForPrivateSpace -> "Default Home required"
+                                                    showPrivateSpaceTab && isPrivateSpaceLocked -> "Locked"
+                                                    else -> "$currentPageCount app${if (currentPageCount == 1) "" else "s"}"
+                                                },
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = tokens.mutedOnOverlay
                                             )
@@ -1044,7 +1132,7 @@ fun AppDrawerOverlay(
                                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                                                     .clip(itemShape)
                                             )
-                                            if (!showUncategorized && selectedCategory != null) {
+                                            if (!showUncategorized && !showPrivateSpaceTab && selectedCategory != null) {
                                                 HorizontalDivider(
                                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                                                     color = controls.border.copy(alpha = 0.55f)
@@ -1110,10 +1198,35 @@ fun AppDrawerOverlay(
                                         .weight(1f)
                                         .fillMaxWidth()
                                 ) { pageIdx ->
-                                    val pageKey = tabKeys.getOrNull(pageIdx) ?: -1L
+                                    val pageKey = tabKeys.getOrNull(pageIdx) ?: OTHER_CATEGORY_KEY
                                     categoryScrollStates.SaveableStateProvider(key = pageKey) {
+                                    if (pageKey == PRIVATE_SPACE_CATEGORY_KEY) {
+                                        LazyColumn(
+                                            contentPadding = PaddingValues(vertical = 8.dp),
+                                            verticalArrangement = Arrangement.Bottom,
+                                            modifier = Modifier.fillMaxSize()
+                                        ) {
+                                            item {
+                                                PrivateSpaceDrawerSection(
+                                                    apps = privateVisibleApps,
+                                                    columns = columns,
+                                                    isLocked = isPrivateSpaceLocked,
+                                                    requiresDefaultHome = requiresDefaultHomeForPrivateSpace,
+                                                    overrides = overrides,
+                                                    appsRepository = appsRepository,
+                                                    onToggleLock = {
+                                                        haptics.confirm()
+                                                        appsRepository.togglePrivateSpaceLock()
+                                                    },
+                                                    onRequestDefaultHome = onRequestDefaultHome,
+                                                    onLaunchApp = onLaunchApp,
+                                                    onLongPressApp = onLongPressApp
+                                                )
+                                            }
+                                        }
+                                    } else {
                                     val pageApps = remember(regularVisibleApps, overrides, pageKey) {
-                                        if (pageKey == -1L) {
+                                        if (pageKey == OTHER_CATEGORY_KEY) {
                                             regularVisibleApps.filter { overrides[it.appKey]?.categoryId == null }
                                         } else {
                                             regularVisibleApps.filter { overrides[it.appKey]?.categoryId == pageKey }
@@ -1158,6 +1271,7 @@ fun AppDrawerOverlay(
                                         }
                                     }
                                     }
+                                    }
                                 }
                             }
                         }
@@ -1167,6 +1281,9 @@ fun AppDrawerOverlay(
                                 formFactor = formFactor,
                                 folderGroups = folderGroups,
                                 folderPreviewGrid = folderPreviewGrid,
+                                folderPreviewDirectLaunch = folderPreviewDirectLaunch,
+                                isPrivateSpaceLocked = isPrivateSpaceLocked,
+                                requiresDefaultHomeForPrivateSpace = requiresDefaultHomeForPrivateSpace,
                                 overrides = overrides,
                                 appsRepository = appsRepository,
                                 showMenu = showFoldersMenu,
@@ -1175,6 +1292,16 @@ fun AppDrawerOverlay(
                                     haptics.segmentTick()
                                     onSelectFolderPreviewGrid(grid)
                                 },
+                                onTogglePreviewDirectLaunch = { enabled ->
+                                    haptics.segmentTick()
+                                    onSetFolderPreviewDirectLaunch(enabled)
+                                },
+                                onTogglePrivateSpaceLock = {
+                                    haptics.confirm()
+                                    appsRepository.togglePrivateSpaceLock()
+                                },
+                                onRequestDefaultHome = onRequestDefaultHome,
+                                onLaunchApp = onLaunchApp,
                                 onOpenFolder = { folder ->
                                     haptics.tap()
                                     openFolder(folder.key)
@@ -1252,14 +1379,15 @@ fun AppDrawerOverlay(
                     val hasUncategorized = remember(regularVisibleApps, overrides) {
                         regularVisibleApps.any { overrides[it.appKey]?.categoryId == null }
                     }
-                    val activeBarIdx = if (showUncategorized) {
-                        categories.size
-                    } else {
-                        categories.indexOfFirst { it.id == selectedCategoryId }.coerceAtLeast(0)
+                    val activeBarIdx = when {
+                        showPrivateSpaceTab && hasPrivateSpaceEntry ->
+                            categories.size + (if (hasUncategorized) 1 else 0)
+                        showUncategorized -> categories.size
+                        else -> categories.indexOfFirst { it.id == selectedCategoryId }.coerceAtLeast(0)
                     }
                     val categoryBarListState = rememberLazyListState()
-                    LaunchedEffect(activeBarIdx, showUncategorized, categories.size) {
-                        if (categories.isNotEmpty()) {
+                    LaunchedEffect(activeBarIdx, showUncategorized, showPrivateSpaceTab, categories.size) {
+                        if (categories.isNotEmpty() || hasPrivateSpaceEntry) {
                             categoryBarListState.animateScrollToItem(activeBarIdx)
                         }
                     }
@@ -1287,7 +1415,7 @@ fun AppDrawerOverlay(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 items(categories, key = { it.id }) { category ->
-                                    val selected = !showUncategorized && category.id == selectedCategoryId
+                                    val selected = !showUncategorized && !showPrivateSpaceTab && category.id == selectedCategoryId
                                     val pillInteraction = remember { MutableInteractionSource() }
                                     val pillBg by animateColorAsState(
                                         targetValue = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
@@ -1320,6 +1448,7 @@ fun AppDrawerOverlay(
                                                 indication = null,
                                                 onClick = {
                                                     haptics.tap()
+                                                    showPrivateSpaceTab = false
                                                     showUncategorized = false
                                                     selectedCategoryId = category.id
                                                     onSelectCategory(category.id)
@@ -1363,16 +1492,17 @@ fun AppDrawerOverlay(
 
                                 if (hasUncategorized) {
                                     item(key = "uncategorized") {
+                                        val otherSelected = showUncategorized && !showPrivateSpaceTab
                                         val otherInteraction = remember { MutableInteractionSource() }
                                         val otherShape = rememberExpressiveShapeMorph(
-                                            selected = showUncategorized,
+                                            selected = otherSelected,
                                             unselectedCorner = 12.dp,
                                             selectedCorner = 24.dp,
                                             flatCorner = 10.dp
                                         )
                                         Surface(
                                             shape = otherShape,
-                                            color = if (showUncategorized) {
+                                            color = if (otherSelected) {
                                                 MaterialTheme.colorScheme.primary
                                             } else {
                                                 Color.Transparent
@@ -1385,6 +1515,7 @@ fun AppDrawerOverlay(
                                                     indication = null
                                                 ) {
                                                     haptics.tap()
+                                                    showPrivateSpaceTab = false
                                                     showUncategorized = true
                                                     selectedCategoryId = null
                                                     onSelectCategory(null)
@@ -1401,14 +1532,73 @@ fun AppDrawerOverlay(
                                                 Icon(
                                                     imageVector = CategoryGlyphs.resolve(null, null, "other"),
                                                     contentDescription = "Other",
-                                                    tint = if (showUncategorized) MaterialTheme.colorScheme.onPrimary else tokens.contentOnOverlay,
+                                                    tint = if (otherSelected) MaterialTheme.colorScheme.onPrimary else tokens.contentOnOverlay,
                                                     modifier = Modifier.size(if (showCategoryLabels) 15.dp else 18.dp)
                                                 )
-                                                if (showCategoryLabels || showUncategorized) {
+                                                if (showCategoryLabels || otherSelected) {
                                                     Text(
                                                         text = "Other",
                                                         style = MaterialTheme.typography.labelLarge,
-                                                        color = if (showUncategorized) {
+                                                        color = if (otherSelected) {
+                                                            MaterialTheme.colorScheme.onPrimary
+                                                        } else {
+                                                            tokens.contentOnOverlay
+                                                        }
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                if (hasPrivateSpaceEntry) {
+                                    item(key = "private_space") {
+                                        val privateSelected = showPrivateSpaceTab
+                                        val privateInteraction = remember { MutableInteractionSource() }
+                                        val privateShape = rememberExpressiveShapeMorph(
+                                            selected = privateSelected,
+                                            unselectedCorner = 12.dp,
+                                            selectedCorner = 24.dp,
+                                            flatCorner = 10.dp
+                                        )
+                                        Surface(
+                                            shape = privateShape,
+                                            color = if (privateSelected) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                Color.Transparent
+                                            },
+                                            modifier = Modifier
+                                                .tactilePressScale(privateInteraction, pressedScale = 0.92f)
+                                                .clip(privateShape)
+                                                .clickable(
+                                                    interactionSource = privateInteraction,
+                                                    indication = null
+                                                ) {
+                                                    haptics.tap()
+                                                    showPrivateSpaceTab = true
+                                                    showUncategorized = false
+                                                }
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(
+                                                    horizontal = if (showCategoryLabels) 12.dp else 14.dp,
+                                                    vertical = 8.dp
+                                                ),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (isPrivateSpaceLocked) Icons.Outlined.Lock else Icons.Outlined.Shield,
+                                                    contentDescription = "Private Space",
+                                                    tint = if (privateSelected) MaterialTheme.colorScheme.onPrimary else tokens.contentOnOverlay,
+                                                    modifier = Modifier.size(if (showCategoryLabels) 15.dp else 18.dp)
+                                                )
+                                                if (showCategoryLabels || privateSelected) {
+                                                    Text(
+                                                        text = "Private",
+                                                        style = MaterialTheme.typography.labelLarge,
+                                                        color = if (privateSelected) {
                                                             MaterialTheme.colorScheme.onPrimary
                                                         } else {
                                                             tokens.contentOnOverlay
@@ -1465,7 +1655,14 @@ fun AppDrawerOverlay(
                     columns = columns,
                     overrides = overrides,
                     appsRepository = appsRepository,
-                    canDragToHome = !isDraggingOut,
+                    canDragToHome = !isDraggingOut && !displayedOpenFolder.isPrivateSpace,
+                    isPrivateSpaceLocked = isPrivateSpaceLocked,
+                    requiresDefaultHomeForPrivateSpace = requiresDefaultHomeForPrivateSpace,
+                    onTogglePrivateSpaceLock = {
+                        haptics.confirm()
+                        appsRepository.togglePrivateSpaceLock()
+                    },
+                    onRequestDefaultHome = onRequestDefaultHome,
                     progress = openFolderProgress,
                     sourceBounds = folderCardBounds[displayedOpenFolder.key],
                     targetBounds = drawerContentBounds,
@@ -2388,11 +2585,18 @@ private fun DrawerFoldersView(
     formFactor: DeviceFormFactor,
     folderGroups: List<DrawerCategoryFolder>,
     folderPreviewGrid: DrawerFolderPreviewGrid,
+    folderPreviewDirectLaunch: Boolean,
+    isPrivateSpaceLocked: Boolean,
+    requiresDefaultHomeForPrivateSpace: Boolean,
     overrides: Map<String, AppOverrideEntity>,
     appsRepository: InstalledAppsRepository,
     showMenu: Boolean,
     onToggleMenu: (Boolean) -> Unit,
     onSelectPreviewGrid: (DrawerFolderPreviewGrid) -> Unit,
+    onTogglePreviewDirectLaunch: (Boolean) -> Unit,
+    onTogglePrivateSpaceLock: () -> Unit,
+    onRequestDefaultHome: () -> Unit,
+    onLaunchApp: (InstalledApp) -> Unit,
     onOpenFolder: (DrawerCategoryFolder) -> Unit,
     onBoundsChanged: (Long, Rect) -> Unit,
     onOpenOrganizer: (Long?) -> Unit,
@@ -2598,6 +2802,37 @@ private fun DrawerFoldersView(
                                     .clip(itemShape)
                             )
                         }
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                            color = controls.border.copy(alpha = 0.55f)
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = "Direct launch from folder",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (folderPreviewDirectLaunch) MaterialTheme.colorScheme.primary else controls.onInactive,
+                                    fontWeight = if (folderPreviewDirectLaunch) FontWeight.SemiBold else FontWeight.Medium
+                                )
+                            },
+                            trailingIcon = {
+                                if (folderPreviewDirectLaunch) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Check,
+                                        contentDescription = "Enabled",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            },
+                            onClick = {
+                                onToggleMenu(false)
+                                onTogglePreviewDirectLaunch(!folderPreviewDirectLaunch)
+                            },
+                            modifier = Modifier
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                .clip(itemShape)
+                        )
                     }
                 }
             }
@@ -2630,9 +2865,15 @@ private fun DrawerFoldersView(
                             DrawerCategoryFolderCard(
                                 folder = folder,
                                 previewGrid = folderPreviewGrid,
+                                directLaunchEnabled = folderPreviewDirectLaunch,
+                                isPrivateSpaceLocked = isPrivateSpaceLocked,
+                                requiresDefaultHomeForPrivateSpace = requiresDefaultHomeForPrivateSpace,
                                 overrides = overrides,
                                 appsRepository = appsRepository,
                                 onClick = { onOpenFolder(folder) },
+                                onLaunchApp = onLaunchApp,
+                                onTogglePrivateSpaceLock = onTogglePrivateSpaceLock,
+                                onRequestDefaultHome = onRequestDefaultHome,
                                 onBoundsChanged = { bounds -> onBoundsChanged(folder.key, bounds) },
                                 onOrganizeApps = { onOpenOrganizer(folder.category?.id) },
                                 onEditCategory = folder.category?.let { cat -> { onEditCategory(cat) } },
@@ -2655,9 +2896,15 @@ private fun DrawerFoldersView(
 private fun DrawerCategoryFolderCard(
     folder: DrawerCategoryFolder,
     previewGrid: DrawerFolderPreviewGrid,
+    directLaunchEnabled: Boolean,
+    isPrivateSpaceLocked: Boolean,
+    requiresDefaultHomeForPrivateSpace: Boolean,
     overrides: Map<String, AppOverrideEntity>,
     appsRepository: InstalledAppsRepository,
     onClick: () -> Unit,
+    onLaunchApp: (InstalledApp) -> Unit,
+    onTogglePrivateSpaceLock: () -> Unit,
+    onRequestDefaultHome: () -> Unit,
     onBoundsChanged: (Rect) -> Unit,
     onOrganizeApps: () -> Unit,
     onEditCategory: (() -> Unit)?,
@@ -2665,6 +2912,7 @@ private fun DrawerCategoryFolderCard(
     modifier: Modifier = Modifier
 ) {
     val tokens = BoringThemeTokens.surfaces
+    val visuals = BoringThemeTokens.visuals
     val controls = launcherControlColors()
     val haptics = rememberBoringHaptics()
     val isFlat = tokens.style == SurfaceStyle.MATERIAL
@@ -2683,9 +2931,12 @@ private fun DrawerCategoryFolderCard(
     }
     val borderColor = if (isFrostedOrNeon) tokens.cardBorder else controls.border
     val gridSize = previewGrid.gridSize
-    val previewApps = remember(folder.apps, gridSize) {
-        folder.apps.take(gridSize * gridSize)
+    val perPage = gridSize * gridSize
+    val pages = remember(folder.apps, perPage) {
+        if (folder.apps.isEmpty()) listOf(emptyList()) else folder.apps.chunked(perPage)
     }
+    val pageCount = pages.size
+    val isPrivateBlocked = folder.isPrivateSpace && (isPrivateSpaceLocked || requiresDefaultHomeForPrivateSpace)
     var showContextMenu by remember { mutableStateOf(false) }
 
     Column(
@@ -2714,37 +2965,116 @@ private fun DrawerCategoryFolderCard(
                         }
                     )
             ) {
-                val cellPadding = if (gridSize == 2) 14.dp else 10.dp
-                val cellGap = if (gridSize == 2) 10.dp else 6.dp
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(cellPadding),
-                    verticalArrangement = Arrangement.spacedBy(cellGap)
-                ) {
-                    for (r in 0 until gridSize) {
-                        Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(cellGap)
+                if (isPrivateBlocked) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(14.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
                         ) {
-                            for (c in 0 until gridSize) {
-                                val app = previewApps.getOrNull(r * gridSize + c)
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .fillMaxSize(),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    if (app != null) {
-                                        DrawerFolderMiniIcon(
-                                            app = app,
-                                            override = overrides[app.appKey],
-                                            appsRepository = appsRepository
-                                        )
+                            Icon(
+                                imageVector = if (requiresDefaultHomeForPrivateSpace) Icons.Outlined.Shield else Icons.Outlined.Lock,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .padding(12.dp)
+                                    .size(26.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = if (requiresDefaultHomeForPrivateSpace) "Default Home" else "Locked",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = tokens.contentOnOverlay,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                    }
+                } else {
+                    val cellPadding = if (gridSize == 2) 14.dp else 10.dp
+                    val cellGap = if (gridSize == 2) 10.dp else 6.dp
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        if (pageCount > 1) {
+                            val pagerState = rememberPagerState(pageCount = { pageCount })
+                            HorizontalPager(
+                                state = pagerState,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                            ) { page ->
+                                DrawerCategoryFolderGridPage(
+                                    pageApps = pages[page],
+                                    gridSize = gridSize,
+                                    cellPadding = cellPadding,
+                                    bottomPadding = 4.dp,
+                                    cellGap = cellGap,
+                                    directLaunchEnabled = directLaunchEnabled,
+                                    overrides = overrides,
+                                    appsRepository = appsRepository,
+                                    iconShape = visuals.iconShape,
+                                    onLaunchApp = { app ->
+                                        haptics.tap()
+                                        onLaunchApp(app)
+                                    },
+                                    onLongPressIcon = {
+                                        haptics.longPress()
+                                        showContextMenu = true
                                     }
+                                )
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 2.dp, bottom = 6.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                val maxDots = pageCount.coerceAtMost(8)
+                                val activeDot = if (pageCount <= 8) {
+                                    pagerState.currentPage
+                                } else {
+                                    (pagerState.currentPage * maxDots / pageCount).coerceIn(0, maxDots - 1)
                                 }
+                                repeat(maxDots) { idx ->
+                                    val isSelected = idx == activeDot
+                                    Box(
+                                        modifier = Modifier
+                                            .padding(horizontal = 2.5.dp)
+                                            .size(if (isSelected) 5.5.dp else 4.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                if (isSelected) MaterialTheme.colorScheme.primary
+                                                else tokens.mutedOnOverlay.copy(alpha = 0.38f)
+                                            )
+                                    )
+                                }
+                            }
+                        } else {
+                            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                                DrawerCategoryFolderGridPage(
+                                    pageApps = pages.first(),
+                                    gridSize = gridSize,
+                                    cellPadding = cellPadding,
+                                    bottomPadding = cellPadding,
+                                    cellGap = cellGap,
+                                    directLaunchEnabled = directLaunchEnabled,
+                                    overrides = overrides,
+                                    appsRepository = appsRepository,
+                                    iconShape = visuals.iconShape,
+                                    onLaunchApp = { app ->
+                                        haptics.tap()
+                                        onLaunchApp(app)
+                                    },
+                                    onLongPressIcon = {
+                                        haptics.longPress()
+                                        showContextMenu = true
+                                    }
+                                )
                             }
                         }
                     }
@@ -2786,31 +3116,63 @@ private fun DrawerCategoryFolderCard(
                         .padding(horizontal = 6.dp, vertical = 2.dp)
                         .clip(itemShape)
                 )
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            text = "Organize apps",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = controls.onInactive,
-                            fontWeight = FontWeight.Medium
-                        )
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Outlined.Tune,
-                            contentDescription = null,
-                            tint = controls.secondary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    },
-                    onClick = {
-                        showContextMenu = false
-                        onOrganizeApps()
-                    },
-                    modifier = Modifier
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                        .clip(itemShape)
-                )
+                if (folder.isPrivateSpace) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = when {
+                                    requiresDefaultHomeForPrivateSpace -> "Set BoringLauncher as Default"
+                                    isPrivateSpaceLocked -> "Unlock Private Space"
+                                    else -> "Lock Private Space"
+                                },
+                                style = MaterialTheme.typography.labelLarge,
+                                color = controls.onInactive,
+                                fontWeight = FontWeight.Medium
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = if (isPrivateSpaceLocked) Icons.Outlined.LockOpen else Icons.Outlined.Lock,
+                                contentDescription = null,
+                                tint = controls.secondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        },
+                        onClick = {
+                            showContextMenu = false
+                            if (requiresDefaultHomeForPrivateSpace) onRequestDefaultHome() else onTogglePrivateSpaceLock()
+                        },
+                        modifier = Modifier
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                            .clip(itemShape)
+                    )
+                } else {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = "Organize apps",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = controls.onInactive,
+                                fontWeight = FontWeight.Medium
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Outlined.Tune,
+                                contentDescription = null,
+                                tint = controls.secondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        },
+                        onClick = {
+                            showContextMenu = false
+                            onOrganizeApps()
+                        },
+                        modifier = Modifier
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                            .clip(itemShape)
+                    )
+                }
                 if (onEditCategory != null && onDeleteCategory != null) {
                     HorizontalDivider(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
@@ -2872,34 +3234,128 @@ private fun DrawerCategoryFolderCard(
 
         Spacer(modifier = Modifier.height(7.dp))
 
-        Row(
+        val labelPillColor = when (tokens.style) {
+            SurfaceStyle.FROSTED -> tokens.badgeContainer.copy(alpha = 0.80f)
+            SurfaceStyle.NEON -> tokens.badgeContainer.copy(alpha = 0.86f)
+            SurfaceStyle.FLUID_EXPRESSIVE -> MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.86f)
+            SurfaceStyle.MATERIAL -> MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.90f)
+            SurfaceStyle.MINIMALIST -> tokens.badgeContainer.copy(alpha = 0.88f)
+        }
+        val labelPillInk = when (tokens.style) {
+            SurfaceStyle.FROSTED, SurfaceStyle.NEON, SurfaceStyle.MINIMALIST -> tokens.badgeContent
+            SurfaceStyle.FLUID_EXPRESSIVE, SurfaceStyle.MATERIAL -> MaterialTheme.colorScheme.onSurface
+        }
+        val labelPillBorder = if (isFrostedOrNeon) tokens.cardBorder else controls.border.copy(alpha = 0.75f)
+        val labelPillShape = RoundedCornerShape(if (isFlat) 10.dp else 14.dp)
+
+        Surface(
+            shape = labelPillShape,
+            color = labelPillColor,
+            border = BorderStroke(0.85.dp, labelPillBorder),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                .clip(labelPillShape)
+                .clickable(onClick = onClick)
         ) {
-            Icon(
-                imageVector = CategoryGlyphs.resolve(folder.iconKey, folder.systemKey, folder.title),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(15.dp)
-            )
-            Text(
-                text = folder.title,
-                style = MaterialTheme.typography.labelLarge,
-                color = tokens.contentOnOverlay,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-            Text(
-                text = "${folder.apps.size}",
-                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                color = tokens.mutedOnOverlay,
-                maxLines = 1
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 9.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    imageVector = if (folder.isPrivateSpace) {
+                        if (isPrivateSpaceLocked) Icons.Outlined.Lock else Icons.Outlined.Shield
+                    } else {
+                        CategoryGlyphs.resolve(folder.iconKey, folder.systemKey, folder.title)
+                    },
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(15.dp)
+                )
+                Text(
+                    text = folder.title,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = labelPillInk,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = when {
+                        folder.isPrivateSpace && requiresDefaultHomeForPrivateSpace -> "Setup"
+                        folder.isPrivateSpace && isPrivateSpaceLocked -> "Locked"
+                        else -> "${folder.apps.size}"
+                    },
+                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                    color = labelPillInk.copy(alpha = 0.72f),
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun DrawerCategoryFolderGridPage(
+    pageApps: List<InstalledApp>,
+    gridSize: Int,
+    cellPadding: androidx.compose.ui.unit.Dp,
+    bottomPadding: androidx.compose.ui.unit.Dp,
+    cellGap: androidx.compose.ui.unit.Dp,
+    directLaunchEnabled: Boolean,
+    overrides: Map<String, AppOverrideEntity>,
+    appsRepository: InstalledAppsRepository,
+    iconShape: androidx.compose.ui.graphics.Shape,
+    onLaunchApp: (InstalledApp) -> Unit,
+    onLongPressIcon: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(start = cellPadding, end = cellPadding, top = cellPadding, bottom = bottomPadding),
+        verticalArrangement = Arrangement.spacedBy(cellGap)
+    ) {
+        for (r in 0 until gridSize) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(cellGap)
+            ) {
+                for (c in 0 until gridSize) {
+                    val app = pageApps.getOrNull(r * gridSize + c)
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxSize()
+                            .then(
+                                if (directLaunchEnabled && app != null) {
+                                    Modifier
+                                        .clip(iconShape)
+                                        .combinedClickable(
+                                            onClick = { onLaunchApp(app) },
+                                            onLongClick = onLongPressIcon
+                                        )
+                                } else {
+                                    Modifier
+                                }
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (app != null) {
+                            DrawerFolderMiniIcon(
+                                app = app,
+                                override = overrides[app.appKey],
+                                appsRepository = appsRepository
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -2943,6 +3399,10 @@ private fun OpenedCategoryFolderOverlay(
     overrides: Map<String, AppOverrideEntity>,
     appsRepository: InstalledAppsRepository,
     canDragToHome: Boolean,
+    isPrivateSpaceLocked: Boolean,
+    requiresDefaultHomeForPrivateSpace: Boolean,
+    onTogglePrivateSpaceLock: () -> Unit,
+    onRequestDefaultHome: () -> Unit,
     progress: Float,
     sourceBounds: Rect?,
     targetBounds: Rect?,
@@ -3092,7 +3552,11 @@ private fun OpenedCategoryFolderOverlay(
                     color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
                 ) {
                     Icon(
-                        imageVector = CategoryGlyphs.resolve(folder.iconKey, folder.systemKey, folder.title),
+                        imageVector = if (folder.isPrivateSpace) {
+                            if (isPrivateSpaceLocked) Icons.Outlined.Lock else Icons.Outlined.Shield
+                        } else {
+                            CategoryGlyphs.resolve(folder.iconKey, folder.systemKey, folder.title)
+                        },
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier
@@ -3111,12 +3575,29 @@ private fun OpenedCategoryFolderOverlay(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "${folder.apps.size} app${if (folder.apps.size == 1) "" else "s"}",
+                        text = when {
+                            folder.isPrivateSpace && requiresDefaultHomeForPrivateSpace -> "Default Home required"
+                            folder.isPrivateSpace && isPrivateSpaceLocked -> "Locked"
+                            else -> "${folder.apps.size} app${if (folder.apps.size == 1) "" else "s"}"
+                        },
                         style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                         color = tokens.mutedOnOverlay
                     )
                 }
 
+                if (folder.isPrivateSpace) {
+                    ThemedActionPill(
+                        label = when {
+                            requiresDefaultHomeForPrivateSpace -> "Set Default"
+                            isPrivateSpaceLocked -> "Unlock"
+                            else -> "Lock"
+                        },
+                        primary = isPrivateSpaceLocked || requiresDefaultHomeForPrivateSpace,
+                        onClick = {
+                            if (requiresDefaultHomeForPrivateSpace) onRequestDefaultHome() else onTogglePrivateSpaceLock()
+                        }
+                    )
+                } else {
                 val menuInteraction = remember { MutableInteractionSource() }
                 val menuTriggerShape = rememberExpressivePressShape(
                     interactionSource = menuInteraction,
@@ -3258,6 +3739,7 @@ private fun OpenedCategoryFolderOverlay(
                         }
                     }
                 }
+                }
             }
 
             LazyColumn(
@@ -3266,20 +3748,37 @@ private fun OpenedCategoryFolderOverlay(
                     .weight(1f)
                     .fillMaxWidth()
             ) {
-                item {
-                    AppRowsGrid(
-                        apps = folder.apps,
-                        columns = columns,
-                        overrides = overrides,
-                        appsRepository = appsRepository,
-                        canDragToHome = canDragToHome,
-                        onLaunchApp = onLaunchApp,
-                        onLongPressApp = onLongPressApp,
-                        onStartDragApp = onStartDragApp,
-                        onMoveDragApp = onMoveDragApp,
-                        onEndDragApp = onEndDragApp,
-                        onCancelDragApp = onCancelDragApp
-                    )
+                if (folder.isPrivateSpace && (requiresDefaultHomeForPrivateSpace || isPrivateSpaceLocked || folder.apps.isEmpty())) {
+                    item {
+                        PrivateSpaceDrawerSection(
+                            apps = folder.apps,
+                            columns = columns,
+                            isLocked = isPrivateSpaceLocked,
+                            requiresDefaultHome = requiresDefaultHomeForPrivateSpace,
+                            overrides = overrides,
+                            appsRepository = appsRepository,
+                            onToggleLock = onTogglePrivateSpaceLock,
+                            onRequestDefaultHome = onRequestDefaultHome,
+                            onLaunchApp = onLaunchApp,
+                            onLongPressApp = onLongPressApp
+                        )
+                    }
+                } else {
+                    item {
+                        AppRowsGrid(
+                            apps = folder.apps,
+                            columns = columns,
+                            overrides = overrides,
+                            appsRepository = appsRepository,
+                            canDragToHome = canDragToHome,
+                            onLaunchApp = onLaunchApp,
+                            onLongPressApp = onLongPressApp,
+                            onStartDragApp = onStartDragApp,
+                            onMoveDragApp = onMoveDragApp,
+                            onEndDragApp = onEndDragApp,
+                            onCancelDragApp = onCancelDragApp
+                        )
+                    }
                 }
             }
         }

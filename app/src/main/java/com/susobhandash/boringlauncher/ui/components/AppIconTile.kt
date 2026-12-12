@@ -81,7 +81,8 @@ fun AppIconTile(
     }
 
     val resolvedLabel = labelOverride ?: override?.customLabel ?: app.label
-    val scaledIconSize = iconSize * visuals.iconScale
+    val activeScale = if (useDrawerIconPack) visuals.drawerIconScale else visuals.iconScale
+    val scaledIconSize = iconSize * activeScale
     val highlightShape = rememberExpressivePressShape(
         interactionSource = interactionSource,
         restingCorner = 18.dp,

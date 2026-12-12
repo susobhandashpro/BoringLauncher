@@ -2,7 +2,9 @@ package com.susobhandash.utilities.usage
 
 import android.content.Intent
 import android.provider.Settings
+import android.util.LruCache
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -17,8 +19,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -26,12 +31,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.graphics.drawable.toBitmap
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 import java.time.*
 import kotlin.math.roundToInt
 
 private val chartColours=listOf(Color(0xFF73B4FF),Color(0xFFC2A6FF),Color(0xFF70DBB9),Color(0xFFFFAC82),Color(0xFFFF8DB0))
+private val usageAppIconCache = LruCache<String, ImageBitmap>(64)
 
 /** Portable visual content: the host supplies its readable ink and card surface. */
 @Composable
@@ -99,10 +108,22 @@ fun UsageInsightsContent(enabled:Boolean=true,ink:Color=MaterialTheme.colorSchem
                             }
                             Column { Text(if(opens) "$visits" else prettyTime(total),fontSize=if(compact) 22.sp else 28.sp,fontWeight=FontWeight.Bold); Text(if(opens) "foreground visits" else "foreground time",fontSize=11.sp,color=ink.copy(alpha=.7f)) }
                         }
-                        ranked.take(if(compact) 5 else 10).forEachIndexed { i,(pkg,value) ->
+                        ranked.take(if(compact) 5 else 10).forEachIndexed { i,(pkg,usageValue) ->
                             val label=remember(pkg) { runCatching { context.packageManager.getApplicationLabel(context.packageManager.getApplicationInfo(pkg,0)).toString() }.getOrDefault(pkg.substringAfterLast('.')) }
+                            val icon by produceState<ImageBitmap?>(initialValue = usageAppIconCache.get(pkg), key1 = pkg) {
+                                if (value == null) {
+                                    value = withContext(Dispatchers.IO) {
+                                        runCatching {
+                                            context.packageManager.getApplicationIcon(pkg)
+                                                .toBitmap(48, 48)
+                                                .asImageBitmap()
+                                                .also { usageAppIconCache.put(pkg, it) }
+                                        }.getOrNull()
+                                    }
+                                }
+                            }
                             val activeDays=report.buckets.filter { it.pkg==pkg }.map { Instant.ofEpochMilli(it.hour).atOffset(ZoneOffset.ofTotalSeconds(it.offsetSeconds)).toLocalDate() }.distinct().size
-                            MetricBar(label,"$activeDays" + (if(activeDays == 1) " day" else " days") + " · " + (if(opens) "$value opens" else prettyTime(value)),value.toFloat()/ranked.first().second.coerceAtLeast(1),chartColours[i%chartColours.size],ink)
+                            MetricBar(label,"$activeDays" + (if(activeDays == 1) " day" else " days") + " · " + (if(opens) "$usageValue opens" else prettyTime(usageValue)),usageValue.toFloat()/ranked.first().second.coerceAtLeast(1),chartColours[i%chartColours.size],ink,icon=icon)
                         }
                         if(ranked.isEmpty()) Text("No recorded activity for this period",fontSize=12.sp)
                     }
@@ -147,9 +168,15 @@ fun UsageInsightsContent(enabled:Boolean=true,ink:Color=MaterialTheme.colorSchem
     }
 }
 @Composable
-private fun MetricBar(label:String,value:String,fraction:Float,colour:Color,ink:Color) {
+private fun MetricBar(label:String,value:String,fraction:Float,colour:Color,ink:Color,icon:ImageBitmap?=null) {
     Column(verticalArrangement=Arrangement.spacedBy(1.dp)) {
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) { Text(label,Modifier.weight(1f),fontSize=12.sp,lineHeight=15.sp,maxLines=1,overflow=TextOverflow.Ellipsis); Text(value,fontSize=11.sp,lineHeight=15.sp,maxLines=1,fontWeight=FontWeight.SemiBold) }
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+            if(icon!=null) {
+                Image(bitmap=icon,contentDescription=null,contentScale=ContentScale.Crop,modifier=Modifier.size(16.dp).clip(RoundedCornerShape(4.dp)))
+            }
+            Text(label,Modifier.weight(1f),fontSize=12.sp,lineHeight=15.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+            Text(value,fontSize=11.sp,lineHeight=15.sp,maxLines=1,fontWeight=FontWeight.SemiBold)
+        }
         Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(8.dp)).background(ink.copy(alpha=.09f))) { Box(Modifier.fillMaxWidth(fraction.coerceIn(.005f,1f)).fillMaxHeight().background(colour)) }
     }
 }

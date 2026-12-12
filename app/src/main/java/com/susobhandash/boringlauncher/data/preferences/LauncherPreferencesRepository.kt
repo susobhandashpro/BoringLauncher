@@ -63,6 +63,7 @@ data class LauncherPreferences(
     val themedIconsEnabled: Boolean = false,
     val iconShape: IconShapePreset = IconShapePreset.DEFAULT,
     val iconScale: Float = 1.0f,
+    val drawerIconScale: Float = 1.0f,
     val fontPreset: FontFamilyPreset = FontFamilyPreset.SYSTEM,
     val customFontName: String? = null,
     val fontScale: Float = 1.0f,
@@ -91,6 +92,7 @@ data class LauncherPreferences(
     val dockShowLabels: Boolean = false,
     val drawerViewMode: DrawerViewMode = DrawerViewMode.ALPHABETICAL,
     val drawerFolderPreviewGrid: DrawerFolderPreviewGrid = DrawerFolderPreviewGrid.GRID_2X2,
+    val folderPreviewDirectLaunch: Boolean = false,
     val lastDrawerCategoryId: Long? = null,
     val showDrawerCategoryLabels: Boolean = true,
     val neonPrimaryArgb: Long = NeonAccentPreset.ELECTRIC_CYAN.primaryArgb,
@@ -220,7 +222,8 @@ class LauncherPreferencesRepository(private val context: Context) {
             drawerIconPackPackage = prefs[KEY_DRAWER_ICON_PACK]?.takeIf { it.isNotBlank() },
             themedIconsEnabled = prefs[KEY_THEMED_ICONS] ?: false,
             iconShape = iconShape,
-            iconScale = (prefs[KEY_ICON_SCALE] ?: 1.0f).coerceIn(0.80f, 1.25f),
+            iconScale = (prefs[KEY_ICON_SCALE] ?: 1.0f).coerceIn(0.75f, 1.25f),
+            drawerIconScale = (prefs[KEY_DRAWER_ICON_SCALE] ?: prefs[KEY_ICON_SCALE] ?: 1.0f).coerceIn(0.75f, 1.25f),
             fontPreset = fontPreset,
             customFontName = prefs[KEY_CUSTOM_FONT_NAME]?.takeIf { it.isNotBlank() },
             fontScale = (prefs[KEY_FONT_SCALE] ?: 1.0f).coerceIn(0.85f, 1.25f),
@@ -249,6 +252,7 @@ class LauncherPreferencesRepository(private val context: Context) {
             dockShowLabels = prefs[KEY_DOCK_SHOW_LABELS] ?: false,
             drawerViewMode = drawerViewMode,
             drawerFolderPreviewGrid = drawerFolderPreviewGrid,
+            folderPreviewDirectLaunch = prefs[KEY_FOLDER_PREVIEW_DIRECT_LAUNCH] ?: false,
             lastDrawerCategoryId = prefs[KEY_DRAWER_LAST_CATEGORY_ID]?.takeIf { it >= 0L },
             showDrawerCategoryLabels = prefs[KEY_DRAWER_CATEGORY_LABELS] ?: true,
             neonPrimaryArgb = prefs[KEY_NEON_PRIMARY_ARGB] ?: NeonAccentPreset.ELECTRIC_CYAN.primaryArgb,
@@ -335,7 +339,13 @@ class LauncherPreferencesRepository(private val context: Context) {
 
     suspend fun setIconScale(scale: Float) {
         context.launcherDataStore.edit { prefs ->
-            prefs[KEY_ICON_SCALE] = scale.coerceIn(0.80f, 1.25f)
+            prefs[KEY_ICON_SCALE] = scale.coerceIn(0.75f, 1.25f)
+        }
+    }
+
+    suspend fun setDrawerIconScale(scale: Float) {
+        context.launcherDataStore.edit { prefs ->
+            prefs[KEY_DRAWER_ICON_SCALE] = scale.coerceIn(0.75f, 1.25f)
         }
     }
 
@@ -529,6 +539,12 @@ class LauncherPreferencesRepository(private val context: Context) {
     suspend fun setDrawerFolderPreviewGrid(grid: DrawerFolderPreviewGrid) {
         context.launcherDataStore.edit { prefs ->
             prefs[KEY_DRAWER_FOLDER_PREVIEW_GRID] = grid.name
+        }
+    }
+
+    suspend fun setFolderPreviewDirectLaunch(enabled: Boolean) {
+        context.launcherDataStore.edit { prefs ->
+            prefs[KEY_FOLDER_PREVIEW_DIRECT_LAUNCH] = enabled
         }
     }
 
@@ -823,7 +839,8 @@ class LauncherPreferencesRepository(private val context: Context) {
             restored.drawerIconPackPackage?.let { prefs[KEY_DRAWER_ICON_PACK] = it }
             prefs[KEY_THEMED_ICONS] = restored.themedIconsEnabled
             prefs[KEY_ICON_SHAPE] = restored.iconShape.name
-            prefs[KEY_ICON_SCALE] = restored.iconScale.coerceIn(0.80f, 1.25f)
+            prefs[KEY_ICON_SCALE] = restored.iconScale.coerceIn(0.75f, 1.25f)
+            prefs[KEY_DRAWER_ICON_SCALE] = restored.drawerIconScale.coerceIn(0.75f, 1.25f)
             prefs[KEY_FONT_PRESET] = restored.fontPreset.name
             restored.customFontName?.let { prefs[KEY_CUSTOM_FONT_NAME] = it }
             prefs[KEY_FONT_SCALE] = restored.fontScale.coerceIn(0.85f, 1.25f)
@@ -851,6 +868,7 @@ class LauncherPreferencesRepository(private val context: Context) {
             prefs[KEY_DOCK_SHOW_LABELS] = restored.dockShowLabels
             prefs[KEY_DRAWER_VIEW_MODE] = restored.drawerViewMode.name
             prefs[KEY_DRAWER_FOLDER_PREVIEW_GRID] = restored.drawerFolderPreviewGrid.name
+            prefs[KEY_FOLDER_PREVIEW_DIRECT_LAUNCH] = restored.folderPreviewDirectLaunch
             prefs[KEY_DRAWER_LAST_CATEGORY_ID] = restored.lastDrawerCategoryId ?: -1L
             prefs[KEY_DRAWER_CATEGORY_LABELS] = restored.showDrawerCategoryLabels
             prefs[KEY_NEON_PRIMARY_ARGB] = restored.neonPrimaryArgb
@@ -904,6 +922,7 @@ class LauncherPreferencesRepository(private val context: Context) {
         private val KEY_THEMED_ICONS = booleanPreferencesKey("themed_icons_enabled")
         private val KEY_ICON_SHAPE = stringPreferencesKey("icon_shape")
         private val KEY_ICON_SCALE = floatPreferencesKey("icon_scale")
+        private val KEY_DRAWER_ICON_SCALE = floatPreferencesKey("drawer_icon_scale")
         private val KEY_FONT_PRESET = stringPreferencesKey("font_preset")
         private val KEY_CUSTOM_FONT_NAME = stringPreferencesKey("custom_font_name")
         private val KEY_FONT_SCALE = floatPreferencesKey("font_scale")
@@ -932,6 +951,7 @@ class LauncherPreferencesRepository(private val context: Context) {
         private val KEY_DOCK_SHOW_LABELS = booleanPreferencesKey("dock_show_labels")
         private val KEY_DRAWER_VIEW_MODE = stringPreferencesKey("drawer_view_mode")
         private val KEY_DRAWER_FOLDER_PREVIEW_GRID = stringPreferencesKey("drawer_folder_preview_grid")
+        private val KEY_FOLDER_PREVIEW_DIRECT_LAUNCH = booleanPreferencesKey("folder_preview_direct_launch")
         private val KEY_DRAWER_LAST_CATEGORY_ID = longPreferencesKey("drawer_last_category_id")
         private val KEY_DRAWER_CATEGORY_LABELS = booleanPreferencesKey("drawer_category_labels")
         private val KEY_NEON_PRIMARY_ARGB = longPreferencesKey("neon_primary_argb")

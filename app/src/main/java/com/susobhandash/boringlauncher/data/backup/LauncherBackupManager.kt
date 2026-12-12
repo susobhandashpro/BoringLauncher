@@ -403,6 +403,7 @@ class LauncherBackupManager(
         put("themedIconsEnabled", prefs.themedIconsEnabled)
         put("iconShape", prefs.iconShape.name)
         put("iconScale", prefs.iconScale.toDouble())
+        put("drawerIconScale", prefs.drawerIconScale.toDouble())
         put("fontPreset", prefs.fontPreset.name)
         putNullableString("customFontName", prefs.customFontName)
         put("fontScale", prefs.fontScale.toDouble())
@@ -430,6 +431,7 @@ class LauncherBackupManager(
         put("dockShowLabels", prefs.dockShowLabels)
         put("drawerViewMode", prefs.drawerViewMode.name)
         put("drawerFolderPreviewGrid", prefs.drawerFolderPreviewGrid.name)
+        put("folderPreviewDirectLaunch", prefs.folderPreviewDirectLaunch)
         putNullableLong("lastDrawerCategoryId", prefs.lastDrawerCategoryId)
         put("showDrawerCategoryLabels", prefs.showDrawerCategoryLabels)
         put("neonPrimaryArgb", prefs.neonPrimaryArgb)
@@ -579,7 +581,11 @@ class LauncherBackupManager(
             drawerIconPackPackage = obj.optStringOrNull("drawerIconPackPackage"),
             themedIconsEnabled = obj.optBoolean("themedIconsEnabled", defaultPrefs.themedIconsEnabled),
             iconShape = obj.optEnum("iconShape", defaultPrefs.iconShape),
-            iconScale = obj.optDouble("iconScale", defaultPrefs.iconScale.toDouble()).toFloat().coerceIn(0.80f, 1.25f),
+            iconScale = obj.optDouble("iconScale", defaultPrefs.iconScale.toDouble()).toFloat().coerceIn(0.75f, 1.25f),
+            drawerIconScale = obj.optDouble(
+                "drawerIconScale",
+                obj.optDouble("iconScale", defaultPrefs.iconScale.toDouble())
+            ).toFloat().coerceIn(0.75f, 1.25f),
             fontPreset = obj.optEnum("fontPreset", defaultPrefs.fontPreset),
             customFontName = obj.optStringOrNull("customFontName"),
             fontScale = obj.optDouble("fontScale", defaultPrefs.fontScale.toDouble()).toFloat().coerceIn(0.85f, 1.25f),
@@ -613,6 +619,10 @@ class LauncherBackupManager(
             dockShowLabels = obj.optBoolean("dockShowLabels", defaultPrefs.dockShowLabels),
             drawerViewMode = obj.optEnum("drawerViewMode", defaultPrefs.drawerViewMode),
             drawerFolderPreviewGrid = obj.optEnum("drawerFolderPreviewGrid", defaultPrefs.drawerFolderPreviewGrid),
+            folderPreviewDirectLaunch = obj.optBoolean(
+                "folderPreviewDirectLaunch",
+                defaultPrefs.folderPreviewDirectLaunch
+            ),
             lastDrawerCategoryId = obj.optLongOrNull("lastDrawerCategoryId")?.takeIf { it >= 0L },
             showDrawerCategoryLabels = obj.optBoolean("showDrawerCategoryLabels", defaultPrefs.showDrawerCategoryLabels),
             neonPrimaryArgb = obj.optLong("neonPrimaryArgb", NeonAccentPreset.ELECTRIC_CYAN.primaryArgb),

@@ -33,7 +33,7 @@
 | UI Framework | Jetpack Compose (BOM `2026.09.00`), Material 3 `1.5.0` (Expressive APIs), `material-icons-extended` `1.7.8` |
 | Persistence | Room `2.8.5` (`BoringDatabase` **version 8**, exported schemas), Preferences DataStore `1.1.7` |
 | Background & Lifecycle | WorkManager `2.12.0`, Lifecycle Runtime/Compose `2.11.0`, Coroutines Android `1.10.2` |
-| Current Review Build | `versionName = "0.9.10"`, `versionCode = 29`: capsule rewrite and slower local motion; signed Release and pill-only phone evidence below. Last broad owner-accepted baseline remains Build18. |
+| Current Review Build | `versionName = "0.9.16"`, `versionCode = 35`: rotary inertia, uninstall fix, Usage Insights app icons, Private Space category/folder, folder name pill, separate Home/Drawer icon scale (`75%–125%`), and paged folder previews with optional direct launch; signed Release installed on Pixel 6a, owner testing pending. Last broad owner-accepted baseline remains Build18. |
 
 ---
 
@@ -175,3 +175,7 @@ Signed release installed in place on Pixel 6a. Package version confirmed. Real t
 Google Clock on the Pixel publishes distinct Android 17 MetricStyle notifications for the running timer and stopwatch. Both had empty standard title and text fields and showChronometer=false. Read the typed time-difference metric before filtering empty notifications. Use its countdown direction, monotonic base or paused duration and preserve the source actions. The compact capsule reserves more space around the physical camera.
 
 Signed Build 34 installed in place on Pixel 6a. With the owner's activities running, the Spotify icon was visible left of the camera. A compact tap opened the music panel. Two horizontal swipes showed the Stopwatch and Timer pages with distinct times and controls.
+
+## v0.9.16 Build 35 (2026-12-12)
+
+Adds fidget-spinner inertia and touch-to-catch to Rotary Dial folders, fixes app long-press uninstall (`REQUEST_DELETE_PACKAGES` + `Intent.EXTRA_USER`), shows mini app icons in Usage Insights `Time` & `Opens` tabs, adds `Private Space` to Drawer Categories and Folders views, adds theme-adaptive background pills behind Drawer Folder names, separates Home vs. Drawer icon size (`75%–125%`), and adds swipeable paged folder previews with bottom pagination dots plus an opt-in direct-launch toggle. Signed Release (`54,789,202` bytes, SHA-256 `D1DC84E337DD41B4333B88EDD5AA009ABB4F5EAB512873D27A8BF5956FC6C108`) installed in place on Pixel 6a (`--user 0 -r`); owner testing pending.

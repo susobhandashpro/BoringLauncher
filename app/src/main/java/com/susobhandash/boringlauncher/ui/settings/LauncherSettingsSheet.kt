@@ -180,6 +180,7 @@ fun LauncherSettingsSheet(
     onSetThemedIcons: (Boolean) -> Unit,
     onSelectIconShape: (IconShapePreset) -> Unit,
     onSetIconScale: (Float) -> Unit,
+    onSetDrawerIconScale: (Float) -> Unit,
     onSelectFontPreset: (FontFamilyPreset) -> Unit,
     onImportCustomFont: () -> Unit,
     onSetFontScale: (Float) -> Unit,
@@ -203,6 +204,7 @@ fun LauncherSettingsSheet(
     onSetAdaptiveSmokedFrost: (Boolean) -> Unit,
     onApplyWallpaperNow: () -> Unit,
     onSetShelfEnabled: (Boolean) -> Unit,
+    onSetFolderPreviewDirectLaunch: (Boolean) -> Unit,
     onUpdateGrid: (GridSpec) -> Unit,
     onSetDoubleTapToLock: (Boolean) -> Unit,
     onSetSwipeDownNotifications: (Boolean) -> Unit,
@@ -447,10 +449,16 @@ fun LauncherSettingsSheet(
                 homePackLabel
             }
 
+            val sizeSummary = if ((preferences.drawerIconScale * 100).roundToInt() != (preferences.iconScale * 100).roundToInt()) {
+                "Home ${(preferences.iconScale * 100).roundToInt()}% • Drawer ${(preferences.drawerIconScale * 100).roundToInt()}%"
+            } else {
+                "${(preferences.iconScale * 100).roundToInt()}%"
+            }
+
             if (expandedSection == null || expandedSection == SettingsSection.ICONS) {
             SettingsAccordionCard(
                 title = "Icons & Shapes",
-                summary = "$packSummary • ${preferences.iconShape.displayName} • ${(preferences.iconScale * 100).roundToInt()}%",
+                summary = "$packSummary • ${preferences.iconShape.displayName} • $sizeSummary",
                 icon = Icons.Outlined.Apps,
                 expanded = expandedSection == SettingsSection.ICONS,
                 cardBorder = tokens.cardBorder,
@@ -585,12 +593,21 @@ fun LauncherSettingsSheet(
                 }
 
                 PercentStepperRow(
-                    label = "Icon Size",
+                    label = "Home Icon Size",
                     percent = (preferences.iconScale * 100).roundToInt(),
-                    minPercent = 80,
+                    minPercent = 75,
                     maxPercent = 125,
                     step = 5,
                     onChangePercent = { onSetIconScale(it / 100f) }
+                )
+
+                PercentStepperRow(
+                    label = "Drawer Icon Size",
+                    percent = (preferences.drawerIconScale * 100).roundToInt(),
+                    minPercent = 75,
+                    maxPercent = 125,
+                    step = 5,
+                    onChangePercent = { onSetDrawerIconScale(it / 100f) }
                 )
             }
             }
@@ -1351,6 +1368,28 @@ fun LauncherSettingsSheet(
                         onCheckedChange = {
                             haptics.tap()
                             onSetShelfEnabled(it)
+                        }
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Direct launch from folder preview", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            text = "Tap an icon inside a paged folder preview to launch it directly without opening the full folder",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = preferences.folderPreviewDirectLaunch,
+                        onCheckedChange = {
+                            haptics.tap()
+                            onSetFolderPreviewDirectLaunch(it)
                         }
                     )
                 }

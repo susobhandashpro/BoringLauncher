@@ -1,5 +1,7 @@
 package com.susobhandash.boringlauncher.ui.folders
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.exponentialDecay
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -23,6 +25,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
@@ -35,8 +39,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,7 +85,10 @@ import com.susobhandash.boringlauncher.ui.theme.toComposeShape
 import com.susobhandash.boringlauncher.ui.theme.withContrastWallpaperShadow
 import com.susobhandash.boringlauncher.ui.theme.withWallpaperShadow
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.floor
@@ -195,6 +204,7 @@ fun FolderTile(
     modifier: Modifier = Modifier,
     enableClickModifier: Boolean = true,
     enableRotaryDirectLaunch: Boolean = false,
+    enablePreviewDirectLaunch: Boolean = false,
     onLaunchMemberApp: ((InstalledApp) -> Unit)? = null,
     onLaunchMemberShortcut: ((FolderItemEntity) -> Unit)? = null
 ) {
@@ -354,6 +364,10 @@ fun FolderTile(
                                 isExpandedFootprint = true,
                                 spanCols = spanCols,
                                 spanRows = spanRows,
+                                enablePreviewDirectLaunch = enablePreviewDirectLaunch &&
+                                    (onLaunchMemberApp != null || onLaunchMemberShortcut != null),
+                                onLaunchMemberApp = onLaunchMemberApp,
+                                onLaunchMemberShortcut = onLaunchMemberShortcut,
                                 onOpenPopup = onClick
                             )
                         }
@@ -433,6 +447,9 @@ private fun FolderCoverBody(
     isExpandedFootprint: Boolean,
     spanCols: Int,
     spanRows: Int,
+    enablePreviewDirectLaunch: Boolean = false,
+    onLaunchMemberApp: ((InstalledApp) -> Unit)? = null,
+    onLaunchMemberShortcut: ((FolderItemEntity) -> Unit)? = null,
     onOpenPopup: () -> Unit
 ) {
     when (coverStyle) {
@@ -527,7 +544,12 @@ private fun FolderCoverBody(
                     overrides = overrides,
                     appsRepository = appsRepository,
                     columns = previewCols,
-                    rows = previewRows
+                    rows = previewRows,
+                    inkColor = inkColor,
+                    isExpandedFootprint = isExpandedFootprint,
+                    enableDirectLaunch = enablePreviewDirectLaunch,
+                    onLaunchMemberApp = onLaunchMemberApp,
+                    onLaunchMemberShortcut = onLaunchMemberShortcut
                 )
             }
         }
@@ -540,15 +562,121 @@ private fun FolderMiniPreviewGrid(
     overrides: Map<String, AppOverrideEntity>,
     appsRepository: InstalledAppsRepository,
     columns: Int,
-    rows: Int
+    rows: Int,
+    inkColor: Color,
+    isExpandedFootprint: Boolean,
+    enableDirectLaunch: Boolean,
+    onLaunchMemberApp: ((InstalledApp) -> Unit)?,
+    onLaunchMemberShortcut: ((FolderItemEntity) -> Unit)?
 ) {
-    val maxIcons = columns * rows
-    val visible = memberEntries.take(maxIcons)
+    val haptics = rememberBoringHaptics()
+    val perPage = (columns * rows).coerceAtLeast(1)
+    val pages = remember(memberEntries, perPage, isExpandedFootprint) {
+        if (!isExpandedFootprint || memberEntries.size <= perPage) {
+            listOf(memberEntries.take(perPage))
+        } else {
+            memberEntries.chunked(perPage)
+        }
+    }
+    val pageCount = pages.size
 
+    Column(modifier = Modifier.fillMaxSize()) {
+        if (pageCount > 1 && isExpandedFootprint) {
+            val pagerState = rememberPagerState(pageCount = { pageCount })
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) { page ->
+                FolderMiniPreviewPage(
+                    entries = pages[page],
+                    columns = columns,
+                    rows = rows,
+                    overrides = overrides,
+                    appsRepository = appsRepository,
+                    enableDirectLaunch = enableDirectLaunch,
+                    onLaunchMemberApp = { app ->
+                        haptics.tap()
+                        onLaunchMemberApp?.invoke(app)
+                    },
+                    onLaunchMemberShortcut = { item ->
+                        haptics.tap()
+                        onLaunchMemberShortcut?.invoke(item)
+                    },
+                    bottomDotInset = true
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 2.dp, bottom = 1.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val maxDots = pageCount.coerceAtMost(8)
+                val activeDot = if (pageCount <= 8) {
+                    pagerState.currentPage
+                } else {
+                    (pagerState.currentPage * maxDots / pageCount).coerceIn(0, maxDots - 1)
+                }
+                repeat(maxDots) { idx ->
+                    val isSelected = idx == activeDot
+                    Box(
+                        modifier = Modifier
+                            .padding(horizontal = 2.dp)
+                            .size(if (isSelected) 5.dp else 4.dp)
+                            .clip(CircleShape)
+                            .background(if (isSelected) inkColor else inkColor.copy(alpha = 0.34f))
+                    )
+                }
+            }
+        } else {
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                FolderMiniPreviewPage(
+                    entries = pages.first(),
+                    columns = columns,
+                    rows = rows,
+                    overrides = overrides,
+                    appsRepository = appsRepository,
+                    enableDirectLaunch = isExpandedFootprint && enableDirectLaunch,
+                    onLaunchMemberApp = { app ->
+                        haptics.tap()
+                        onLaunchMemberApp?.invoke(app)
+                    },
+                    onLaunchMemberShortcut = { item ->
+                        haptics.tap()
+                        onLaunchMemberShortcut?.invoke(item)
+                    },
+                    bottomDotInset = false
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FolderMiniPreviewPage(
+    entries: List<FolderMemberEntry>,
+    columns: Int,
+    rows: Int,
+    overrides: Map<String, AppOverrideEntity>,
+    appsRepository: InstalledAppsRepository,
+    enableDirectLaunch: Boolean,
+    onLaunchMemberApp: (InstalledApp) -> Unit,
+    onLaunchMemberShortcut: (FolderItemEntity) -> Unit,
+    bottomDotInset: Boolean
+) {
+    val visuals = BoringThemeTokens.visuals
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(if (columns > 2 || rows > 2) 4.dp else 3.dp),
+            .padding(
+                start = if (columns > 2 || rows > 2) 4.dp else 3.dp,
+                end = if (columns > 2 || rows > 2) 4.dp else 3.dp,
+                top = if (columns > 2 || rows > 2) 4.dp else 3.dp,
+                bottom = if (bottomDotInset) 1.dp else if (columns > 2 || rows > 2) 4.dp else 3.dp
+            ),
         verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
         for (r in 0 until rows) {
@@ -560,11 +688,25 @@ private fun FolderMiniPreviewGrid(
             ) {
                 for (c in 0 until columns) {
                     val idx = r * columns + c
-                    val entry = visible.getOrNull(idx)
+                    val entry = entries.getOrNull(idx)
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .fillMaxSize(),
+                            .fillMaxSize()
+                            .then(
+                                if (enableDirectLaunch && entry != null) {
+                                    Modifier
+                                        .clip(visuals.iconShape)
+                                        .clickable {
+                                            when (entry) {
+                                                is FolderMemberEntry.App -> onLaunchMemberApp(entry.app)
+                                                is FolderMemberEntry.Shortcut -> onLaunchMemberShortcut(entry.item)
+                                            }
+                                        }
+                                } else {
+                                    Modifier
+                                }
+                            ),
                         contentAlignment = Alignment.Center
                     ) {
                         when (entry) {
@@ -595,6 +737,12 @@ private object RotaryDialStateStore {
     }
 }
 
+private data class RotarySpinSample(
+    val startMs: Long,
+    val endMs: Long,
+    val deltaDeg: Float
+)
+
 @Composable
 private fun RotaryDialFolderBody(
     folder: FolderEntity,
@@ -611,9 +759,13 @@ private fun RotaryDialFolderBody(
 ) {
     val haptics = rememberBoringHaptics()
     val tokens = BoringThemeTokens.surfaces
+    val reducedEffects = BoringThemeTokens.reducedEffects
     val accent = MaterialTheme.colorScheme.primary
     val density = LocalDensity.current
+    val spinScope = rememberCoroutineScope()
     var rotationDeg by remember(folder.id) { mutableFloatStateOf(RotaryDialStateStore.getRotation(folder.id)) }
+    var flingJob by remember(folder.id) { mutableStateOf<Job?>(null) }
+    var isCoastingFast by remember(folder.id) { mutableStateOf(false) }
     val slotCount = if (isExpandedFootprint) memberEntries.size.coerceIn(1, 8) else memberEntries.size.coerceIn(1, 6)
     val slotStepDeg = 360f / slotCount.toFloat()
     var lastHapticStep by remember(folder.id, slotCount) {
@@ -625,22 +777,36 @@ private fun RotaryDialFolderBody(
             .fillMaxSize()
             .then(
                 if (isExpandedFootprint && enableDirectLaunch && memberEntries.isNotEmpty()) {
-                    Modifier.pointerInput(folder.id, memberEntries.size, enableDirectLaunch) {
+                    Modifier.pointerInput(folder.id, memberEntries.size, enableDirectLaunch, reducedEffects) {
                         val cx = size.width / 2f
                         val cy = size.height / 2f
                         val touchSlop = viewConfiguration.touchSlop
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
+                            flingJob?.cancel()
+                            flingJob = null
+                            isCoastingFast = false
                             var isSpinning = false
                             var lastAngle = atan2(down.position.y - cy, down.position.x - cx)
+                            var lastMoveMs = down.uptimeMillis
+                            val samples = ArrayDeque<RotarySpinSample>()
+                            var releasedAtMs = down.uptimeMillis
+                            var releasedCleanly = false
+
                             while (true) {
                                 val event = awaitPointerEvent()
                                 val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                if (change.isConsumed || !change.pressed) break
+                                if (!change.pressed) {
+                                    releasedAtMs = change.uptimeMillis
+                                    releasedCleanly = !change.isConsumed || isSpinning
+                                    break
+                                }
+                                if (change.isConsumed) break
                                 val dist = (change.position - down.position).getDistance()
                                 if (!isSpinning && dist > touchSlop) {
                                     isSpinning = true
                                     lastAngle = atan2(change.position.y - cy, change.position.x - cx)
+                                    lastMoveMs = change.uptimeMillis
                                 }
                                 if (isSpinning) {
                                     val newAngle = atan2(change.position.y - cy, change.position.x - cx)
@@ -648,6 +814,12 @@ private fun RotaryDialFolderBody(
                                     if (deltaDeg > 180f) deltaDeg -= 360f
                                     if (deltaDeg < -180f) deltaDeg += 360f
                                     lastAngle = newAngle
+                                    val nowMs = change.uptimeMillis
+                                    samples.addLast(RotarySpinSample(startMs = lastMoveMs, endMs = nowMs, deltaDeg = deltaDeg))
+                                    while (samples.isNotEmpty() && nowMs - samples.first().endMs > 120L) {
+                                        samples.removeFirst()
+                                    }
+                                    lastMoveMs = nowMs
                                     rotationDeg += deltaDeg
                                     RotaryDialStateStore.setRotation(folder.id, rotationDeg)
                                     val step = floor(rotationDeg / slotStepDeg).toInt()
@@ -656,6 +828,45 @@ private fun RotaryDialFolderBody(
                                         haptics.dragTick()
                                     }
                                     change.consume()
+                                }
+                            }
+
+                            if (isSpinning && releasedCleanly && !reducedEffects) {
+                                while (samples.isNotEmpty() && releasedAtMs - samples.first().endMs > 120L) {
+                                    samples.removeFirst()
+                                }
+                                val latestSampleEnd = samples.lastOrNull()?.endMs ?: 0L
+                                if (samples.isNotEmpty() && (releasedAtMs - latestSampleEnd) <= 85L) {
+                                    val totalDelta = samples.sumOf { it.deltaDeg.toDouble() }.toFloat()
+                                    val spanMs = (samples.last().endMs - samples.first().startMs).coerceAtLeast(16L)
+                                    val velocityDegPerSec = (totalDelta / (spanMs / 1000f)).coerceIn(-3800f, 3800f)
+                                    if (abs(velocityDegPerSec) > 55f) {
+                                        val startDeg = rotationDeg
+                                        isCoastingFast = abs(velocityDegPerSec) > 120f
+                                        flingJob = spinScope.launch {
+                                            try {
+                                                val anim = Animatable(startDeg)
+                                                anim.animateDecay(
+                                                    initialVelocity = velocityDegPerSec,
+                                                    animationSpec = exponentialDecay(
+                                                        frictionMultiplier = 0.22f,
+                                                        absVelocityThreshold = 10f
+                                                    )
+                                                ) {
+                                                    rotationDeg = value
+                                                    RotaryDialStateStore.setRotation(folder.id, value)
+                                                    isCoastingFast = abs(velocity) > 120f
+                                                    val step = floor(value / slotStepDeg).toInt()
+                                                    if (step != lastHapticStep) {
+                                                        lastHapticStep = step
+                                                        haptics.dragTick()
+                                                    }
+                                                }
+                                            } finally {
+                                                isCoastingFast = false
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -747,7 +958,7 @@ private fun RotaryDialFolderBody(
                         .size(iconSizeDp)
                         .clip(BoringThemeTokens.visuals.iconShape)
                         .then(
-                            if (isExpandedFootprint && enableDirectLaunch) {
+                            if (isExpandedFootprint && enableDirectLaunch && !isCoastingFast) {
                                 Modifier.clickable {
                                     haptics.tap()
                                     when (entry) {
@@ -786,7 +997,7 @@ private fun RotaryDialFolderBody(
                         .size(hubSizeDp)
                         .clip(CircleShape)
                         .then(
-                            if (enableDirectLaunch) {
+                            if (enableDirectLaunch && !isCoastingFast) {
                                 Modifier.clickable {
                                     haptics.tap()
                                     onOpenPopup()

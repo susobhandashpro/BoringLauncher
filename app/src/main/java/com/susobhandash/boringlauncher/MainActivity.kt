@@ -616,6 +616,7 @@ class MainActivity : ComponentActivity() {
                     wallpaperScrimAlpha = preferences.wallpaperScrimAlpha,
                     iconShapePreset = preferences.iconShape,
                     iconScale = preferences.iconScale,
+                    drawerIconScale = preferences.drawerIconScale,
                     iconPackPackage = preferences.iconPackPackage,
                     useSeparateDrawerIconPack = preferences.useSeparateDrawerIconPack,
                     drawerIconPackPackage = preferences.drawerIconPackPackage,
@@ -667,6 +668,9 @@ class MainActivity : ComponentActivity() {
                         onSetIconScale = { scale ->
                             scope.launch { preferencesRepository.setIconScale(scale) }
                         },
+                        onSetDrawerIconScale = { scale ->
+                            scope.launch { preferencesRepository.setDrawerIconScale(scale) }
+                        },
                         onSelectFontPreset = { preset ->
                             scope.launch { preferencesRepository.setFontPreset(preset) }
                         },
@@ -710,6 +714,9 @@ class MainActivity : ComponentActivity() {
                         },
                         onSelectDrawerFolderPreviewGrid = { grid ->
                             scope.launch { preferencesRepository.setDrawerFolderPreviewGrid(grid) }
+                        },
+                        onSetFolderPreviewDirectLaunch = { enabled ->
+                            scope.launch { preferencesRepository.setFolderPreviewDirectLaunch(enabled) }
                         },
                         onSelectLastDrawerCategory = { categoryId ->
                             scope.launch { preferencesRepository.setLastDrawerCategoryId(categoryId) }
