@@ -609,3 +609,10 @@ Signed release installed in place over Build 29 on the Pixel 6a. Package version
 APK .artifacts/build30/BoringLauncher-v0.9.11-build30-release.apk, 54,690,874 bytes. SHA-256 37B4023385C70B0DA88CD057AD71071585C077BDCBF2765B89EF0873C9D74C19. Package and signature verified before installation. Unit tests and lint were skipped for owner testing.
 
 Changed the app version, manifest, UtilityHost, ShelfNotificationTracker, WallpaperEngine, HomeShellScreen, capsule content/runtime/service/visuals, UsageInsightsContent and release documentation.
+
+## v0.9.13 Build 32 (2026-12-12)
+
+Restores the camera pill on Home. A transparent, non-interactive application overlay measures the status bar separately from the camera-sized accessibility window. Usage Insights insets the donut stroke and spaces ranking rows 8dp apart. Drawer transitions keep the home widget layer stable, and pull releases settle from the current drag position.
+
+Installed in place on the Pixel 6a. A cropped Home screenshot confirmed the pill with an app icon. Fullscreen playback, drawer motion and both usage tabs await owner review.
+Internal Build 31 restored Home visibility but its accessibility observer reported y=0 with the system bar visible. Final Build 32 reported y=132 on Home. Signed APK .artifacts/build32/BoringLauncher-v0.9.13-build32-release.apk, 54,690,870 bytes, SHA-256 232BE09B7A64AB0D0456221F040EBC64E1E64B548DE8305B5BF82FD981C217AC. Files changed include MainActivity, HomeShellScreen, AppDrawerOverlay, CapsuleRuntime, CapsuleService, UsageInsightsContent, app version and release documentation. Unit tests and lint skipped.

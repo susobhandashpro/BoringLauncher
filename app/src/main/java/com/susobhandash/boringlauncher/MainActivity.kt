@@ -902,11 +902,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        com.susobhandash.utilities.capsule.CapsuleRuntime.launcherVisible.value = true
         (application as BoringApplication).widgetHost.startListening()
     }
 
     override fun onStop() {
         (application as BoringApplication).widgetHost.stopListening()
+        com.susobhandash.utilities.capsule.CapsuleRuntime.launcherVisible.value = false
         super.onStop()
     }
 

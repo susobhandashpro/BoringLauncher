@@ -82,7 +82,7 @@ fun UsageInsightsContent(enabled:Boolean=true,ink:Color=MaterialTheme.colorSchem
             val visits=report.buckets.sumOf { it.visits }
             val zone=ZoneId.systemDefault()
             if(tiny) { Text(if(tab==1) "$visits app visits" else prettyTime(total),fontSize=17.sp,fontWeight=FontWeight.Bold); return@Column }
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState(),enabled=enabled),verticalArrangement=Arrangement.spacedBy(if(tab <= 1) 3.dp else 7.dp)) {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState(),enabled=enabled),verticalArrangement=Arrangement.spacedBy(if(tab <= 1) 8.dp else 7.dp)) {
                 when(tab) {
                     0,1 -> {
                         val opens=tab==1
@@ -90,9 +90,12 @@ fun UsageInsightsContent(enabled:Boolean=true,ink:Color=MaterialTheme.colorSchem
                         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                             Canvas(Modifier.size(if(compact) 42.dp else 64.dp).semantics { contentDescription="App share chart. ${ranked.size} active apps." }) {
                                 val sum=ranked.sumOf { it.second }.coerceAtLeast(1)
+                                val stroke = size.minDimension * .13f
+                                val origin = Offset(stroke / 2, stroke / 2)
+                                val bounds = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke)
                                 var angle=-90f
-                                ranked.take(5).forEachIndexed { i,(_,v) -> val sweep=(v.toDouble()/sum*360).toFloat(); drawArc(chartColours[i],angle,(sweep-3).coerceAtLeast(0f),false,style=Stroke(width=size.minDimension*.13f,cap=StrokeCap.Round)); angle+=sweep }
-                                val others=ranked.drop(5).sumOf { it.second }; if(others>0) drawArc(ink.copy(alpha=.3f),angle,(others.toDouble()/sum*360).toFloat(),false,style=Stroke(width=size.minDimension*.13f))
+                                ranked.take(5).forEachIndexed { i,(_,v) -> val sweep=(v.toDouble()/sum*360).toFloat(); drawArc(chartColours[i],angle,(sweep-3).coerceAtLeast(0f),false,topLeft=origin,size=bounds,style=Stroke(width=stroke,cap=StrokeCap.Round)); angle+=sweep }
+                                val others=ranked.drop(5).sumOf { it.second }; if(others>0) drawArc(ink.copy(alpha=.3f),angle,(others.toDouble()/sum*360).toFloat(),false,topLeft=origin,size=bounds,style=Stroke(width=stroke))
                             }
                             Column { Text(if(opens) "$visits" else prettyTime(total),fontSize=if(compact) 22.sp else 28.sp,fontWeight=FontWeight.Bold); Text(if(opens) "foreground visits" else "foreground time",fontSize=11.sp,color=ink.copy(alpha=.7f)) }
                         }

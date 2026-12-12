@@ -445,7 +445,6 @@ fun HomeShellScreen(
     var widgetPickerForShelf by remember { mutableStateOf(false) }
     var pendingWidgetStackTargetId by remember { mutableStateOf<Long?>(null) }
     var showDrawer by remember { mutableStateOf(false) }
-    var drawerPresence by remember { mutableFloatStateOf(1f) }
     var drawerOpeningProgress by remember { mutableStateOf<Float?>(null) }
     var drawerOpeningJob by remember { mutableStateOf<Job?>(null) }
     var folderPresence by remember { mutableFloatStateOf(1f) }
@@ -1049,10 +1048,9 @@ fun HomeShellScreen(
         }
     }
 
-    val isDraggingFromDrawer = dragSession?.source is DragSource.DrawerApp
     val shouldBlurHomeBackdrop = !BoringThemeTokens.reducedEffects && (preferences.surfaceStyle == SurfaceStyle.FROSTED ||
         preferences.surfaceStyle == SurfaceStyle.NEON) &&
-        ((showDrawer && !isDraggingFromDrawer) || showSettings || showWidgetPicker || openFolderState != null)
+        (showSettings || showWidgetPicker || openFolderState != null)
     val homeBlurDp by animateDpAsState(
         targetValue = when {
             !shouldBlurHomeBackdrop -> 0.dp
@@ -1065,7 +1063,6 @@ fun HomeShellScreen(
     val overlayPresence = when {
         showSettings || showWidgetPicker -> 1f
         openFolderState != null -> folderPresence
-        showDrawer -> drawerPresence
         else -> 1f
     }
     val effectiveWindowBlurDp = if (BoringThemeTokens.reducedEffects) 0.dp
@@ -1826,7 +1823,6 @@ fun HomeShellScreen(
             AppDrawerOverlay(
                 openingProgress = drawerOpeningProgress,
                 onOpeningInterrupted = { interruptDrawerOpening() },
-                onVisibilityProgress = { drawerPresence = it },
                 formFactor = formFactor,
                 apps = apps,
                 categories = categories,

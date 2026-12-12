@@ -26,6 +26,7 @@ data class NoticeEvent(val notice: CapsuleNotice, val alert: Boolean)
 /** Host-supplied policy and Android adapters; no launcher class references. */
 object CapsuleRuntime {
     var stopwatchControl: ((lap:Boolean)->Unit)? = null
+    val launcherVisible = MutableStateFlow(false)
     val hostRevision=MutableStateFlow(0L)
     private var accessibility=java.lang.ref.WeakReference<android.accessibilityservice.AccessibilityService>(null)
     fun attachAccessibility(service:android.accessibilityservice.AccessibilityService) { accessibility=java.lang.ref.WeakReference(service); hostRevision.value++ }

@@ -30,6 +30,10 @@ class CapsuleService: Service(), androidx.lifecycle.LifecycleOwner, androidx.sav
     private var manual = false
     private var index = 0
     private var immersive = false
+    private var barProbe: View? = null
+    private var barHidden = false
+    private var barObserved = false
+    private var probeManager: WindowManager? = null
     private var rotatedAt = 0L
     private var selectedId: String? = null
     private val cameraAvailability = object : android.hardware.camera2.CameraManager.AvailabilityCallback() {
@@ -111,6 +115,7 @@ class CapsuleService: Service(), androidx.lifecycle.LifecycleOwner, androidx.sav
             redraw()
         } }
         scope.launch { CapsuleRuntime.appearance.collect { redraw() } }
+        scope.launch { CapsuleRuntime.launcherVisible.collect { redraw() } }
         scope.launch { CapsuleRuntime.hostRevision.collect { redraw() } }
         scope.launch {
             while(isActive) {
@@ -313,12 +318,11 @@ class CapsuleService: Service(), androidx.lifecycle.LifecycleOwner, androidx.sav
             transient=null;queued=null;manual=false;expanded=false;dragProgress=null
             handler.removeCallbacks(collapse);handler.removeCallbacks(drain);removePill();return
         }
-        view?.rootWindowInsets?.let { insets ->
-            immersive = !insets.isVisible(WindowInsets.Type.statusBars())
-            if(immersive) { queued=null; transient=null; manual=false; expanded=false; dragProgress=null }
-        }
         val targetContext=CapsuleRuntime.accessibilityHost(this) ?: this
         if(renderContext!==targetContext){removePill();renderContext=targetContext;wm=targetContext.getSystemService(WindowManager::class.java)}
+        observeStatusBar()
+        immersive = !CapsuleRuntime.launcherVisible.value && barObserved && barHidden
+        if(immersive) { queued=null; transient=null; manual=false; expanded=false; dragProgress=null }
         val activities = cards()
         val idle = ActivityCard("idle","Activities","No active activities","")
         val previous = activities.indexOfFirst { it.id == selectedId }
@@ -343,15 +347,6 @@ class CapsuleService: Service(), androidx.lifecycle.LifecycleOwner, androidx.sav
         geometry=measure(selected)
         if(view==null) {
             val root=newRoot();view=root;params=windowParams(false);positionHost(false)
-            root.setOnApplyWindowInsetsListener { _, insets ->
-                val hidden = !insets.isVisible(WindowInsets.Type.statusBars())
-                if(hidden != immersive) {
-                    immersive = hidden
-                    if(hidden) { queued=null; transient=null; manual=false; expanded=false; dragProgress=null }
-                    handler.post { redraw() }
-                }
-                insets
-            }
             root.inputHandler=object:View.OnTouchListener {
                 var downX=0f;var downY=0f;var lastX=0f;var lastY=0f;var moving=false
                 var tracker:android.view.VelocityTracker?=null
@@ -464,7 +459,47 @@ class CapsuleService: Service(), androidx.lifecycle.LifecycleOwner, androidx.sav
             action.send(ActivityOptions.makeBasic().setPendingIntentBackgroundActivityStartMode(mode).toBundle())
         }.onFailure { Toast.makeText(this,"This action is no longer available",Toast.LENGTH_SHORT).show() }
     }
+    // Fit an independent transparent pixel below the status bar. Camera-sized accessibility
+    // windows receive clipped insets and can report hidden bars even on Home.
+    private fun observeStatusBar() {
+        if(barProbe != null) return
+        if(!Settings.canDrawOverlays(this)) return
+        val display = getSystemService(android.hardware.display.DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY) ?: return
+        val probeContext = createDisplayContext(display).createWindowContext(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,null)
+        val manager = probeContext.getSystemService(WindowManager::class.java)
+        val probe = View(probeContext)
+        val lp = windowParams(false).apply {
+            type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+            title = "BoringLauncher status bar observer"
+            x = 0
+            y = 0
+            width = 1
+            height = 1
+            alpha = 0f
+            flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+            setFitInsetsTypes(WindowInsets.Type.statusBars())
+            setFitInsetsSides(WindowInsets.Side.TOP)
+            setFitInsetsIgnoringVisibility(false)
+        }
+        val location = IntArray(2)
+        probe.viewTreeObserver.addOnGlobalLayoutListener {
+            if(probe.isAttachedToWindow && probe === barProbe) {
+                probe.getLocationOnScreen(location)
+                val hidden = location[1] <= manager.currentWindowMetrics.bounds.top
+                if(!hidden) barObserved=true
+                if(hidden != barHidden) { barHidden=hidden; handler.post { redraw() } }
+            }
+        }
+        barProbe = probe
+        probeManager=manager
+        runCatching { manager.addView(probe,lp) }.onFailure { barProbe=null; probeManager=null }
+    }
     private fun removePill() {
+        barProbe?.let { runCatching { probeManager?.removeView(it) } }
+        probeManager=null
+        barObserved=false
+        barProbe=null
+        barHidden=false
         immersive=false
         removePanel()
         view?.let { root -> root.disposeComposition(); runCatching { wm.removeView(root) } }

@@ -722,3 +722,6 @@ References inspected visually:
 
 - [x] Build 30 source changes above packaged as signed 0.9.11 and installed in place on Pixel 6a at owner request.
 - [ ] Owner device review of pill and calls, fullscreen behavior, wallpaper transitions and Usage Insights.
+
+- [x] Build 32 installed. Camera pill visually confirmed on Home. Donut bounds, ranking spacing and drawer dismissal paths corrected in source.
+- [ ] Owner review of Time and Opens layout, opening/closing drawer and fullscreen video on Build 32.

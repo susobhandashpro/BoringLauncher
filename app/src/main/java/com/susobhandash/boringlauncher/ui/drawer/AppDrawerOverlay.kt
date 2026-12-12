@@ -238,7 +238,6 @@ fun AppDrawerOverlay(
     onDeleteCategory: (Long) -> Unit,
     onAssignCategoriesBatch: (Map<String, Long?>) -> Unit,
     onDismiss: () -> Unit,
-    onVisibilityProgress: (Float) -> Unit = {},
     openingProgress: Float? = null,
     onOpeningInterrupted: () -> Unit = {}
 ) {
@@ -516,8 +515,6 @@ fun AppDrawerOverlay(
             throw cancelled
         }
     }
-    androidx.compose.runtime.SideEffect { onVisibilityProgress((1f - animatedPullPx / heightPx).coerceIn(0f, 1f)) }
-    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { onVisibilityProgress(1f) } }
     val pullToDismissConnection = remember(dismissThresholdPx, heightPx, reducedEffects) { object : NestedScrollConnection {
         override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
             if (source != NestedScrollSource.UserInput) return Offset.Zero
@@ -704,12 +701,7 @@ fun AppDrawerOverlay(
                         pullDownPx = (pullDownPx + delta * 0.7f).coerceIn(0f, dismissThresholdPx * 2.2f)
                     },
                     onPullRelease = {
-                        if (pullDownPx >= dismissThresholdPx) {
-                            pullDownPx = 0f
-                            onDismiss()
-                        } else {
-                            pullDownPx = 0f
-                        }
+                        settleDrawer(close = pullDownPx >= dismissThresholdPx)
                     }
                 )
 
@@ -1139,12 +1131,7 @@ fun AppDrawerOverlay(
                                                     .coerceIn(0f, dismissThresholdPx * 2.2f)
                                             },
                                             onPullRelease = {
-                                                if (pullDownPx >= dismissThresholdPx) {
-                                                    pullDownPx = 0f
-                                                    onDismiss()
-                                                } else {
-                                                    pullDownPx = 0f
-                                                }
+                                                settleDrawer(close = pullDownPx >= dismissThresholdPx)
                                             }
                                         )
                                     } else {
@@ -1204,12 +1191,7 @@ fun AppDrawerOverlay(
                                     pullDownPx = (pullDownPx + delta * 0.7f).coerceIn(0f, dismissThresholdPx * 2.2f)
                                 },
                                 onPullRelease = {
-                                    if (pullDownPx >= dismissThresholdPx) {
-                                        pullDownPx = 0f
-                                        onDismiss()
-                                    } else {
-                                        pullDownPx = 0f
-                                    }
+                                    settleDrawer(close = pullDownPx >= dismissThresholdPx)
                                 }
                             )
                         }
@@ -1223,12 +1205,7 @@ fun AppDrawerOverlay(
                                             .coerceIn(0f, dismissThresholdPx * 2.2f)
                                     },
                                     onPullRelease = {
-                                        if (pullDownPx >= dismissThresholdPx) {
-                                            pullDownPx = 0f
-                                            onDismiss()
-                                        } else {
-                                            pullDownPx = 0f
-                                        }
+                                        settleDrawer(close = pullDownPx >= dismissThresholdPx)
                                     }
                                 )
                             } else {
