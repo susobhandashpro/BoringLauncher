@@ -1,137 +1,238 @@
 # BoringLauncher
 
-Minimalist, privacy-first, deeply customizable **Android 14+ (API 34+)** launcher for phones and tablets built with Kotlin & Jetpack Compose.
-
-**BoringLauncher** combines two seamless experiences in one **100% offline, zero-network** app:
-1. **Regular Launcher Mode** — Multi-page home grid, customizable dock, Swipe-Right Left Shelf (`-1` page), folders with custom shapes/backgrounds, curved-rail A–Z & categorized App Drawer, Private Space support, 3rd-party icon packs & fonts, offline Wallpaper Engine, 3rd-party widgets, and swipeable **Widget Stack** containers.
-2. **Minimal & Focus Mode** — Pure AMOLED black (`#000000`) & eggshell cream (`#F5F2EA`) 4-screen matte interface with rotary volume/ringer controls, 6/9 Essentials, 7-segment Stopwatch, swipeable notification deck, today's screen-time summary, timed **Focus Mode** with Expressive wavy progress & concealed notifications, and **Smart Auto-Rules**.
+A **100% offline, privacy-focused Android 14+ (API 34+) launcher** built in Kotlin & Jetpack Compose — bringing together the best ideas from launchers across the market into one cohesive, zero-network app.
 
 - **Package:** `com.susobhandash.boringlauncher`
 - **Minimum Android:** Android 14 (API 34) · **Target:** API 36 · **Compile:** API 37
-- **Current review build:** `v0.9.16` — Build `35`; rotary dial inertia, uninstall fix, Usage Insights app icons, Private Space category/folder views, theme-adaptive folder name background, separate Home/Drawer icon sizing (`75%–125%`), and paged folder previews with optional direct launch. Broad owner-accepted baseline remains Build 18.
-- **Source integration:** `feat/launcher-polish-settings` merged into `main` and pushed to `origin/main`.
+- **Current accepted baseline:** `v0.9.16` — Build `35` (`55/55` unit tests across `16` suites, `lintVitalRelease`, and signed Release APK verified)
 - **Privacy Stance:** Zero `INTERNET` permission, zero analytics/telemetry, zero location permissions.
 
 > Live handoff, tech stack details, and backlog: [PROJECT.md](./PROJECT.md) · [NEXT-BUILD-CHECKLIST.md](./docs/NEXT-BUILD-CHECKLIST.md) · [PHASE-LOG.md](./docs/PHASE-LOG.md)
 
 ---
 
-## Key Features
+## Why BoringLauncher?
 
-### Regular Home, Folders, Shelf & Drawer
-- **Adaptive Phone & Tablet Grids:** Independent grid density (up to `12` rows on phones / `14` rows on tablets) and dock slots per form factor, plus up to 8 Home pages with cross-page drag-and-drop, immediate long-press quick options across Home & Dock, **browser pinned shortcuts** (`CONFIRM_PIN_SHORTCUT`), and 4-edge live widget/folder resizing.
-- **Modular Left Shelf (`-1` Page):** Toggleable cards for Calendar Agenda (`READ_CALENDAR` opt-in), Notification Previews, Shelf Scribble Notes, Battery/Storage & Quick Controls, Recent Apps, and resizable/reorderable 3rd-party `AppWidgetHost` slots.
-- **Expandable Folders:** Hero open/close transitions, dual sizing (Home footprint + popup grid), custom cover glyphs/app-icon covers/interactive **Rotary Dial**, and 12 folder shapes (`Rounded`, `Squircle`, `Circle`, `Soft Pill`, `Teardrop`, `Pebble`, `Clover`, `Arch`, `Scallop`, `Hexagon`, `Chamfer`, `Crisp`).
-- **Smart App Drawer:** Pull-down-to-close `A–Z` list with curved C1-continuous floating alphabet scrub rail, bottom-anchored `Categories` tab with 48 searchable Material category icons, horizontal pager category swipe, batch category organizer, hidden apps list, and **Android 15+ Private Space** integration.
-- **5 Visual Surface Styles:** **Minimalist**, **Material** (flat M3), **Fluid Expressive**, **Frosted** (wallpaper-backed translucent glass + live window blur), and **Neon** (6 HSV-derived glow presets).
-- **Icon Packs & Typography:** ADW/Nova/Apex/Launcher icon pack discovery (including Icon Pack Studio), separate Home vs. Drawer icon packs, `Montserrat` + `Poppins` pre-bundled, and local `.ttf`/`.otf` custom font import.
+I started **BoringLauncher** as a personal experiment for my own daily use, pulling together the best ideas from launchers across the market while stripping out the compromises I hated:
 
-### Built-In Widgets & Swipeable Widget Stack
-- **9 Theme-Synced Built-In Widgets** (all supporting `Transparent Background`):
-  - **Search:** Theme-synced search bar that hands off queries directly to your default browser (`Google`, `DuckDuckGo`, `Startpage`, `Bing`).
-  - **Clock:** 10 Digital + 15 Analog faces (`Split Bar`, `Big Stack`, `Retro 7-Seg`, `Pop Sticker`, `Cyber HUD`, `Dayline`, quirky `Bold Day`, `Soft Digits`, Pixel-style `Bubble Time`, `Handwritten`, `Swiss Dial`, `Pure Dot`, `Bauhaus Pop`, `Disco Gold`, `Aero Chrono`, `Bold Dial`, `Orbit Pop`, `Jelly Bloom`, `Memphis Pop`, `Cushion Chrono`, `Rams Dial`, `Chrono Rings`, `Eclipse Dial`, `Skeleton Pulse`, `Radar Sweep`).
-  - **Quick Actions:** Hardware Torch, Android Settings, Device Admin Screen Lock.
-  - **Scribble Pad:** Typed notes persisted locally in Room across reboots.
-  - **Photo Slider:** Resizable photo slideshow (`Fade`, `Slide`, `Zoom Drift`, `0s Manual` or interval autoplay, double-tap system viewer).
-  - **Next Wallpaper:** Instant 1-tap wallpaper advance with live upcoming wallpaper preview for Local SAF folders or Muzei (Backdrops).
-  - **Media Player:** Offline `MediaSessionManager` now-playing bar (`Play`/`Pause`/`Previous`/`Next`) powered via existing Notification Listener access.
-  - **Screen-Time:** Scrollable list of all apps used today against customizable `1h–5h` daily goals, plus an expandable full breakdown dialog.
-  - **Widget Stack Container:** Resizable Home container (`HorizontalPager` + interactive bottom dots) holding an ordered stack of **both Built-in and 3rd-party Android widgets**.
+- **Privacy without guesswork:** Strictly **100% offline** — `INTERNET` and location permissions do not exist in the manifest. Nothing leaves your device.
+- **No Accessibility permission required for basic launcher functionality:** You shouldn't have to hand Accessibility access to a 3rd-party app just to double-tap lock your screen or gate distracting apps. BoringLauncher uses minimal `<force-lock />` Device Admin for screen lock and Usage Access for App Lock.
+- **Two launchers in one (no separate apps needed):** Switch instantly — or automatically on a schedule/charging rule — between a deeply customizable **Regular Mode** and a distraction-free **Minimal & Focus Mode** without maintaining two separate launcher apps.
+- **Why Open Source instead of the Play Store:** Publishing via the Play Store would force the exact same policy workarounds, restrictions, and permission compromises that pushed me to build this app in the first place. Open-sourcing it keeps full control in your hands and is my way of giving back to the community.
 
-### Minimal Mode, Timed Focus, Smart Auto-Rules & Portable Backup
-- **4-Screen Minimal Shell:** Clock & Sound (centered weekday strip + aligned `Media | Ring` switcher + enlarged rotary volume dial + sliding `Ring | Vibrate | Silent`), Essentials & Tools (`6/9` slots + monotonic Stopwatch with Laps + `Torch / Settings / Calculator / Lock` + synced **Quick Scratchpad** + **Daily Top-3 Checklist**), Apps & Notifications (swipeable borderless notification card deck + typographic A–Z list), and Appearance/Usage/Focus.
-- **Per-App Daily Time Limits & Launcher PIN Lock:** Set per-app daily usage allowances in Minimal Screen 4; when an app reaches its daily limit, lock it across all launcher surfaces (and outside-launcher Usage Access monitoring via `AppLockMonitorService`, without requiring Accessibility) behind a shared numeric Launcher **App Lock PIN** configured in Regular Settings (separate from your device lock screen PIN).
-- **Themed Adaptive Launcher Icon:** Native `Capsule Stack & B-Dot` adaptive vector icon with Android 14+ `<monochrome>` Material You & Pixel themed icon support.
-- **Timed Focus Mode:** Hides Screens 1–3, shows a non-tappable `"Focusing · MM:SS"` status pill, renders a Material 3 Expressive wavy progress indicator, hides the status bar in transient immersive mode, keeps notifications blurred & semantically concealed until tapped, and celebrates completion with 2-second panel confetti.
-- **Smart Auto-Rules:** On-device schedules (time/weekday windows and charging/bedtime triggers) to auto-enter and optionally exit Minimal Mode with manual-exit pause protection.
-- **Unified JSON Backup & Restore:** Single SAF `.json` export/import in Regular Settings covering **both Regular & Minimal/Focus modes**, Phone & Tablet grids, dock, shelf, folders, pinned shortcuts, widget stacks, categories, app overrides, scribble notes, Daily Top-3 Checklist, per-app limits, settings, and embedded custom fonts.
+---
+
+## Screenshots
+
+### Themes, Home Widgets & Live Status Pill
+| Light Frosted + Expanded Pill | Dark Frosted + Rotary Dial | Neon Glow + Compact Pill | Material Dynamic Palette |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/Widget_PhotoSlider_AppInsights_Folders_StatusPill.png" width="210" alt="Light Frosted Home with Status Pill, Photo Slider, Rotary Dial, and Usage Insights" /> | <img src="docs/screenshots/Frosted_Theme.png" width="210" alt="Dark Frosted Home" /> | <img src="docs/screenshots/Neon_Theme.png" width="210" alt="Neon Theme Home with Compact Status Pill" /> | <img src="docs/screenshots/Material_Theme.png" width="210" alt="Material Theme Home" /> |
+
+### Left Shelf, Usage Rhythm & Settings
+| Left Shelf (`-1` Page) | Usage Rhythm & Next Wallpaper | Unified Settings Hub |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/Shelf.png" width="240" alt="Left Shelf with Briefing, Notifications, Quick Notes, and System Utilities" /> | <img src="docs/screenshots/Usage_Analytics.png" width="240" alt="Usage Insights Rhythm tab and Next Wallpaper widget" /> | <img src="docs/screenshots/BoringLauncher_Settings.png" width="240" alt="BoringLauncher Settings" /> |
+
+### Smart App Drawer & Private Space
+| A–Z Curved Scrub Rail | Adaptive Categories Sheet | Paged `3×3` Drawer Folders | Private Space in Folder View |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/A-Z_Drawer.png" width="210" alt="A-Z Drawer with curved alphabet scrub rail" /> | <img src="docs/screenshots/Category_Drawer.png" width="210" alt="Categories Drawer View" /> | <img src="docs/screenshots/Folder_Drawer.png" width="210" alt="Folder Drawer View with pagination dots and theme-adaptive labels" /> | <img src="docs/screenshots/Material_Theme_Drawer_Private_Space.png" width="210" alt="Private Space folder inside Drawer Folder View" /> |
+
+### Minimal & Focus Mode
+| Clock & Rotary Sound (Light) | Usage, App Limits & Focus Setup | Active Focus Mode (AMOLED Dark) |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/Focus_Home.png" width="240" alt="Minimal Mode Clock and Sound screen" /> | <img src="docs/screenshots/Focus_Mode.png" width="240" alt="Minimal Mode Usage, Limits, and Focus setup" /> | <img src="docs/screenshots/Minimal_Focus_Active.png" width="240" alt="Active Focus session with wavy progress bar and concealed notifications" /> |
+
+---
+
+## Features & Functionalities
+
+### 1. Regular Launcher Mode
+- **Adaptive Phone & Tablet Grids:** Independent grid density (up to `12` rows on phones / `14` rows on tablets) and expanded Dock capacity (up to `8` Phone / `11` Tablet slots) stored per form factor, up to `8` Home pages, cross-page drag-and-drop, immediate hold quick-actions, **browser pinned shortcuts** (`CONFIRM_PIN_SHORTCUT`), and 4-edge live widget/folder resizing.
+- **Modular Left-of-Home Shelf (`-1` Page):** Toggleable cards for Calendar Agenda (`READ_CALENDAR` opt-in), Notification Previews, Shelf Scribble Notes, Battery level/charging + `free/total GB` Storage + live Used RAM, Recent Apps, and resizable/reorderable 3rd-party `AppWidgetHost` slots.
+- **Expandable & Interactive Folders:**
+  - Hero open/close transitions, dual sizing (Home footprint + customizable popup grid), **12 folder shapes** (`Rounded`, `Squircle`, `Circle`, `Soft Pill`, `Teardrop`, `Pebble`, `Clover`, `Arch`, `Scallop`, `Hexagon`, `Chamfer`, `Crisp`), and **7 folder backgrounds**.
+  - Four cover styles: **App Preview** (`2×2`–`4×4`), **Minimalist Glyph**, **App Icon Cover**, and interactive **Rotary Dial** with **fidget-spinner angular inertia**, detent haptics, touch-to-catch, virtual carousel indexing, and center-hub popup access.
+  - **Paged Folder Previews:** Folders with more icons than fit on one preview grid page show bottom-inset pagination dots and support left/right swiping, with an optional **Direct launch from folder preview** preference (off by default).
+- **Smart App Drawer:**
+  - Pull-down-to-close **`A–Z`** view with a curved C1-continuous floating alphabet scrub rail.
+  - **`Categories`** view with 48 searchable category icons, horizontal pager swipe, adaptive sheet height, batch Category Organizer, and toggleable category labels.
+  - **`Folders`** view grouping categories into `2×2` or `3×3` paged folder cards with theme-adaptive name pills, bottom pagination dots, optional direct launch, and full-screen hero folder expansion.
+  - **`Hidden`** apps tab and **Android 15+ Private Space** integrated across `A–Z`, `Categories`, and `Folders` (with Lock/Unlock controls and locked-state previews).
+  - Live app search and long-press app actions (Pin, Customize icon/label, Category, Hide, App Info, Uninstall, Dynamic Shortcuts).
+- **5 Visual Surface Styles, Icon Packs & Typography:**
+  - **Minimalist**, **Material** (flat M3), **Fluid Expressive**, **Frosted** (wallpaper-backed diffused material with automatic light/dark contrast polarity, optional Adaptive Smoked Frost, and live window blur), and **Neon** (6 accent presets).
+  - 3rd-party icon pack support (ADW/Nova/Apex/Launcher & Icon Pack Studio), **separate Home vs. Drawer icon packs**, **independent Home and Drawer icon sizes (`75%–125%`)**, 6 icon shapes, Material You themed icons, bundled `Montserrat` + `Poppins`, and local `.ttf`/`.otf` custom font import.
+- **Offline Wallpaper Engine:** Manual auto-reset, SAF local folder rotation (including downloaded Backdrops folders), Muzei provider integration, day/night or interval scheduling, blur/readability dim, and bounded device-local SHA-256 `Current` / `Previous` / up to `24` `Favourites` history.
+
+### 2. Built-In Widgets & Swipeable Widget Stack
+All built-in widgets adapt to your active theme & typography and support `Transparent Background`:
+- **Search:** Theme-synced search bar dispatching directly to your default browser.
+- **Clock:** `10` Digital + `15` Analog faces (`Split Bar`, `Big Stack`, `Retro 7-Seg`, `Pop Sticker`, `Cyber HUD`, `Dayline`, `Bold Day`, `Soft Digits`, `Bubble Time`, `Handwritten`, `Swiss Dial`, `Pure Dot`, `Bauhaus Pop`, `Disco Gold`, `Aero Chrono`, `Bold Dial`, `Orbit Pop`, `Jelly Bloom`, `Memphis Pop`, `Cushion Chrono`, `Rams Dial`, `Chrono Rings`, `Eclipse Dial`, `Skeleton Pulse`, `Radar Sweep`).
+- **Quick Actions:** Hardware Torch, Android Settings, Device Admin Screen Lock.
+- **Scribble Pad:** Quick typed thoughts persisted locally in Room across reboots (synced with Minimal Scratchpad).
+- **Photo Slider:** Resizable local-folder photo frame (`Fade`, `Slide`, `Zoom Drift`, `0s Manual` or interval autoplay, `25%` Prev / `50%` Double-Tap Viewer / `25%` Next tap zones, persistent active position).
+- **Next Wallpaper:** Instant 1-tap wallpaper advance with live next-wallpaper preview, `Previous`, and `Favourites` grid.
+- **Media Player:** Offline `MediaSessionManager` now-playing bar (`Play`/`Pause`/`Previous`/`Next`).
+- **Screen-Time Budget:** Today's foreground usage across all apps vs. customizable `1h–5h` daily targets.
+- **Usage Insights (`:utility:usage-intelligence`):** Graphical Home/stack widget with **`Time`**, **`Opens`**, **`Rhythm`**, and **`Trends`** tabs across `Today` / `7d` / `30d` periods, mini app icons beside app names, and bounded 90-day local SQLite summaries.
+- **Widget Stack Container:** Resizable Home container (`HorizontalPager` + dots) holding an ordered stack of **both Built-in and 3rd-party Android widgets**.
+
+### 3. Camera-Aware Live Status Pill (`:utility:status-pill`)
+- **Regular-mode-only live capsule:** Automatically disappears completely in Minimal Mode and active Focus sessions (including when another app is foreground).
+- Displays compact camera-cutout-aligned activity previews and an expandable panel with launcher typography, Frosted/theme materials, album artwork, media transport controls, charging status, timers/stopwatch (including Android 17 `MetricStyle` Clock notifications), notifications with action buttons, and local order-tracking updates (`Zomato`, `Swiggy`, `Instamart`, `Blinkit` via exposed local notifications).
+- Supports tap-to-expand, horizontal swipe between simultaneous active pages, outside-tap dismissal, and upward swipe collapse.
+
+### 4. Minimal & Focus Mode, Smart Auto-Rules & Portable Backup
+- **4-Screen Matte Minimal Shell (AMOLED Dark & Eggshell Light):**
+  1. **Clock & Sound:** Clock, centered weekday strip, `Media | Ring` switcher, enlarged rotary volume dial, and sliding `Ring | Vibrate | Silent` capsule toggle.
+  2. **Essentials & Tools:** `6` or `9` quick app links, 7-segment monotonic Stopwatch with laps, `Torch / Settings / Calculator / Lock` utility row, synced **Quick Scratchpad**, and **Daily Top-3 Checklist**.
+  3. **Apps & Notifications:** Swipeable borderless notification card stack + typographic `A–Z` app list.
+  4. **Appearance, Usage & Focus:** Light/Dark switch, today's screen-time summary, **per-app daily time limits** gated by a shared **Launcher App Lock PIN** (enforced across Home/Drawer/Folders and outside the launcher via `UsageStatsManager` without Accessibility), **Timed Focus Mode** (M3 Expressive wavy progress bar, immersive status-bar hiding, concealed notifications, non-tappable status pill, 2s completion confetti), and zero-location **Smart Auto-Rules** (time/weekday & charging triggers).
+- **Unified JSON Backup & Restore:** Single SAF `.json` export/import covering **both Regular & Minimal/Focus modes**, Phone & Tablet grids, dock, shelf, folders, pinned shortcuts, widget stacks, categories, app overrides, scribble notes, Daily Top-3 Checklist, per-app limits, settings, and embedded custom fonts. *(Usage Insights SQLite history and OS cloud backup stay device-local and excluded by design.)*
 
 ---
 
 ## Permissions & Privacy Transparency
 
-BoringLauncher requests permissions **strictly opt-in** when you enable the feature:
+BoringLauncher requests permissions **strictly opt-in** when you enable the corresponding feature:
 
 | Permission / Service | Why Used | Required? |
 | --- | --- | --- |
-| Default Home Role (`ROLE_HOME`) | Act as your device launcher | Optional |
-| Notification Listener (`ShelfNotificationTracker`) | Notification card stack, Shelf previews, Media Player controls | Optional |
-| Device Admin (`BoringDeviceAdminReceiver`) | Minimal `force-lock` Screen Lock via double-tap / Lock buttons without Accessibility (keeps GPay unblocked) | Optional |
-| Accessibility Service (`BoringAccessibilityService`) | Optional notification-shade gesture fallback only (off by default so payment apps stay unblocked) | Optional |
-| Expand Status Bar (`EXPAND_STATUS_BAR`) | Attempt notification-shade expansion without Accessibility on compatible ROMs | Install-time |
-| Usage Access (`PACKAGE_USAGE_STATS`) | Screen-time summary, Screen-Time widget & outside-launcher App Lock monitoring | Optional |
-| Display Over Other Apps (`SYSTEM_ALERT_WINDOW`) | Present outside-launcher App Lock PIN screen automatically without Accessibility | Optional |
+| Default Home Role (`ROLE_HOME`) | Act as your device launcher & unlock Android 15+ Private Space access | Optional |
+| Notification Listener (`ShelfNotificationTracker`) | Notification card stack, Shelf previews, Media Player controls, Status Pill signals | Optional |
+| Device Admin (`BoringDeviceAdminReceiver`) | Minimal `<force-lock />` screen lock via double-tap / Lock buttons without Accessibility (keeps GPay unblocked) | Optional |
+| Accessibility Service (`BoringAccessibilityService`) | **Off by default.** Optional notification-shade swipe fallback or optional camera-area tap interaction for the Status Pill (`canRetrieveWindowContent="false"`, zero screen reading) | Optional |
+| Expand Status Bar (`EXPAND_STATUS_BAR`) | Attempt notification-shade expansion without Accessibility | Install-time |
+| Usage Access (`PACKAGE_USAGE_STATS`) | Screen-time summary, Usage Insights widget & outside-launcher App Lock monitoring | Optional |
+| Display Over Other Apps (`SYSTEM_ALERT_WINDOW`) | Outside-launcher App Lock PIN screen & Status Pill overlay | Optional |
 | Notification Policy Access (`ACCESS_NOTIFICATION_POLICY`) | Switching ringer profile to `Silent` (DND) on Minimal Screen 1 | Optional |
 | Read Calendar (`READ_CALENDAR`) | Today's events card on Left Shelf | Optional |
+| Request Delete Packages (`REQUEST_DELETE_PACKAGES`) | Trigger system uninstall dialog from app long-press sheet | Install-time |
+| Hidden Profiles (`ACCESS_HIDDEN_PROFILES`) | Discover and toggle Android 15+ Private Space apps | Install-time |
 | Muzei Art Provider (`ACCESS_PROVIDER`) | Fetch wallpaper artwork from installed Muzei/Backdrops providers | Optional |
 | **Internet / Location** | **Not requested** | **Never** |
 
 ---
 
-## Clone & Build Locally
+## Known Limitations & Important Notes
 
-### Prerequisites
-- **Android Studio** (Meerkat / Narwhal or newer with Android Gradle Plugin `9.4.0` support)
-- **JDK 17** (bundled Android Studio JBR works cleanly)
-- **Android SDK** with Platform API `34`–`37` installed
-
-### 1. Copy / Clone the Repository
-```bash
-git clone <repository-url>
-cd BoringLauncher
-```
-Android Studio users can open this folder directly and click **Sync Project with Gradle Files**.
-
-### 2. Local CLI Build (Debug APK)
-**Windows (PowerShell):**
-```powershell
-$env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
-.\gradlew.bat :app:assembleDebug --no-daemon --console=plain
-```
-**macOS / Linux:**
-```bash
-chmod +x gradlew
-./gradlew :app:assembleDebug --no-daemon --console=plain
-```
-Output APK: `app/build/outputs/apk/debug/app-debug.apk`
-
-### 3. Run Unit Tests
-```bash
-./gradlew testDebugUnitTest --no-daemon --console=plain
-```
-
-### 4. Local Signed Release APK (Optional)
-Release signing is kept untracked via `keystore.properties` in the project root (listed in `.gitignore`). Create `keystore.properties`:
-```properties
-storeFile=/absolute/path/to/your-release-keystore.jks
-storePassword=YOUR_STORE_PASSWORD
-keyAlias=YOUR_KEY_ALIAS
-keyPassword=YOUR_KEY_PASSWORD
-```
-Then assemble:
-```bash
-./gradlew :app:assembleRelease --no-daemon --console=plain
-```
-Output APK: `app/build/outputs/apk/release/BoringLauncher.apk`. If `keystore.properties` (or `ANDROID_KEYSTORE_PATH` env vars) are omitted, Gradle builds `app/build/outputs/apk/release/BoringLauncher-unsigned.apk` cleanly without failing.
+1. **Google Pay (GPay) / Banking Apps & Accessibility Permission:**
+   - Payment and banking apps (notably **Google Pay**) detect active Accessibility Services on Android and may warn or block tap-to-pay transactions while an Accessibility Service is enabled.
+   - BoringLauncher **does not require Accessibility** for core launcher features — screen lock uses minimal Device Admin (`force-lock`) and App Lock uses Usage Access + Overlay. Keep `BoringAccessibilityService` **disabled** if GPay or your banking app flags it.
+   - Two optional conveniences can use Accessibility if you choose to turn it on: (a) notification-shade pull-down on ROMs that block `EXPAND_STATUS_BAR`, and (b) **Camera-area interaction for the Status Pill** (`TYPE_ACCESSIBILITY_OVERLAY`, which allows touches directly over the camera cutout area that Android's StatusBar window otherwise intercepts). Even in that mode, `canRetrieveWindowContent` is `false` and no screen content is read.
+   - **Always install a signed Release APK for daily-driver use:** Google Pay also blocks contactless payments when a `debug`-signed APK is installed.
+2. **Device Admin Lock & Biometrics:** Locking the screen via Device Admin `lockNow()` immediately secures the device; depending on your Android ROM/security policy, the next unlock may require your PIN/pattern/password rather than fingerprint/face unlock.
+3. **Status Pill Platform Limits:**
+   - Without optional Accessibility-overlay mode enabled, Android places `TYPE_APPLICATION_OVERLAY` below the status bar, so the Status Pill uses a safe below-status-bar fallback for interactive touches.
+   - Even with Accessibility-overlay enabled, downward drag-open directly on the narrow camera strip can be cancelled by Android's system notification-shade gesture on some devices (tapping the compact pill to expand works reliably).
+   - Android suppresses overlays on lock screens, AOD, protected/DRM screens, and fullscreen immersive playback.
+4. **Delivery & External Timer Data:** Status Pill delivery tracking (`Zomato`, `Swiggy`, `Instamart`, `Blinkit`) and external clock timers read only the local notifications / `MediaSession` / Android `MetricStyle` fields those apps expose on-device. Behaviour varies by provider app version and Android version.
+5. **Android 15+ Private Space:** Android restricts Private Space profile access to whichever launcher currently holds the **Default Home (`ROLE_HOME`)** role.
+6. **Usage Insights History Window:** Android only keeps detailed `UsageEvents` for a few days. BoringLauncher begins storing local 90-day hourly/daily summaries once you grant Usage Access and turn on collection; pre-install launch counts and Private Space app usage cannot be reconstructed, and incomplete days are labelled rather than zero-filled.
+7. **OS Requirement:** Requires **Android 14 (API 34) or newer** (`targetSdk = 36`, `compileSdk = 37`).
 
 ---
 
-## On-Demand GitHub Actions Release Build
+## Build Your Own Signed Release APK
 
-This repository includes an on-demand workflow at [.github/workflows/release.yml](./.github/workflows/release.yml) triggered manually from GitHub **Actions → On-Demand Release Build → Run workflow**:
+> **GitHub Actions status:** The workflow at [`.github/workflows/release.yml`](./.github/workflows/release.yml) is **not configured yet** to run automated/signed public releases, though it will be configured soon. In the meantime, anyone can clone the repository, generate their own signing keystore, and build a GPay-safe signed Release APK locally in a few minutes.
 
-- **Workflow Inputs:**
-  - `build_variant`: `release` (default), `debug`, or `both`
-  - `run_tests`: run `./gradlew testDebugUnitTest` before packaging (`true` by default)
-  - `publish_draft_release`: attach built `.apk` + `.sha256` files to a **Draft GitHub Release** (`false` by default; uploads workflow artifacts either way)
-  - `release_tag`: optional tag (defaults to `v<versionName>-build<versionCode>`)
-- **Optional GitHub Repository Secrets (for Signed Releases):**
-  Add these secrets under **Settings → Secrets and variables → Actions** if you want CI to sign release APKs automatically:
-  - `KEYSTORE_BASE64` — Base64-encoded `.jks`/`.keystore` file (`base64 -w 0 release-keystore.jks`)
-  - `KEYSTORE_PASSWORD`
-  - `KEY_ALIAS`
-  - `KEY_PASSWORD`
-  If `KEYSTORE_BASE64` is not set, CI still produces an unsigned release APK cleanly for testing.
+### Prerequisites (What to Install)
+1. **Git** — to clone the repository.
+2. **Android Studio** *(Meerkat / Narwhal or newer with AGP `9.4.0` support)* — this single install gives you:
+   - **JDK 17 (`jbr`)** including **`keytool`** (for generating your keystore)
+   - **Android SDK** (install **Android SDK Platform 37**, **Android SDK Build-Tools**, and **Android SDK Platform-Tools** for `adb` inside Android Studio's SDK Manager)
+   *(Advanced users can alternatively install standalone JDK 17 + Android Command-Line Tools without the full IDE.)*
+
+### Step 1: Copy / Clone the Repository
+```bash
+git clone https://github.com/susobhandashpro/BoringLauncher.git
+cd BoringLauncher
+```
+
+### Step 2: Configure `local.properties`
+If you open the folder once in Android Studio, it creates `local.properties` automatically. Otherwise, create `local.properties` in the project root (already in `.gitignore`) pointing to your Android SDK:
+
+- **Windows:**
+  ```properties
+  sdk.dir=C\:\\Users\\<YOUR_USER>\\AppData\\Local\\Android\\Sdk
+  ```
+- **macOS / Linux:**
+  ```properties
+  sdk.dir=/Users/<YOUR_USER>/Library/Android/sdk
+  ```
+
+### Step 3: Generate Your Own Release Keystore (`.jks`)
+Generating your own keystore ensures your APK is built as a **signed Release** (required for Google Pay compatibility) and lets all your future self-built updates install cleanly in place without losing layouts or data. **Keep this file and its passwords private — never commit them.**
+
+- **Windows (PowerShell, using Android Studio's bundled `keytool`):**
+  ```powershell
+  & "C:\Program Files\Android\Android Studio\jbr\bin\keytool.exe" -genkeypair `
+    -v -keystore "$HOME\boringlauncher-release.jks" `
+    -alias boringlauncher `
+    -keyalg RSA -keysize 2048 -validity 10000
+  ```
+- **macOS / Linux:**
+  ```bash
+  keytool -genkeypair \
+    -v -keystore "$HOME/boringlauncher-release.jks" \
+    -alias boringlauncher \
+    -keyalg RSA -keysize 2048 -validity 10000
+  ```
+Answer the prompts (`storePassword`, `keyPassword`, name/org).
+
+### Step 4: Configure `keystore.properties`
+Create `keystore.properties` in the project root (listed in `.gitignore`, never tracked by Git):
+
+```properties
+storeFile=C:/Users/<YOUR_USER>/boringlauncher-release.jks
+storePassword=YOUR_STORE_PASSWORD
+keyAlias=boringlauncher
+keyPassword=YOUR_KEY_PASSWORD
+```
+*(Alternatively, you can pass `ANDROID_KEYSTORE_PATH`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD` as environment variables.)*
+
+### Step 5: Assemble the Signed Release APK
+- **Windows (PowerShell):**
+  ```powershell
+  $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
+  .\gradlew.bat :app:assembleRelease --no-daemon --console=plain
+  ```
+- **macOS / Linux:**
+  ```bash
+  chmod +x gradlew
+  ./gradlew :app:assembleRelease --no-daemon --console=plain
+  ```
+*(Optional unit tests: `.\gradlew.bat testDebugUnitTest --no-daemon --console=plain` or `./gradlew testDebugUnitTest --no-daemon --console=plain`.)*
+
+Output signed APK:
+```text
+app/build/outputs/apk/release/BoringLauncher.apk
+```
+*(If `keystore.properties` and env vars are omitted, Gradle builds `app/build/outputs/apk/release/BoringLauncher-unsigned.apk` instead, which Android will not install directly without signing.)*
+
+### Step 6: Install on Your Phone
+- **Via USB (`adb`):** Enable **Developer Options → USB Debugging** on your Android phone, verify `adb devices`, and run:
+  ```bash
+  adb install --user 0 -r app/build/outputs/apk/release/BoringLauncher.apk
+  ```
+- **Or Sideload:** Copy `BoringLauncher.apk` to your phone and open it with your file manager.
+
+> **Switching from a `debug` build or another person's signature?** Android blocks in-place upgrades across different signing certificates. Export a backup first via **Settings → Backup & Restore → Export**, uninstall the old app, install your newly signed `BoringLauncher.apk`, and import your `.json` backup.
+
+---
+
+## Documentation Index
+
+- [PROJECT.md](./PROJECT.md) — Architecture map, tech stack, done vs. pending overview
+- [AGENTS.md](./AGENTS.md) — Standing documentation & privacy rules for contributors / AI threads
+- [docs/REQUIREMENTS.md](./docs/REQUIREMENTS.md) — Functional specifications (`PD`, `B3`, `B4`)
+- [docs/MINIMAL-MODE-PLAN.md](./docs/MINIMAL-MODE-PLAN.md) — Four-screen Minimal & Focus Mode design spec
+- [docs/ROADMAP.md](./docs/ROADMAP.md) — Original phased build strategy
+- [docs/NEXT-BUILD-CHECKLIST.md](./docs/NEXT-BUILD-CHECKLIST.md) — Active backlog & build specs
+- [docs/PHASE-LOG.md](./docs/PHASE-LOG.md) — Detailed build-by-build engineering & verification log
 
 ---
 
@@ -152,89 +253,11 @@ This repository includes an on-demand workflow at [.github/workflows/release.yml
 | **Build 11** | `v0.6.2` | **Option B Adaptive Frosted Contrast & Scrim Sync:** Pure-Kotlin luminance contrast solver (`FrostedContrastSolver`), adaptive light pearl vs. smoked dark Frosted cards/widgets/clock faces/folders/Drawer/Dock with contrast-locked ink, inner pills & light-safe accents, `Home Readability Dim` backdrop scrim propagation, strengthened `Adaptive Smoked Frost`, and `40/40` unit tests passing. |
 | **Build 12** | `v0.6.3` | **Bubble Time Palette, Shelf Notifications Fix, Frosted/Muzei Sync, 12/14-Row Grid, Auto-Hide Page Controls, Edge-to-Edge Drawer & `BoringLauncher.apk`:** Wallpaper-derived contrast-safe Bubble Time clock digits, reactive Left Shelf notification listener & `ON_RESUME` refresh, `WallpaperSyncDecider` + translucent Frosted backdrop fallback preventing `Manual` resets & opaque card boxes, `12`/`14` max Home rows, 2s auto-hiding page indicators & drawer arrow, edge-to-edge gesture navbar fill in App Drawer, `BoringLauncher.apk` release output, and `48/48` unit tests passing. |
 | **Build 13** | `v0.6.4` | **GPay-Safe Device Admin Lock, Muzei/Backdrops Preview & Digital Wellbeing Parity:** Merged `exp/device-admin-lock` after device verification: replaces Accessibility-required screen lock with minimal `<force-lock />` `BoringDeviceAdminReceiver` (`DevicePolicyManager.lockNow()`), adds `EXPAND_STATUS_BAR` shade fallback + one-tap Device Admin deactivation in Settings, removes blocking Muzei file probes + adds wider Next Wallpaper live preview thumbnails & `Open Muzei` shortcut, fixes overnight stale-pause usage inflation (`midnightContinuationEligible`) + home-launcher exclusions for Digital Wellbeing parity, and passes `53/53` unit tests + `lintVitalRelease`. |
+| **Builds 14–16** | `v0.6.5`–`v0.6.8` | **Reference-Led Frosted Material:** Wallpaper-wide glass/ink polarity, shadow-free typography, per-pixel linear-light luminosity compression (`FrostedMaterialRenderer`) preserving spatial colour, coordinated wallpaper/dim snapshots, and NP-08 light-glass translucency tuning. |
+| **Build 17** | `v0.7.0` | **Launcher Polish, Wallpaper Library & Drawer Folders:** Device-local SHA-256 wallpaper history (`Previous` + up to `24` `Favourites`), `LauncherSettings` icon entry into full-screen category/detail settings, direct-progress drawer/folder/predictive-Back motion, measured compact widgets, and Drawer `Folders` mode (`2×2`/`3×3`). |
+| **Build 18** | `v0.8.0` | **Dock Expansion, Photo Slider, Analog Clocks, Folder Shapes & Rotary Dial:** `8` Phone / `11` Tablet dock slots, Photo Slider persisted index & `25%/50%/25%` tap zones, `6` new analog clock faces, `6` Android-inspired folder shapes, interactive `Rotary Dial` folder mode, and Shelf Battery icon + `free/total GB` storage + live Used RAM readout (`55/55` unit tests, `lintVitalRelease`, merged into `main`). |
+| **Builds 19–20** | `v0.9.0`–`v0.9.1` | **Usage Intelligence & Status Pill Foundation:** Extracted independent `:utility:usage-intelligence` (90-day SQLite summaries) and `:utility:status-pill` (Regular-only cross-app capsule), added graphical **Usage Insights** widget (`Time`/`Opens`/`Rhythm`/`Trends`), and unified WindowMetrics capsule anchor/morph. |
+| **Builds 21–34** | `v0.9.2`–`v0.9.15` | **Camera-Aligned Status Pill & Stability:** Rebuilt cutout-path-aligned camera head + unconnected theme-synced detail panel with deliberate `460/360ms` motion, optional Accessibility camera-area interaction, swipeable multi-activity paging, album art & transport controls, Android 17 `MetricStyle` clock timer/stopwatch support, Usage Insights chart spacing, and flicker-free drawer transitions. |
+| **Build 35** | `v0.9.16` | **Rotary Inertia, Uninstall Fix, Usage Icons, Private Space & Paged Folders:** Added fidget-spinner inertia + touch-to-catch on Rotary Dial folders, fixed long-press app uninstall (`REQUEST_DELETE_PACKAGES` + `Intent.EXTRA_USER`), added mini app icons in Usage Insights `Time`/`Opens`, added Private Space to Drawer `Categories` & `Folders`, added theme-adaptive folder name pills, separated Home vs. Drawer icon sizing (`75%–125%`), and added swipe-paged folder previews with pagination dots and optional direct launch. |
 
----
-
-## Documentation Index
-
-- [PROJECT.md](./PROJECT.md) — Architecture map, tech stack, done vs. pending overview
-- [AGENTS.md](./AGENTS.md) — Standing documentation & privacy rules for contributors / AI threads
-- [docs/REQUIREMENTS.md](./docs/REQUIREMENTS.md) — Functional specifications (`PD`, `B3`, `B4`)
-- [docs/MINIMAL-MODE-PLAN.md](./docs/MINIMAL-MODE-PLAN.md) — Four-screen Minimal & Focus Mode design spec
-- [docs/ROADMAP.md](./docs/ROADMAP.md) — Original phased build strategy
-- [docs/NEXT-BUILD-CHECKLIST.md](./docs/NEXT-BUILD-CHECKLIST.md) — Active backlog & Build 8 spec
-- [docs/PHASE-LOG.md](./docs/PHASE-LOG.md) — Detailed build-by-build engineering & verification log
-
-
-## Build 14 — Frosted stability
-
-Frosted glass now keeps its light/dark identity as wallpaper changes and adjusts contrast strength without per-widget ink flips. Text shadows/halos are removed. Automatic/manual wallpaper changes publish a coordinated backdrop/palette snapshot. Signed Release Build 14 was installed in place on the primary profile; owner visual and automatic-rotation acceptance remain pending. No unit tests were run; see [PHASE-LOG.md](docs/PHASE-LOG.md) for exact build evidence and deferred legacy-test updates.
-
-## Build 15 — Lighter Frosted film
-
-Reduced stacked smoke opacity and corrected ambient RGB contrast calculations so wallpaper colours remain visible through Frosted panels. Shadow-free typography and coordinated automatic-wallpaper snapshots are retained. Signed v0.6.6/code15 installed in place on the primary profile. Focused current-screen inspection completed; bright/mixed-wallpaper and scheduled-rotation acceptance remain owner-pending. No tests/lint run in this iteration; usage tracking unchanged.
-## Build16 — Diffused glass material
-
-Frosted now prepares a soft, wallpaper-coloured material with per-pixel luminosity control and one wallpaper-wide foreground treatment. Bright wallpaper uses pearl glass/dark text; dark wallpaper uses light ink, without individual cards flipping on movement. Text is shadow-free. Source images, prepared variants, palette and applied home dim update coherently for wallpaper and dim changes. Signed v0.6.7/code16 installed in place on primary profile; current bright screen inspected and owner accepted the result; merged into main on 2026-12-09. Broader automatic-rotation checks and automated coverage remain deferred; no Build16 tests/lint run. Usage unchanged; see PHASE-LOG for exact evidence.
-## NP-08 accepted patch — v0.6.8 / code16
-
-Light Frosted glass preserves more wallpaper colour with reduced white lifting/film and stronger dark secondary text. Accepted dark-glass treatment is unchanged. Same-key signed trial installed incrementally on primary profile; build code16 retained explicitly at owner request. Owner accepted the light-glass improvement on 2026-12-10 and authorized commit/push. No tests/lint or formal release publication; see PHASE-LOG.md for artifact evidence. Next-build wishlist features remain unimplemented.
-
-## v0.7.0 Build17 — Review package
-
-NP01–NP07 now implement measured compact widgets, consistent native feedback, in-widget wallpaper completion, private favourites/Previous, interruptible drawer/folder gestures, and a BoringLauncher app icon opening full-screen category/detail settings. Accepted NP08 glass is retained. Installation, tests/lint and runtime acceptance remain deferred; source is uncommitted and has not been pushed or merged. Details and owner acceptance scenarios: [next-build checklist](docs/NEXT-BUILD-CHECKLIST.md).
-
-Final Build17 APK: `.artifacts/np01-07-polish/BoringLauncher-v0.7.0-build17-review.apk`; 54148878 bytes; SHA256 `7D6ACF9D118EDE651853C04EDA409C04C139632AC088461F95FA087C5A19BE90`.
-Updated Build17 follow-up APK (wallpaper previews/Previous fix + Drawer `Folders` mode): `app/build/outputs/apk/release/BoringLauncher.apk`; 54329102 bytes; SHA256 `00F5D5314BE34720CBCE090231E8B3694D7C78EF3CBFBEE069CB8AC411DF84AA`. Owner install/testing pending. Detailed package evidence: [PHASE-LOG.md](docs/PHASE-LOG.md).
-
-## v0.8.0 Build 18 — Dock Expansion, Photo Slider Fixes, 6 Analog Clocks, Android Folder Shapes, Rotary Dial & Shelf Live Stats
-
-Adds 8-slot Phone / 11-slot Tablet dock limits, Photo Slider runtime/persisted index + anti-flicker + `25% / 50% / 25%` tap zones, Next Wallpaper layout fix, 6 new analog clocks, 6 Android-inspired folder shapes, interactive `Rotary Dial` folder mode, and Shelf Battery icon + `free/total GB` storage + live Used RAM readout. `55/55` unit tests (`16` suites), `lintVitalRelease`, and signed Release APK (`54,411,026` bytes, SHA-256 `7B049DA1E455B8A44AD1360739ED06EDDF1031ECC69DE52419285EF7087A3A27`) passed; owner-verified on device and merged into `main`.
-
-
-## v0.9.0 Build19 — Usage & Status Pill
-
-Build19 adds independent native utility libraries for local usage intelligence and a cross-app activity capsule. Open Settings → Usage & Status Pill to enable each feature and grant its optional access. Usage history offers time/visit rankings,7/30-day patterns and coverage-aware trends; it is retained locally for90 days. The pill previews charging, music, supported timers, notifications and exposed delivery updates for2 seconds, supports manual expansion and controls, and disappears completely in Minimal/Focus. Both components are structured for future standalone apps.
-
-Signed Release compiled and package identity/signature/four ABIs inspected. Owner installation/testing pending; no Build19 tests/lint/device validation run. Delivery/provider data is conditional on local notifications; camera placement uses safe insets and is not OEM system-UI integration. No INTERNET permission, backend, Accessibility dependency or launcher Room/schema change. Artifact: .artifacts/build19/BoringLauncher-v0.9.0-build19-release.apk (54543334 bytes; SHA256 FFF369E47C4BABB7CC4EF7CBB4B00E0DA3B250A1CE2AB4BF823863CC0550EE82). Setup and acceptance checklist: [NEXT-BUILD-CHECKLIST.md](docs/NEXT-BUILD-CHECKLIST.md).
-
-## v0.9.1 Build20 — Capsule motion & Usage Insights
-
-Build20 replaces conflicting capsule layout updates with one screen-based anchor/morph, adds finger-follow/interruptible fluid interaction, and moves telemetry from inline settings into the optional Usage Insights Home/stack widget. Add it from Home → Add Widget → Usage Insights or Settings → Usage & Status Pill → Add widget. Time/Opens/Rhythm/Trends tabs show colourful charts and partial-history-aware metrics. Existing surfaces/fonts, Room8, saved layouts/history and Regular/Focus policy remain intact.
-
-Signed Release compiled and package/signature/four ABIs checked; no INTERNET/location permission. APK: .artifacts/build20/BoringLauncher-v0.9.1-build20-release.apk (54559718 bytes, SHA256 C6D98803DD48C67A8648DF9FC7C895D7E781AB33C2E2F1EA32AD21C28EC225A6). Original Build19 position jump was reproduced on the connected phone; Build20 installation/runtime/visual acceptance remains with the owner. No unit tests/lint or installation performed. Full evidence and acceptance checklist: docs/NEXT-BUILD-CHECKLIST.md.
-## v0.9.10 Build29 — Camera capsule and deliberate panel motion (2026-12-12)
-
-The compact silhouette follows the actual camera cutout path, with icons beside a protected camera core. Expanded content uses the launcher font, material and accent, actual app icons/music artwork, media controls/progress and supplied notification action icons. Optional Camera-area interaction uses the existing Accessibility service without screen reading; ordinary overlay fallback is below the status bar. Both utility libraries remain independent for future apps.
-
-The camera head and detail card have no connecting strip. Panel-local open/close timing is460/360ms with at least220ms partial settling, independent of the phone's global0.5x setting; global settings are unchanged. Reduced Effects and disabled animation still snap. Stable native hosts avoid OS resizing each rendered frame; outside tap, head toggle, chevron and deliberate upward swipe close the panel. Closed detail host is invisible/non-touchable, and Minimal/Focus gating removes both windows.
-
-Pill-only Pixel6a checks: camera alignment, charging/music composition, tap expansion, outside dismissal, head toggle, chevron collapse and upward panel swipe were exercised. Camera-strip downward drag remains unreliable: Android cancelled the stream; scoped gesture exclusion did not establish reliable drag-open. Tap expansion remains available. This is an explicit unresolved interaction, not premium-motion acceptance. External delivery/timer/notification actions, all themes/text sizes, Reduced Effects, other phones and telemetry remain unverified in this session. No unit tests/lint or data clearing. See the phase log for final package and phone evidence.
-
-## v0.9.11 Build 30 (2026-12-12)
-
-Camera-level event previews and rotating app icons, notification tap actions, and compact activity controls. Home overlay transitions use content-layer blur. External wallpaper changes preserve the selected rotation source. Usage Insights has tighter rankings and labels for hourly and daily totals.
-
-Signed release installed in place over Build 29 on the Pixel 6a. Package version verified. Functional and visual testing is pending owner review.
-
-## v0.9.13 Build 32 (2026-12-12)
-
-Restores the camera pill on Home. A transparent, non-interactive application overlay measures the status bar separately from the camera-sized accessibility window. Usage Insights insets the donut stroke and spaces ranking rows 8dp apart. Drawer transitions keep the home widget layer stable, and pull releases settle from the current drag position.
-
-Installed in place on the Pixel 6a. A cropped Home screenshot confirmed the pill with an app icon. Fullscreen playback, drawer motion and both usage tabs await owner review.
-
-## v0.9.14 Build 33 (2026-12-12)
-
-A compact tap opens the lower panel. Swipe horizontally in the open panel to select an activity by ID. Tap an expanded notification to run its default intent. The music title opens the player and the transport buttons control playback independently. Timer, stopwatch and music activity previews can expand downward. Clock entries use their own notification keys, the launcher stopwatch has its own entry, and a media session occupies one player page across playback and pause. The selected player page tolerates a short session interruption during track changes.
-
-Signed release installed in place on Pixel 6a. Package version confirmed. Real three-activity paging, transport and default actions await owner review.
-
-## v0.9.15 Build 34 (2026-12-12)
-
-Google Clock on the Pixel publishes distinct Android 17 MetricStyle notifications for the running timer and stopwatch. Both had empty standard title and text fields and showChronometer=false. Read the typed time-difference metric before filtering empty notifications. Use its countdown direction, monotonic base or paused duration and preserve the source actions. The compact capsule reserves more space around the physical camera.
-
-Signed Build 34 installed in place on Pixel 6a. With the owner's activities running, the Spotify icon was visible left of the camera. A compact tap opened the music panel. Two horizontal swipes showed the Stopwatch and Timer pages with distinct times and controls.
-
-## v0.9.16 Build 35 (2026-12-12)
-
-Adds fidget-spinner inertia to Rotary Dial folders, fixes long-press app uninstall (`REQUEST_DELETE_PACKAGES` + `Intent.EXTRA_USER`), shows mini app icons in Usage Insights `Time` & `Opens` tabs, adds Private Space to Category and Folder views, adds theme-adaptive backgrounds to Drawer Folder labels, separates Home and Drawer icon sizing (`75%–125%`), and adds swipe-paged folder previews with pagination dots and optional direct launch. Signed Release (`54,789,202` bytes, SHA-256 `D1DC84E337DD41B4333B88EDD5AA009ABB4F5EAB512873D27A8BF5956FC6C108`) installed in place on Pixel 6a; owner on-device testing pending.
+> For full artifact hashes, verification notes, and per-build file lists, see [docs/PHASE-LOG.md](./docs/PHASE-LOG.md).

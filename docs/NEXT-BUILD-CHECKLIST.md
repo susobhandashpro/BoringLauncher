@@ -736,7 +736,7 @@ References inspected visually:
 
 ---
 
-## Build 35 — `v0.9.16` / Build `35` *(2026-12-12; installed on Pixel 6a, owner testing pending)*
+## Build 35 — `v0.9.16` / Build `35` *(2026-12-12; accepted baseline)*
 
 - [x] **1. Rotary Dial Fidget-Spinner Inertia (`FolderTile.kt`):** Release after spinning keeps the rotary dial coasting smoothly with angular velocity decay (`exponentialDecay`), detent haptics, and touch-to-catch before stopping (respects Reduced Effects).
 - [x] **2. Fix App Long-Press Uninstall (`AndroidManifest.xml`, `InstalledAppsRepository.kt`):** Declare `REQUEST_DELETE_PACKAGES` and pass target `UserHandle` (`Intent.EXTRA_USER`) so uninstall works for both primary and Private Space / profile apps.
@@ -745,5 +745,4 @@ References inspected visually:
 - [x] **5. Theme-Adaptive Folder Name Background (`AppDrawerOverlay.kt`):** Add a subtle theme-adaptive background pill behind folder names in Drawer Folder View for immediate legibility across all 5 surface styles and Frosted polarities.
 - [x] **6. Separate Drawer Icon Size Control (`LauncherPreferencesRepository.kt`, `LauncherBackupManager.kt`, `BoringTheme.kt`, `MainActivity.kt`, `HomeShellScreen.kt`, `LauncherSettingsSheet.kt`, `AppIconTile.kt`):** Independent `Home Icon Size` and `Drawer Icon Size` (`75%–125%`), backed up in JSON and backward-compatible when unset.
 - [x] **7. Paged Folder Previews & Optional Direct Launch (`AppDrawerOverlay.kt`, `FolderTile.kt`, `LauncherPreferencesRepository.kt`, `LauncherBackupManager.kt`, `LauncherSettingsSheet.kt`, `HomeShellScreen.kt`, `MainActivity.kt`):** Show bottom-inset pagination dots and horizontal swipe paging inside folder previews with more than `2×2`/`3×3` (or expanded grid) icons, plus an opt-in preference (`Direct launch from folder preview`, default off) to launch tapped icons directly without opening the full folder.
-- [x] **Release Packaging & Install:** `lintVitalRelease` and signed `:app:assembleRelease` succeeded (`.artifacts/build35/BoringLauncher-v0.9.16-build35-release.apk`, `54,789,202` bytes, SHA-256 `D1DC84E337DD41B4333B88EDD5AA009ABB4F5EAB512873D27A8BF5956FC6C108`, V2 signer `133fac6d3c608b07d835108a2c1cea7e54033629f7056f7e4ba70caab0867667`) and installed in place on Pixel 6a (`--user 0 -r`).
-- [ ] Owner on-device testing of rotary inertia, uninstall, Usage Insights app icons, Private Space category/folder views, folder label contrast, separate Home/Drawer icon sizing (`75%–125%`), and paged folder previews / direct launch.
+- [x] **Verification, Release Packaging & Install:** `testDebugUnitTest` (`55/55` tests across `16` suites, `0` failures, `0` skipped), `lintVitalRelease`, and signed `:app:assembleRelease` succeeded (`.artifacts/build35/BoringLauncher-v0.9.16-build35-release.apk`, `54,789,202` bytes, SHA-256 `D1DC84E337DD41B4333B88EDD5AA009ABB4F5EAB512873D27A8BF5956FC6C108`, V2 signer `133fac6d3c608b07d835108a2c1cea7e54033629f7056f7e4ba70caab0867667`), installed in place on Pixel 6a (`--user 0 -r`), and promoted to the accepted baseline after unit tests & owner verification.

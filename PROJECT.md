@@ -33,7 +33,7 @@
 | UI Framework | Jetpack Compose (BOM `2026.09.00`), Material 3 `1.5.0` (Expressive APIs), `material-icons-extended` `1.7.8` |
 | Persistence | Room `2.8.5` (`BoringDatabase` **version 8**, exported schemas), Preferences DataStore `1.1.7` |
 | Background & Lifecycle | WorkManager `2.12.0`, Lifecycle Runtime/Compose `2.11.0`, Coroutines Android `1.10.2` |
-| Current Review Build | `versionName = "0.9.16"`, `versionCode = 35`: rotary inertia, uninstall fix, Usage Insights app icons, Private Space category/folder, folder name pill, separate Home/Drawer icon scale (`75%–125%`), and paged folder previews with optional direct launch; signed Release installed on Pixel 6a, owner testing pending. Last broad owner-accepted baseline remains Build18. |
+| Current Accepted Baseline | `versionName = "0.9.16"`, `versionCode = 35`: rotary inertia, uninstall fix, Usage Insights app icons, Private Space category/folder, folder name pill, separate Home/Drawer icon scale (`75%–125%`), and paged folder previews with optional direct launch; `55/55` unit tests (`16` suites), `lintVitalRelease`, and signed Release installed & accepted on Pixel 6a. |
 
 ---
 
@@ -178,4 +178,4 @@ Signed Build 34 installed in place on Pixel 6a. With the owner's activities runn
 
 ## v0.9.16 Build 35 (2026-12-12)
 
-Adds fidget-spinner inertia and touch-to-catch to Rotary Dial folders, fixes app long-press uninstall (`REQUEST_DELETE_PACKAGES` + `Intent.EXTRA_USER`), shows mini app icons in Usage Insights `Time` & `Opens` tabs, adds `Private Space` to Drawer Categories and Folders views, adds theme-adaptive background pills behind Drawer Folder names, separates Home vs. Drawer icon size (`75%–125%`), and adds swipeable paged folder previews with bottom pagination dots plus an opt-in direct-launch toggle. Signed Release (`54,789,202` bytes, SHA-256 `D1DC84E337DD41B4333B88EDD5AA009ABB4F5EAB512873D27A8BF5956FC6C108`) installed in place on Pixel 6a (`--user 0 -r`); owner testing pending.
+Adds fidget-spinner inertia and touch-to-catch to Rotary Dial folders, fixes app long-press uninstall (`REQUEST_DELETE_PACKAGES` + `Intent.EXTRA_USER`), shows mini app icons in Usage Insights `Time` & `Opens` tabs, adds `Private Space` to Drawer Categories and Folders views, adds theme-adaptive background pills behind Drawer Folder names, separates Home vs. Drawer icon size (`75%–125%`), and adds swipeable paged folder previews with bottom pagination dots plus an opt-in direct-launch toggle. `testDebugUnitTest` (`55/55` across `16` suites), `lintVitalRelease`, and signed Release (`54,789,202` bytes, SHA-256 `D1DC84E337DD41B4333B88EDD5AA009ABB4F5EAB512873D27A8BF5956FC6C108`) installed in place on Pixel 6a (`--user 0 -r`); promoted as the accepted baseline.
