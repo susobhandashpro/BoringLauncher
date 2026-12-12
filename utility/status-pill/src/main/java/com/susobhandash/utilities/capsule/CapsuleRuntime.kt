@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 data class CapsulePolicy(val allowed: Boolean = false, val reducedEffects: Boolean = false, val stopwatchMs: Long? = null, val stopwatchRunning:Boolean=false)
 data class CapsuleNotice(val key: String, val pkg: String, val app: String, val title: String, val text: String,
     val whenMs: Long, val ongoing: Boolean, val timer: Boolean, val countdown: Boolean,
-    val progress: Int?, val progressMax: Int?, val action: PendingIntent?, val updatedAt: Long = System.currentTimeMillis(), val icon:android.graphics.Bitmap?=null, val actions:List<CapsuleAction> = emptyList(), val activity:String?=null) {
+    val progress: Int?, val progressMax: Int?, val action: PendingIntent?, val updatedAt: Long = System.currentTimeMillis(), val icon:android.graphics.Bitmap?=null, val actions:List<CapsuleAction> = emptyList(), val activity:String?=null, val mediaSession:Boolean=false) {
     private val deliverySource get() = pkg in setOf("com.application.zomato", "in.swiggy.android", "in.swiggy.android.instamart", "com.swiggy.android", "com.swiggy.instamart", "com.grofers.customerapp", "com.blinkit.customerapp")
     val delivery get() = deliverySource && (ongoing || (progressMax ?: 0)>0 || Regex("out for delivery|arriving|preparing your|order has|order is|picked up|on the way|delivered|order cancelled",RegexOption.IGNORE_CASE).containsMatchIn("$title $text"))
     val terminalDelivery get() = delivery && Regex("order (has been |is )?delivered|successfully delivered|delivery completed|order cancelled|order canceled",RegexOption.IGNORE_CASE).containsMatchIn("$title $text")
@@ -59,16 +59,21 @@ object CapsuleRuntime {
         val e = n.extras
         val title = e.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
         val text = (e.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: e.getCharSequence(Notification.EXTRA_TEXT))?.toString().orEmpty()
-        if(title.isBlank() && text.isBlank()) return
+        val chronometer = e.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER,false) && n.`when`>0
+        if(title.isBlank() && text.isBlank() && !chronometer) return
         val app = runCatching { context.packageManager.getApplicationLabel(context.packageManager.getApplicationInfo(sbn.packageName,0)).toString() }.getOrDefault(sbn.packageName)
         val sourceContext=runCatching { context.createPackageContext(sbn.packageName,0) }.getOrDefault(context)
         val notice = CapsuleNotice(sbn.key,sbn.packageName,app,title.take(160),text.take(400),n.`when`,
-            n.flags and Notification.FLAG_ONGOING_EVENT != 0,e.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER,false) && n.`when`>0,
+            n.flags and Notification.FLAG_ONGOING_EVENT != 0,chronometer,
             e.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN,false),
             if(e.containsKey(Notification.EXTRA_PROGRESS)) e.getInt(Notification.EXTRA_PROGRESS) else null,
             if(e.containsKey(Notification.EXTRA_PROGRESS_MAX)) e.getInt(Notification.EXTRA_PROGRESS_MAX) else null,n.contentIntent,
             icon=sourceIcon(context,sbn.packageName),
+            mediaSession=e.containsKey(Notification.EXTRA_MEDIA_SESSION) || n.category==Notification.CATEGORY_TRANSPORT,
             activity=when {
+                n.category == Notification.CATEGORY_STOPWATCH -> "timer"
+                n.flags and Notification.FLAG_ONGOING_EVENT != 0 && (sbn.packageName=="com.google.android.deskclock" || sbn.packageName=="com.android.deskclock") &&
+                    Regex("timer|stopwatch",RegexOption.IGNORE_CASE).containsMatchIn(n.channelId.orEmpty()+" "+title) -> "timer"
                 n.category == Notification.CATEGORY_CALL -> "call"
                 n.flags and Notification.FLAG_ONGOING_EVENT != 0 && n.category != Notification.CATEGORY_TRANSPORT && Regex("\\b(recording|recorder)\\b",RegexOption.IGNORE_CASE).containsMatchIn("$app $title") -> "recording"
                 else -> null

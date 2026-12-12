@@ -222,3 +222,9 @@ Signed release installed in place over Build 29 on the Pixel 6a. Package version
 Restores the camera pill on Home. A transparent, non-interactive application overlay measures the status bar separately from the camera-sized accessibility window. Usage Insights insets the donut stroke and spaces ranking rows 8dp apart. Drawer transitions keep the home widget layer stable, and pull releases settle from the current drag position.
 
 Installed in place on the Pixel 6a. A cropped Home screenshot confirmed the pill with an app icon. Fullscreen playback, drawer motion and both usage tabs await owner review.
+
+## v0.9.14 Build 33 (2026-12-12)
+
+A compact tap opens the lower panel. Swipe horizontally in the open panel to select an activity by ID. Tap an expanded notification to run its default intent. The music title opens the player and the transport buttons control playback independently. Timer, stopwatch and music activity previews can expand downward. Clock entries use their own notification keys, the launcher stopwatch has its own entry, and a media session occupies one player page across playback and pause. The selected player page tolerates a short session interruption during track changes.
+
+Signed release installed in place on Pixel 6a. Package version confirmed. Real three-activity paging, transport and default actions await owner review.

@@ -616,3 +616,10 @@ Restores the camera pill on Home. A transparent, non-interactive application ove
 
 Installed in place on the Pixel 6a. A cropped Home screenshot confirmed the pill with an app icon. Fullscreen playback, drawer motion and both usage tabs await owner review.
 Internal Build 31 restored Home visibility but its accessibility observer reported y=0 with the system bar visible. Final Build 32 reported y=132 on Home. Signed APK .artifacts/build32/BoringLauncher-v0.9.13-build32-release.apk, 54,690,870 bytes, SHA-256 232BE09B7A64AB0D0456221F040EBC64E1E64B548DE8305B5BF82FD981C217AC. Files changed include MainActivity, HomeShellScreen, AppDrawerOverlay, CapsuleRuntime, CapsuleService, UsageInsightsContent, app version and release documentation. Unit tests and lint skipped.
+
+## v0.9.14 Build 33 (2026-12-12)
+
+A compact tap opens the lower panel. Swipe horizontally in the open panel to select an activity by ID. Tap an expanded notification to run its default intent. The music title opens the player and the transport buttons control playback independently. Timer, stopwatch and music activity previews can expand downward. Clock entries use their own notification keys, the launcher stopwatch has its own entry, and a media session occupies one player page across playback and pause. The selected player page tolerates a short session interruption during track changes.
+
+Signed release installed in place on Pixel 6a. Package version confirmed. Real three-activity paging, transport and default actions await owner review.
+APK .artifacts/build33/BoringLauncher-v0.9.14-build33-release.apk, 54,690,870 bytes, SHA-256 DD981101C941A85094C7746E5473174E7B716BCBEBC48AFF53E57B002EE53EA1. Updated app version, CapsuleService, CapsuleRuntime, CapsuleContent and release documentation. Unit tests and lint were skipped.

@@ -130,7 +130,7 @@ internal fun CapsuleContent(
                 Box(Modifier.fillMaxSize().graphicsLayer {
                     alpha=p;scaleX=.86f+.14f*p;scaleY=.62f+.38f*p
                     translationY=(1-p)*(-14).dp.toPx();transformOrigin=androidx.compose.ui.graphics.TransformOrigin(.5f,0f)
-                }.clip(shape).background(a.container.copy(alpha=1f)).border(.65.dp,a.border,shape).clickable(onClick=onEngage)) {
+                }.clip(shape).background(a.container.copy(alpha=1f)).border(.65.dp,a.border,shape).clickable(enabled=scene.expanded && !scene.card.media && scene.card.action!=null,onClick=onOpen)) {
                     if(a.frosted && a.backdrop!=null) Canvas(Modifier.fillMaxSize()) {
                         val image=a.backdrop
                         val sx=(g.panelLeft.toFloat()/g.screenWidth*image.width).roundToInt().coerceIn(0,image.width-1)
@@ -156,7 +156,7 @@ private fun ActivityBody(card:ActivityCard,scene:CapsuleScene,now:Long,onOpen:()
     val gutter=if(scene.count>1) 32.dp else 14.dp
     Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
       Column(Modifier.fillMaxWidth().padding(horizontal=gutter),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-        Row(Modifier.fillMaxWidth().clickable(enabled=card.action!=null,onClick=onOpen),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)) {
+        Row(Modifier.fillMaxWidth().clickable(enabled=scene.expanded && card.media,onClick=onOpen),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)) {
             SourceImage(card,if(card.media) 44.dp else 32.dp,accent,preferArtwork=card.media)
             Column(Modifier.weight(1f)) {
                 Text(if(card.kind=="timer" || card.kind=="recording" && card.timerStart!=null) timerValue(card,now) else card.title.ifBlank { card.label },style=a.typography.titleMedium,color=ink,maxLines=1,overflow=TextOverflow.Ellipsis)
@@ -204,9 +204,9 @@ private fun RealActions(card:ActivityCard,onAction:(CapsuleAction)->Unit,accent:
     } }
 }
 @Composable
-private fun SourceImage(card:ActivityCard,size:Dp,accent:Color,preferArtwork:Boolean=false,onClick:(()->Unit)?=null) {
+private fun SourceImage(card:ActivityCard,size:Dp,accent:Color,preferArtwork:Boolean=false) {
     val bitmap=if(preferArtwork) card.artwork ?: card.icon else card.icon
-    Box(Modifier.size(size).clip(RoundedCornerShape(if(preferArtwork) 14.dp else 5.dp)).background(accent.copy(alpha=if(preferArtwork) .16f else 0f)).clickable(enabled=onClick!=null){onClick?.invoke()},contentAlignment=Alignment.Center) {
+    Box(Modifier.size(size).clip(RoundedCornerShape(if(preferArtwork) 14.dp else 5.dp)).background(accent.copy(alpha=if(preferArtwork) .16f else 0f)),contentAlignment=Alignment.Center) {
         if(bitmap!=null) Image(bitmap.asImageBitmap(),card.label,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
         else Icon(when(card.kind){"music"->Icons.Rounded.MusicNote;"battery"->Icons.Rounded.BatteryChargingFull;"timer"->Icons.Rounded.Timer;"order"->Icons.Rounded.LocalShipping;"call"->Icons.Rounded.Call;"camera"->Icons.Rounded.CameraAlt;"recording"->Icons.Rounded.Mic;"idle"->Icons.Rounded.Apps;else->Icons.Rounded.Notifications},card.label,Modifier.size(if(preferArtwork) size*.58f else size),tint=accent)
     }

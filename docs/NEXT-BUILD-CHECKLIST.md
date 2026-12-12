@@ -725,3 +725,8 @@ References inspected visually:
 
 - [x] Build 32 installed. Camera pill visually confirmed on Home. Donut bounds, ranking spacing and drawer dismissal paths corrected in source.
 - [ ] Owner review of Time and Opens layout, opening/closing drawer and fullscreen video on Build 32.
+
+- [x] Owner confirmed drawer flicker fixed on Build 32.
+- [ ] Owner observation of wallpaper source persistence over time.
+- [x] Build 33 compact/expanded tap routing, live activity previews and paging, independent music controls and session transition handling delivered to Pixel 6a.
+- [ ] Owner review with timer, stopwatch and player simultaneously active, including pause and track skipping.

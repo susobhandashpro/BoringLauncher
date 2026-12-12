@@ -52,6 +52,12 @@ class CapsuleService: Service(), androidx.lifecycle.LifecycleOwner, androidx.sav
     private var batteryDetail = "Battery level"
     private var controller: MediaController? = null
     private var sessionManager: MediaSessionManager? = null
+    private var lastMedia: ActivityCard? = null
+    private var lastMediaToken: MediaSession.Token? = null
+    private var lastMediaSeenAt = 0L
+    private var wasPlaying = false
+    private var watchRunning = false
+    private var headPressed = false
     private var mediaTitle = ""
     private var suppressed = true
     private val collapse = Runnable { if(!manual) { expanded = false; transient = null; redraw(); handler.postDelayed({ redraw() },410) } }
@@ -59,7 +65,7 @@ class CapsuleService: Service(), androidx.lifecycle.LifecycleOwner, androidx.sav
     private val mediaCallback = object: MediaController.Callback() {
         override fun onMetadataChanged(metadata: MediaMetadata?) { onMediaChanged() }
         override fun onPlaybackStateChanged(state: PlaybackState?) { onMediaChanged() }
-        override fun onSessionDestroyed() { bindMedia(emptyList()) }
+        override fun onSessionDestroyed() { handler.post { syncMedia(); redraw() } }
     }
     private val sessionListener = MediaSessionManager.OnActiveSessionsChangedListener { bindMedia(it.orEmpty()) }
     private val receiver = object: BroadcastReceiver() {
@@ -99,13 +105,16 @@ class CapsuleService: Service(), androidx.lifecycle.LifecycleOwner, androidx.sav
         scope.launch { CapsuleRuntime.policy.collectLatest { p ->
             if(!p.allowed) { handler.removeCallbacks(collapse); handler.removeCallbacks(drain); queued=null; transient=null; expanded=false; manual=false; removePill() }
             suppressed = !p.allowed
+            val started = p.stopwatchRunning && !watchRunning
+            watchRunning = p.stopwatchRunning
+            if(started) cards().firstOrNull { it.id=="stopwatch" }?.let { preview(it) }
             redraw()
         } }
         scope.launch { CapsuleRuntime.events.collect { event ->
             val n=event.notice
             val prefs=CapsuleRuntime.prefs(this@CapsuleService)
             if(!prefs.getBoolean("notifications",true) || n.pkg in prefs.getStringSet("blocked",emptySet()).orEmpty()) return@collect
-            if(n.activity!=null || n.timer || n.delivery || !n.ongoing) preview(card(n))
+            if(!n.mediaSession && (n.activity!=null || n.timer || n.delivery || !n.ongoing)) preview(card(n))
         } }
         scope.launch { CapsuleRuntime.notices.collect { notices ->
             val current = transient
@@ -149,10 +158,12 @@ class CapsuleService: Service(), androidx.lifecycle.LifecycleOwner, androidx.sav
     private fun onMediaChanged() {
         val c=controller
         val title=c?.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE).orEmpty()
-        if(title.isNotBlank() && title!=mediaTitle && c?.playbackState?.state==PlaybackState.STATE_PLAYING)
+        val playing = c?.playbackState?.state==PlaybackState.STATE_PLAYING
+        if(playing && (!wasPlaying || title.isNotBlank() && title!=mediaTitle))
             handler.post { cards().firstOrNull { it.media }?.let { preview(it) } }
         val art=c?.metadata?.let { it.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: it.getBitmap(MediaMetadata.METADATA_KEY_ART) ?: it.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON) }
         mediaArt=art?.let { if(maxOf(it.width,it.height)>384) { val ratio=384f/maxOf(it.width,it.height); Bitmap.createScaledBitmap(it,(it.width*ratio).toInt().coerceAtLeast(1),(it.height*ratio).toInt().coerceAtLeast(1),true) } else it }
+        wasPlaying=playing
         mediaTitle=title; redraw()
     }
     private fun allowed(): Boolean = !suppressed && CapsuleRuntime.policy.value.allowed &&
@@ -161,11 +172,11 @@ class CapsuleService: Service(), androidx.lifecycle.LifecycleOwner, androidx.sav
     private fun preview(card: ActivityCard) {
         if(!allowed() || immersive) return
         if(getSystemService(NotificationManager::class.java).currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL) return
-        if(manual) return
+        if(manual || headPressed) return
         val now=SystemClock.uptimeMillis()
         // Keep one most-recent pending event; bursts cannot continually extend an open preview.
         if(now-lastPreviewAt < 5000) { queued=card; handler.removeCallbacks(drain); handler.postDelayed(drain,5000-(now-lastPreviewAt)); return }
-        lastPreviewAt=now; transient=card; releaseVelocity=0f; expanded=false
+        lastPreviewAt=now; transient=card; releaseVelocity=0f; expanded=card.media || card.kind=="timer"
         handler.removeCallbacks(collapse); handler.postDelayed(collapse,2000); redraw()
     }
     private fun card(n: CapsuleNotice): ActivityCard {
@@ -179,17 +190,37 @@ class CapsuleService: Service(), androidx.lifecycle.LifecycleOwner, androidx.sav
     private fun cards(): List<ActivityCard> = buildList {
         val prefs=CapsuleRuntime.prefs(this@CapsuleService)
         val blocked=prefs.getStringSet("blocked",emptySet()).orEmpty()
-        val all=CapsuleRuntime.notices.value.values.filter { it.pkg !in blocked && prefs.getBoolean("notifications",true) }
+        val all=CapsuleRuntime.notices.value.values.filter { !it.mediaSession && it.pkg !in blocked && prefs.getBoolean("notifications",true) }
         all.filter { it.activity != null }.forEach { add(card(it)) }
         all.filter { it.activity == null && !it.terminalDelivery && (if(it.timer) !it.countdown || it.whenMs>System.currentTimeMillis() else it.delivery && System.currentTimeMillis()-it.updatedAt < 6*3_600_000L) }.sortedByDescending { it.updatedAt }.forEach { add(card(it)) }
-        controller?.let { c ->
-            val state=c.playbackState?.state
-            if(state==PlaybackState.STATE_PLAYING || state==PlaybackState.STATE_PAUSED) add(ActivityCard("media","Music",c.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: "Media playback",
-                c.metadata?.getString(MediaMetadata.METADATA_KEY_ARTIST).orEmpty(),c.sessionActivity,media=true,icon=appIcon(c.packageName),artwork=mediaArt,
-                playing=state==PlaybackState.STATE_PLAYING,mediaPosition=mediaPosition(c),mediaDuration=c.metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L,mediaActions=c.playbackState?.actions ?: 0L))
-        }
+        mediaCard()?.let { add(it) }
         CapsuleRuntime.policy.value.stopwatchMs?.let { add(ActivityCard("stopwatch","Stopwatch",formatTime(it),"Stopwatch",playing=CapsuleRuntime.policy.value.stopwatchRunning)) }
         all.filter { it.activity == null && !it.timer && !it.delivery && !it.ongoing }.sortedByDescending { it.updatedAt }.forEach { add(card(it)) }
+    }
+    private fun mediaCard(): ActivityCard? {
+        val c = controller
+        val now = SystemClock.uptimeMillis()
+        val state = c?.playbackState
+        if(c != null && state != null && state.state !in setOf(PlaybackState.STATE_NONE, PlaybackState.STATE_STOPPED, PlaybackState.STATE_ERROR)) {
+            val previous = lastMedia.takeIf { lastMediaToken == c.sessionToken }
+            val metadata = c.metadata
+            val title = metadata?.getString(MediaMetadata.METADATA_KEY_TITLE)?.takeIf { it.isNotBlank() }
+            val sameTrack = title == null || title == previous?.title
+            val card = ActivityCard("media","Music",title ?: previous?.title ?: "Media playback",
+                metadata?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: previous?.detail.takeIf { sameTrack }.orEmpty(),
+                c.sessionActivity,media=true,icon=appIcon(c.packageName),artwork=mediaArt ?: previous?.artwork.takeIf { sameTrack },
+                playing=state.state==PlaybackState.STATE_PLAYING || (state.state!=PlaybackState.STATE_PAUSED && previous?.playing==true),
+                mediaPosition=mediaPosition(c),mediaDuration=metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L,mediaActions=state.actions)
+            lastMedia=card
+            lastMediaToken=c.sessionToken
+            lastMediaSeenAt=now
+            return card
+        }
+        // Players can briefly unregister their session between tracks.
+        if(expanded && selectedId=="media" && now-lastMediaSeenAt < 2500L) return lastMedia?.copy(mediaActions=0)
+        lastMedia=null
+        lastMediaToken=null
+        return null
     }
     private val life=androidx.lifecycle.LifecycleRegistry(this)
     override val lifecycle:androidx.lifecycle.Lifecycle get()=life
@@ -292,7 +323,7 @@ class CapsuleService: Service(), androidx.lifecycle.LifecycleOwner, androidx.sav
     @androidx.compose.runtime.Composable
     private fun Present(scene:CapsuleScene) {
         CapsuleContent(scene,onToggle={tapHead()},onCollapse={collapseManual()},onPrevious={switch(-1)},onNext={switch(1)},onOpen={selectedAction()},
-            onMedia={mediaControl(it)},onAction={openSource(it.intent)},onEngage={if(expanded){manual=true;handler.removeCallbacks(collapse)}},
+            onMedia={mediaControl(it)},onAction={openSource(it.intent)},onEngage={if(expanded){manual=true;handler.removeCallbacks(collapse); if(transient?.id==selectedId && cards().any { it.id==selectedId }) transient=null}},
             onProgress={currentProgress=it},onSettled={value -> if(!value && !expanded && dragProgress==null) positionHost(true)},
             onDragStart={startDrag(scene.largeHost)},onDrag={x,y -> drag(x,y)},onDragEnd={v,c -> endDrag(v,c)})
     }
@@ -331,7 +362,7 @@ class CapsuleService: Service(), androidx.lifecycle.LifecycleOwner, androidx.sav
         val pending = activities.filter { it.kind == "notification" }.distinctBy { it.icon ?: it.label }
         val live = activities.filter { it.kind != "notification" }
         val rotation = live + pending.takeIf { it.size > 1 }.orEmpty()
-        if(!immersive && !expanded && dragProgress == null && transient == null && rotation.isNotEmpty()) {
+        if(!immersive && !headPressed && !expanded && dragProgress == null && transient == null && rotation.isNotEmpty()) {
             val current = rotation.indexOfFirst { it.id == selectedId }
             val next = when {
                 current < 0 -> 0
@@ -342,7 +373,7 @@ class CapsuleService: Service(), androidx.lifecycle.LifecycleOwner, androidx.sav
             index = activities.indexOfFirst { it.id == rotation[next].id }
         }
         if(transient != null) activities.indexOfFirst { it.id == transient?.id }.takeIf { it>=0 }?.let { index=it }
-        val selected = transient ?: if(expanded || dragProgress != null || rotation.isNotEmpty()) activities.getOrNull(index) ?: idle else idle
+        val selected = activities.firstOrNull { it.id == transient?.id } ?: transient ?: if(expanded || dragProgress != null || rotation.isNotEmpty()) activities.getOrNull(index) ?: idle else idle
         if(selected.id != "idle") selectedId = selected.id
         geometry=measure(selected)
         if(view==null) {
@@ -352,7 +383,7 @@ class CapsuleService: Service(), androidx.lifecycle.LifecycleOwner, androidx.sav
                 var tracker:android.view.VelocityTracker?=null
                 override fun onTouch(v:View,e:MotionEvent):Boolean {
                     when(e.actionMasked) {
-                        MotionEvent.ACTION_DOWN -> { v.requestUnbufferedDispatch(e);v.parent?.requestDisallowInterceptTouchEvent(true);downX=e.rawX;downY=e.rawY;lastX=downX;lastY=downY;moving=false;tracker?.recycle();tracker=android.view.VelocityTracker.obtain();tracker?.addMovement(e);handler.removeCallbacks(collapse);startDrag(false) }
+                        MotionEvent.ACTION_DOWN -> { headPressed=true; v.requestUnbufferedDispatch(e);v.parent?.requestDisallowInterceptTouchEvent(true);downX=e.rawX;downY=e.rawY;lastX=downX;lastY=downY;moving=false;tracker?.recycle();tracker=android.view.VelocityTracker.obtain();tracker?.addMovement(e);handler.removeCallbacks(collapse);startDrag(false) }
                         MotionEvent.ACTION_MOVE -> {
                             tracker?.addMovement(e)
                             if(!moving && kotlin.math.hypot(e.rawX-downX,e.rawY-downY)>android.view.ViewConfiguration.get(v.context).scaledTouchSlop) moving=true
@@ -360,13 +391,13 @@ class CapsuleService: Service(), androidx.lifecycle.LifecycleOwner, androidx.sav
                             lastX=e.rawX;lastY=e.rawY
                         }
                         MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL -> {
+                            headPressed=false
                             tracker?.addMovement(e);tracker?.computeCurrentVelocity(1000)
                             if(moving) {
                                 // System gesture monitors may cancel a camera-edge stream. Keep its actual travel.
                                 drag(e.rawX-downX-dragX,e.rawY-downY-dragY)
                                 endDrag(if(e.actionMasked==MotionEvent.ACTION_CANCEL) 0f else tracker?.yVelocity ?: 0f,e.actionMasked==MotionEvent.ACTION_CANCEL)
                             }
-                            else if(e.actionMasked==MotionEvent.ACTION_UP && e.eventTime-e.downTime>=ViewConfiguration.getLongPressTimeout() && sceneState.value.card.kind in setOf("notification","order")) toggle()
                             else if(e.actionMasked==MotionEvent.ACTION_UP) tapHead() else if(transient!=null) handler.postDelayed(collapse,2000)
                             tracker?.recycle();tracker=null
                         }
@@ -402,24 +433,32 @@ class CapsuleService: Service(), androidx.lifecycle.LifecycleOwner, androidx.sav
         panelView=null;panelParams=null;currentProgress=0f
     }
     private fun tapHead() {
-        val card = sceneState.value.card
-        if(card.kind == "notification" || card.kind == "order") {
-            card.action?.let { openSource(it); collapseManual(); return }
-        }
-        if(card.kind == "battery" || card.kind == "camera") { collapseManual(); return }
-        toggle()
-    }
-    private fun toggle() {
         if(SystemClock.uptimeMillis()<ignoreHeadTapUntil) return
-        handler.removeCallbacks(collapse); transient=null; releaseVelocity=0f; expanded=!expanded; manual=expanded
+        if(expanded) {
+            selectedAction()
+            return
+        }
+        handler.removeCallbacks(collapse)
+        handler.removeCallbacks(drain)
+        queued=null
+        releaseVelocity=0f
+        expanded=true
+        manual=true
         view?.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
         redraw()
     }
     private fun collapseManual() { handler.removeCallbacks(collapse); transient=null; releaseVelocity=0f; expanded=false; manual=false; redraw() }
     private fun switch(delta:Int) {
-        val count=cards().size
-        if(count<2) return
-        index=(index+delta+count)%count; transient=null; manual=true; expanded=true; handler.removeCallbacks(collapse)
+        if(!expanded) return
+        val entries=cards()
+        if(entries.isEmpty()) return
+        val current=entries.indexOfFirst { it.id==selectedId }
+        index=if(current < 0) { if(delta>0) 0 else entries.lastIndex }
+            else (current+delta+entries.size)%entries.size
+        selectedId=entries[index].id
+        transient=null
+        manual=true
+        handler.removeCallbacks(collapse)
         view?.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); redraw()
     }
     private fun startDrag(fromPanel:Boolean) { dragFromPanel=fromPanel;dragStart=currentProgress; dragX=0f; dragY=0f; dragAxis=0; releaseVelocity=0f }
@@ -441,7 +480,20 @@ class CapsuleService: Service(), androidx.lifecycle.LifecycleOwner, androidx.sav
         expanded=if(cancel) dragStart>.5f else if(abs(dragY)>48.dp()) dragY>0 else if(abs(speed)>android.view.ViewConfiguration.get(this).scaledMinimumFlingVelocity*2) speed>0 else dragStart>.5f
         manual=expanded; dragProgress=null; transient=null; releaseVelocity=(speed/180.dp()).coerceIn(-4f,4f); redraw()
     }
-    private fun selectedAction() { (transient ?: cards().getOrNull(index))?.action?.let { openSource(it) } }
+    private fun selectedAction() {
+        if(!expanded) return
+        val visible=sceneState.value.card
+        val card=cards().firstOrNull { it.id==visible.id } ?: return
+        if(card.action!=null) {
+            collapseManual()
+            openSource(card.action)
+        } else if(card.media) {
+            val pkg=controller?.packageName ?: return
+            val launch=packageManager.getLaunchIntentForPackage(pkg) ?: return
+            collapseManual()
+            openSource(PendingIntent.getActivity(this,0,launch,PendingIntent.FLAG_IMMUTABLE))
+        }
+    }
     private fun mediaControl(command:Int) {
         val c=controller ?: return
         val available=c.playbackState?.actions ?: 0
@@ -495,6 +547,7 @@ class CapsuleService: Service(), androidx.lifecycle.LifecycleOwner, androidx.sav
         runCatching { manager.addView(probe,lp) }.onFailure { barProbe=null; probeManager=null }
     }
     private fun removePill() {
+        headPressed=false
         barProbe?.let { runCatching { probeManager?.removeView(it) } }
         probeManager=null
         barObserved=false
