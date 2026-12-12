@@ -92,7 +92,7 @@ internal fun CapsuleContent(
             val target = when {
                 scene.previewing -> wide
                 card.kind == "idle" -> cameraWidth + 8.dp
-                else -> minOf(wide, maxOf(134.dp,cameraWidth + 88.dp))
+                else -> minOf(wide, maxOf(158.dp,cameraWidth + 112.dp))
             }
             val width by animateDpAsState(target,tween(if(scene.reduced) 0 else 320,easing=FastOutSlowInEasing),label="Camera pill width")
             Box(Modifier.fillMaxSize(),contentAlignment=Alignment.TopCenter) {
@@ -110,7 +110,7 @@ internal fun CapsuleContent(
                             else if(source!=null && source.kind!="idle") SourceImage(source,19.dp,accent(source,a))
                         }
                     }
-                    Spacer(Modifier.width(cameraWidth+4.dp))
+                    Spacer(Modifier.width(cameraWidth+16.dp))
                     Box(Modifier.weight(1f),contentAlignment=Alignment.Center) {
                         when(card.kind) {
                             "music" -> PlaybackGlyph(card.playing,scene.reduced,colour)
@@ -235,4 +235,4 @@ private fun PlaybackGlyph(playing:Boolean,reduced:Boolean,colour:Color) {
 private fun accent(card:ActivityCard,a:CapsuleAppearance)=when(card.kind){"battery"->Color(0xFF5ED7A2);"timer"->Color(0xFFFFB56B);"order"->Color(0xFF75B7FF);else->a.accent}
 private fun contrastInk(c:Color)=if((c.red*.299+c.green*.587+c.blue*.114)>.55) Color(0xFF101419) else Color.White
 private fun clock(ms:Long):String { val s=(ms/1000).coerceAtLeast(0);return "%d:%02d".format(s/60,s%60) }
-private fun timerValue(card:ActivityCard,now:Long)=when {card.timerEnd!=null->clock(card.timerEnd-now);card.timerStart!=null->clock(now-card.timerStart);else->card.title}
+private fun timerValue(card:ActivityCard,now:Long)=when {card.clockMetric!=null->clock(card.clockMetric.valueMs());card.timerEnd!=null->clock(card.timerEnd-now);card.timerStart!=null->clock(now-card.timerStart);else->card.title}

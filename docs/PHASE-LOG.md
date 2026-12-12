@@ -623,3 +623,10 @@ A compact tap opens the lower panel. Swipe horizontally in the open panel to sel
 
 Signed release installed in place on Pixel 6a. Package version confirmed. Real three-activity paging, transport and default actions await owner review.
 APK .artifacts/build33/BoringLauncher-v0.9.14-build33-release.apk, 54,690,870 bytes, SHA-256 DD981101C941A85094C7746E5473174E7B716BCBEBC48AFF53E57B002EE53EA1. Updated app version, CapsuleService, CapsuleRuntime, CapsuleContent and release documentation. Unit tests and lint were skipped.
+
+## v0.9.15 Build 34 (2026-12-12)
+
+Google Clock on the Pixel publishes distinct Android 17 MetricStyle notifications for the running timer and stopwatch. Both had empty standard title and text fields and showChronometer=false. Read the typed time-difference metric before filtering empty notifications. Use its countdown direction, monotonic base or paused duration and preserve the source actions. The compact capsule reserves more space around the physical camera.
+
+Signed Build 34 installed in place on Pixel 6a. With the owner's activities running, the Spotify icon was visible left of the camera. A compact tap opened the music panel. Two horizontal swipes showed the Stopwatch and Timer pages with distinct times and controls.
+APK .artifacts/build34/BoringLauncher-v0.9.15-build34-release.apk, 54,707,254 bytes, SHA-256 A7B6AA3B8B66EAD538FECAAE6D6662C1D47F5C0ADD6A702C91F0A0C0B4E84858. Updated app version, capsule runtime, visuals, service and content plus release notes. Clock and media controls were not invoked. No unit tests or lint run.

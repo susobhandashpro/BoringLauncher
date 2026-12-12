@@ -730,3 +730,6 @@ References inspected visually:
 - [ ] Owner observation of wallpaper source persistence over time.
 - [x] Build 33 compact/expanded tap routing, live activity previews and paging, independent music controls and session transition handling delivered to Pixel 6a.
 - [ ] Owner review with timer, stopwatch and player simultaneously active, including pause and track skipping.
+
+- [x] Build 34 verified on the connected Pixel with simultaneous native Clock stopwatch, timer and Spotify playback. Compact tap opened music, then two swipes exposed both independent clock pages. Camera-level icon placement checked from a screenshot.
+- [ ] Owner acceptance of control dispatch and longer-term wallpaper source persistence.

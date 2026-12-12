@@ -182,10 +182,11 @@ class CapsuleService: Service(), androidx.lifecycle.LifecycleOwner, androidx.sav
     private fun card(n: CapsuleNotice): ActivityCard {
         val hide=CapsuleRuntime.prefs(this).getBoolean("private",false)
         val max=n.progressMax ?: 0
-        return ActivityCard(n.key,if(n.delivery) "${n.app} · Order" else n.app,if(hide) "New notification" else n.title,
+        val clockLabel = n.clockMetric?.let { if(it.countdown) "Timer" else "Stopwatch" }
+        return ActivityCard(n.key,clockLabel ?: if(n.delivery) "${n.app} · Order" else n.app,if(hide) "New notification" else n.title,
             if(hide) "Content hidden" else n.text + (if(n.delivery && System.currentTimeMillis()-n.updatedAt>300_000) " · Updated ${(System.currentTimeMillis()-n.updatedAt)/60_000}m ago" else ""),n.action,
             if(max>0 && n.progress!=null) (n.progress.toFloat()/max).coerceIn(0f,1f) else null,
-            if(n.timer && n.countdown) n.whenMs else null,if(n.timer && !n.countdown) n.whenMs else null,icon=n.icon,actions=n.actions,activity=n.activity)
+            if(n.timer && n.countdown) n.whenMs else null,if(n.timer && !n.countdown) n.whenMs else null,icon=n.icon,actions=n.actions,activity=n.activity,clockMetric=n.clockMetric)
     }
     private fun cards(): List<ActivityCard> = buildList {
         val prefs=CapsuleRuntime.prefs(this@CapsuleService)
@@ -277,7 +278,7 @@ class CapsuleService: Service(), androidx.lifecycle.LifecycleOwner, androidx.sav
             camera.offset(0f,maxOf(0f,bar+4.dp()-camera.top))
         }
         val minMargin=8.dp()
-        val compactWidth=if(card.kind=="idle" && !nowRetracting()) (camera.width()+8.dp()).roundToInt() else maxOf(if(transient!=null || nowRetracting()) 212.dp() else 134.dp(),(camera.width()+88.dp()).toInt()).coerceAtMost(screen.width()-2*minMargin)
+        val compactWidth=if(card.kind=="idle" && !nowRetracting()) (camera.width()+8.dp()).roundToInt() else maxOf(if(transient!=null || nowRetracting()) 212.dp() else 158.dp(),(camera.width()+112.dp()).toInt()).coerceAtMost(screen.width()-2*minMargin)
         val hitHeight=maxOf(48.dp(),camera.height().roundToInt()+8.dp())
         val left=(camera.centerX()-compactWidth/2).roundToInt().coerceIn(minMargin,maxOf(minMargin,screen.width()-compactWidth-minMargin))
         val top=(camera.centerY()-hitHeight/2).roundToInt().coerceAtLeast(0)
