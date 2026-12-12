@@ -135,6 +135,24 @@ BoringLauncher requests permissions **strictly opt-in** when you enable the corr
 
 ---
 
+## Device Compatibility & Community Testing
+
+How does BoringLauncher work on your phone? [Share a report on GitHub Issues](https://github.com/susobhandashpro/BoringLauncher/issues/new). We welcome successful results and bug reports alike. Copy the template below and fill in whichever parts you tested.
+
+```text
+Device model, Android version and BoringLauncher build:
+Launcher mode (Regular or Minimal) and whether Focus was active:
+Relevant permissions granted or denied (e.g. Notification Access, Display over other apps):
+BoringLauncher Accessibility service (enabled or disabled):
+GPay or other banking app — app name, feature used and any warning or block:
+Status Pill — app or notification provider, activity and what the pill displayed:
+Backup and restore — source and destination devices, what transferred and what was missing:
+```
+
+If something went wrong, include the steps to reproduce it and what you expected to happen. Keep account details, transaction information, notification contents and backup files private.
+
+---
+
 ## Build Your Own Signed Release APK
 
 > **GitHub Actions status:** The workflow at [`.github/workflows/release.yml`](./.github/workflows/release.yml) is **not configured yet** to run automated/signed public releases, though it will be configured soon. In the meantime, anyone can clone the repository, generate their own signing keystore, and build a GPay-safe signed Release APK locally in a few minutes.
