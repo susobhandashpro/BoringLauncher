@@ -750,3 +750,5 @@ References inspected visually:
 ## Community testing documentation
 
 - [x] Added the README compatibility report template covering device and Android version, launcher mode, permissions, Accessibility, banking apps, Status Pill providers and cross-device restore.
+
+- [x] Added the owner’s tagline as the opening README heading.

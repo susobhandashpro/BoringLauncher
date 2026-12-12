@@ -1,3 +1,5 @@
+# **I was bored, so I built a launcher. Then I got carried away.**
+
 # BoringLauncher
 
 A **100% offline, privacy-focused Android 14+ (API 34+) launcher** built in Kotlin & Jetpack Compose — bringing together the best ideas from launchers across the market into one cohesive, zero-network app.
