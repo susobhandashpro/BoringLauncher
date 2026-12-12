@@ -713,3 +713,12 @@ References inspected visually:
 - [ ] Camera-strip downward drag-open: still cancelled on checked phone despite scoped gesture exclusion; tap expansion works. Do not mark this requirement accepted.
 - [ ] Owner motion/visual acceptance, transport action dispatch, external timer/delivery/notification scenarios, text scaling/reduced effects/other phones and Focus regression. Telemetry not tested this session.
 - Final artifact/signer/hash/frame sample and exact check scope: docs/PHASE-LOG.md, Build29 entry. No unit/lint execution.
+
+## Owner follow-up — 2026-12-12 (release held)
+
+- Camera-level two-second lateral event previews, slightly taller silhouette, upward pending-icon rotation, default notification tap, on-demand detail and activity-specific compact controls. Preserve artwork and media transport. Suppress overlays in immersive use and avoid competing heads-up previews.
+- Keep drawer/folder rendering stable, preserve the selected wallpaper source across system wallpaper changes, and address Next Wallpaper flashes.
+- Compact Time/Opens rankings, explain hourly totals and daily totals, identify missing coverage. Physical-device acceptance pending. Hold release packaging for owner review.
+
+- [x] Build 30 source changes above packaged as signed 0.9.11 and installed in place on Pixel 6a at owner request.
+- [ ] Owner device review of pill and calls, fullscreen behavior, wallpaper transitions and Usage Insights.

@@ -152,10 +152,11 @@ class WallpaperEngine(
     // Called only under applyMutex, after both image and palette have finished updating.
     private fun publishFrostedSnapshot() {
         val previous = _frostedSnapshot.value
-        _frostedSnapshot.value = FrostedWallpaperSnapshot(
-            previous.revision + 1L, _frostedBackdrop.value, _wallpaperAmbientColors.value,
+        val next = FrostedWallpaperSnapshot(
+            previous.revision, _frostedBackdrop.value, _wallpaperAmbientColors.value,
             lightMaterialBackdrop, darkMaterialBackdrop, materialScrimAlpha
         )
+        if (next != previous) _frostedSnapshot.value = next.copy(revision = previous.revision + 1)
     }
 
     private var materialScrimAlpha = 0f
@@ -885,13 +886,7 @@ class WallpaperEngine(
                         if (currentSystemId > 0) {
                             lastAppliedWallpaperId = currentSystemId
                         }
-                        if (prefs.wallpaperSourceMode != WallpaperSourceMode.MANUAL || prefs.wallpaperEngineEnabled) {
-                            preferencesRepository.resetWallpaperToManual(currentSystemId)
-                            WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME)
-                            lastScheduleSignature = "DISABLED"
-                        } else if (currentSystemId > 0) {
-                            preferencesRepository.updateWallpaperLastSystemId(currentSystemId)
-                        }
+                        if (currentSystemId > 0) preferencesRepository.updateWallpaperLastSystemId(currentSystemId)
 
                         updateAmbientColorsFrom(
                             runCatching { wm.getWallpaperColors(WallpaperManager.FLAG_SYSTEM) }.getOrNull()

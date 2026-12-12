@@ -210,3 +210,9 @@ The compact silhouette follows the actual camera cutout path, with icons beside 
 The camera head and detail card have no connecting strip. Panel-local open/close timing is460/360ms with at least220ms partial settling, independent of the phone's global0.5x setting; global settings are unchanged. Reduced Effects and disabled animation still snap. Stable native hosts avoid OS resizing each rendered frame; outside tap, head toggle, chevron and deliberate upward swipe close the panel. Closed detail host is invisible/non-touchable, and Minimal/Focus gating removes both windows.
 
 Pill-only Pixel6a checks: camera alignment, charging/music composition, tap expansion, outside dismissal, head toggle, chevron collapse and upward panel swipe were exercised. Camera-strip downward drag remains unreliable: Android cancelled the stream; scoped gesture exclusion did not establish reliable drag-open. Tap expansion remains available. This is an explicit unresolved interaction, not premium-motion acceptance. External delivery/timer/notification actions, all themes/text sizes, Reduced Effects, other phones and telemetry remain unverified in this session. No unit tests/lint or data clearing. See the phase log for final package and phone evidence.
+
+## v0.9.11 Build 30 (2026-12-12)
+
+Camera-level event previews and rotating app icons, notification tap actions, and compact activity controls. Home overlay transitions use content-layer blur. External wallpaper changes preserve the selected rotation source. Usage Insights has tighter rankings and labels for hourly and daily totals.
+
+Signed release installed in place over Build 29 on the Pixel 6a. Package version verified. Functional and visual testing is pending owner review.

@@ -12,10 +12,10 @@ import androidx.core.content.ContextCompat
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 
-data class CapsulePolicy(val allowed: Boolean = false, val reducedEffects: Boolean = false, val stopwatchMs: Long? = null)
+data class CapsulePolicy(val allowed: Boolean = false, val reducedEffects: Boolean = false, val stopwatchMs: Long? = null, val stopwatchRunning:Boolean=false)
 data class CapsuleNotice(val key: String, val pkg: String, val app: String, val title: String, val text: String,
     val whenMs: Long, val ongoing: Boolean, val timer: Boolean, val countdown: Boolean,
-    val progress: Int?, val progressMax: Int?, val action: PendingIntent?, val updatedAt: Long = System.currentTimeMillis(), val icon:android.graphics.Bitmap?=null, val actions:List<CapsuleAction> = emptyList()) {
+    val progress: Int?, val progressMax: Int?, val action: PendingIntent?, val updatedAt: Long = System.currentTimeMillis(), val icon:android.graphics.Bitmap?=null, val actions:List<CapsuleAction> = emptyList(), val activity:String?=null) {
     private val deliverySource get() = pkg in setOf("com.application.zomato", "in.swiggy.android", "in.swiggy.android.instamart", "com.swiggy.android", "com.swiggy.instamart", "com.grofers.customerapp", "com.blinkit.customerapp")
     val delivery get() = deliverySource && (ongoing || (progressMax ?: 0)>0 || Regex("out for delivery|arriving|preparing your|order has|order is|picked up|on the way|delivered|order cancelled",RegexOption.IGNORE_CASE).containsMatchIn("$title $text"))
     val terminalDelivery get() = delivery && Regex("order (has been |is )?delivered|successfully delivered|delivery completed|order cancelled|order canceled",RegexOption.IGNORE_CASE).containsMatchIn("$title $text")
@@ -25,6 +25,7 @@ data class NoticeEvent(val notice: CapsuleNotice, val alert: Boolean)
 
 /** Host-supplied policy and Android adapters; no launcher class references. */
 object CapsuleRuntime {
+    var stopwatchControl: ((lap:Boolean)->Unit)? = null
     val hostRevision=MutableStateFlow(0L)
     private var accessibility=java.lang.ref.WeakReference<android.accessibilityservice.AccessibilityService>(null)
     fun attachAccessibility(service:android.accessibilityservice.AccessibilityService) { accessibility=java.lang.ref.WeakReference(service); hostRevision.value++ }
@@ -66,10 +67,17 @@ object CapsuleRuntime {
             if(e.containsKey(Notification.EXTRA_PROGRESS)) e.getInt(Notification.EXTRA_PROGRESS) else null,
             if(e.containsKey(Notification.EXTRA_PROGRESS_MAX)) e.getInt(Notification.EXTRA_PROGRESS_MAX) else null,n.contentIntent,
             icon=sourceIcon(context,sbn.packageName),
+            activity=when {
+                n.category == Notification.CATEGORY_CALL -> "call"
+                n.flags and Notification.FLAG_ONGOING_EVENT != 0 && n.category != Notification.CATEGORY_TRANSPORT && Regex("\\b(recording|recorder)\\b",RegexOption.IGNORE_CASE).containsMatchIn("$app $title") -> "recording"
+                else -> null
+            },
             actions=n.actions.orEmpty().filter { it.actionIntent!=null && it.remoteInputs.isNullOrEmpty() }.take(3).map { a -> CapsuleAction(a.title.toString(),a.actionIntent,runCatching { a.getIcon()?.loadDrawable(sourceContext)?.let { it.toBitmap(48,48) } }.getOrNull()) })
         val previous = notices.value[sbn.key]
         notices.value = (notices.value + (sbn.key to notice)).entries.sortedByDescending { it.value.updatedAt }.take(60).associate { it.toPair() }
-        if(alert && previous?.signature != notice.signature) events.tryEmit(NoticeEvent(notice,true))
+        val liveUpdate = notice.activity != null || notice.timer
+        val changed = if(liveUpdate) previous == null || previous.activity != notice.activity || previous.whenMs != notice.whenMs else previous?.signature != notice.signature
+        if(alert && changed) events.tryEmit(NoticeEvent(notice,true))
     }
     fun removed(key: String) { notices.value = notices.value - key }
     fun clearNotices() { notices.value = emptyMap() }

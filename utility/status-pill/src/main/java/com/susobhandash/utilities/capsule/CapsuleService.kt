@@ -29,6 +29,16 @@ class CapsuleService: Service(), androidx.lifecycle.LifecycleOwner, androidx.sav
     private var expanded = false
     private var manual = false
     private var index = 0
+    private var immersive = false
+    private var rotatedAt = 0L
+    private var selectedId: String? = null
+    private val cameraAvailability = object : android.hardware.camera2.CameraManager.AvailabilityCallback() {
+        private val available = mutableSetOf<String>()
+        override fun onCameraAvailable(cameraId:String) { available.add(cameraId) }
+        override fun onCameraUnavailable(cameraId:String) {
+            if(available.remove(cameraId)) preview(ActivityCard("camera","Camera","Camera busy","",activity="camera"))
+        }
+    }
     private var transient: ActivityCard? = null
     private var lastPreviewAt = 0L
     private var queued: ActivityCard? = null
@@ -40,7 +50,7 @@ class CapsuleService: Service(), androidx.lifecycle.LifecycleOwner, androidx.sav
     private var sessionManager: MediaSessionManager? = null
     private var mediaTitle = ""
     private var suppressed = true
-    private val collapse = Runnable { if(!manual) { expanded = false; transient = null; redraw() } }
+    private val collapse = Runnable { if(!manual) { expanded = false; transient = null; redraw(); handler.postDelayed({ redraw() },410) } }
     private val drain = Runnable { val card=queued; queued=null; if(card!=null && !manual) preview(card) }
     private val mediaCallback = object: MediaController.Callback() {
         override fun onMetadataChanged(metadata: MediaMetadata?) { onMediaChanged() }
@@ -81,6 +91,7 @@ class CapsuleService: Service(), androidx.lifecycle.LifecycleOwner, androidx.sav
         ContextCompat.registerReceiver(this,receiver,IntentFilter().apply {
             addAction(Intent.ACTION_BATTERY_CHANGED); addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_USER_PRESENT); addAction(Intent.ACTION_CONFIGURATION_CHANGED)
         },ContextCompat.RECEIVER_NOT_EXPORTED)
+        runCatching { getSystemService(android.hardware.camera2.CameraManager::class.java).registerAvailabilityCallback(cameraAvailability,handler) }
         scope.launch { CapsuleRuntime.policy.collectLatest { p ->
             if(!p.allowed) { handler.removeCallbacks(collapse); handler.removeCallbacks(drain); queued=null; transient=null; expanded=false; manual=false; removePill() }
             suppressed = !p.allowed
@@ -90,9 +101,15 @@ class CapsuleService: Service(), androidx.lifecycle.LifecycleOwner, androidx.sav
             val n=event.notice
             val prefs=CapsuleRuntime.prefs(this@CapsuleService)
             if(!prefs.getBoolean("notifications",true) || n.pkg in prefs.getStringSet("blocked",emptySet()).orEmpty()) return@collect
-            if(n.timer || n.delivery || !n.ongoing) preview(card(n))
+            if(n.activity!=null || n.timer || n.delivery || !n.ongoing) preview(card(n))
         } }
-        scope.launch { CapsuleRuntime.notices.collect { redraw() } }
+        scope.launch { CapsuleRuntime.notices.collect { notices ->
+            val current = transient
+            if(current?.kind in setOf("notification","order","recording","call","timer") && current != null && current.id !in notices.keys) transient=null
+            val waiting=queued
+            if(waiting?.kind in setOf("notification","order","recording","call","timer") && waiting != null && waiting.id !in notices.keys) queued=null
+            redraw()
+        } }
         scope.launch { CapsuleRuntime.appearance.collect { redraw() } }
         scope.launch { CapsuleRuntime.hostRevision.collect { redraw() } }
         scope.launch {
@@ -100,7 +117,7 @@ class CapsuleService: Service(), androidx.lifecycle.LifecycleOwner, androidx.sav
                 if(!CapsuleRuntime.canRender(this@CapsuleService)) { stopSelf(); break }
                 if(getSystemService(PowerManager::class.java).isInteractive) { syncMedia(); redraw() }
                 else removePill()
-                delay(if(expanded && allowed()) 1000 else 5000)
+                delay(if(allowed() && !immersive) 1000 else 5000)
             }
         }
     }
@@ -137,13 +154,13 @@ class CapsuleService: Service(), androidx.lifecycle.LifecycleOwner, androidx.sav
         CapsuleRuntime.enabled(this) && CapsuleRuntime.canRender(this) &&
         getSystemService(PowerManager::class.java).isInteractive && !getSystemService(KeyguardManager::class.java).isKeyguardLocked
     private fun preview(card: ActivityCard) {
-        if(!allowed()) return
+        if(!allowed() || immersive) return
         if(getSystemService(NotificationManager::class.java).currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL) return
         if(manual) return
         val now=SystemClock.uptimeMillis()
         // Keep one most-recent pending event; bursts cannot continually extend an open preview.
         if(now-lastPreviewAt < 5000) { queued=card; handler.removeCallbacks(drain); handler.postDelayed(drain,5000-(now-lastPreviewAt)); return }
-        lastPreviewAt=now; transient=card; releaseVelocity=0f; expanded=true
+        lastPreviewAt=now; transient=card; releaseVelocity=0f; expanded=false
         handler.removeCallbacks(collapse); handler.postDelayed(collapse,2000); redraw()
     }
     private fun card(n: CapsuleNotice): ActivityCard {
@@ -152,22 +169,22 @@ class CapsuleService: Service(), androidx.lifecycle.LifecycleOwner, androidx.sav
         return ActivityCard(n.key,if(n.delivery) "${n.app} · Order" else n.app,if(hide) "New notification" else n.title,
             if(hide) "Content hidden" else n.text + (if(n.delivery && System.currentTimeMillis()-n.updatedAt>300_000) " · Updated ${(System.currentTimeMillis()-n.updatedAt)/60_000}m ago" else ""),n.action,
             if(max>0 && n.progress!=null) (n.progress.toFloat()/max).coerceIn(0f,1f) else null,
-            if(n.timer && n.countdown) n.whenMs else null,if(n.timer && !n.countdown) n.whenMs else null,icon=n.icon,actions=n.actions)
+            if(n.timer && n.countdown) n.whenMs else null,if(n.timer && !n.countdown) n.whenMs else null,icon=n.icon,actions=n.actions,activity=n.activity)
     }
     private fun cards(): List<ActivityCard> = buildList {
         val prefs=CapsuleRuntime.prefs(this@CapsuleService)
         val blocked=prefs.getStringSet("blocked",emptySet()).orEmpty()
         val all=CapsuleRuntime.notices.value.values.filter { it.pkg !in blocked && prefs.getBoolean("notifications",true) }
-        all.filter { !it.terminalDelivery && (if(it.timer) !it.countdown || it.whenMs>System.currentTimeMillis() else it.delivery && System.currentTimeMillis()-it.updatedAt < 6*3_600_000L) }.sortedByDescending { it.updatedAt }.forEach { add(card(it)) }
+        all.filter { it.activity != null }.forEach { add(card(it)) }
+        all.filter { it.activity == null && !it.terminalDelivery && (if(it.timer) !it.countdown || it.whenMs>System.currentTimeMillis() else it.delivery && System.currentTimeMillis()-it.updatedAt < 6*3_600_000L) }.sortedByDescending { it.updatedAt }.forEach { add(card(it)) }
         controller?.let { c ->
             val state=c.playbackState?.state
             if(state==PlaybackState.STATE_PLAYING || state==PlaybackState.STATE_PAUSED) add(ActivityCard("media","Music",c.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: "Media playback",
                 c.metadata?.getString(MediaMetadata.METADATA_KEY_ARTIST).orEmpty(),c.sessionActivity,media=true,icon=appIcon(c.packageName),artwork=mediaArt,
                 playing=state==PlaybackState.STATE_PLAYING,mediaPosition=mediaPosition(c),mediaDuration=c.metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L,mediaActions=c.playbackState?.actions ?: 0L))
         }
-        if(charging) add(ActivityCard("charge","Charging","$level%",batteryDetail))
-        CapsuleRuntime.policy.value.stopwatchMs?.let { add(ActivityCard("stopwatch","Stopwatch",formatTime(it),"Running stopwatch")) }
-        all.filter { !it.timer && !it.delivery && !it.ongoing }.sortedByDescending { it.updatedAt }.take(5).forEach { add(card(it)) }
+        CapsuleRuntime.policy.value.stopwatchMs?.let { add(ActivityCard("stopwatch","Stopwatch",formatTime(it),"Stopwatch",playing=CapsuleRuntime.policy.value.stopwatchRunning)) }
+        all.filter { it.activity == null && !it.timer && !it.delivery && !it.ongoing }.sortedByDescending { it.updatedAt }.forEach { add(card(it)) }
     }
     private val life=androidx.lifecycle.LifecycleRegistry(this)
     override val lifecycle:androidx.lifecycle.Lifecycle get()=life
@@ -198,6 +215,7 @@ class CapsuleService: Service(), androidx.lifecycle.LifecycleOwner, androidx.sav
         val duration=c.metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0
         return if(duration>0) raw.coerceAtMost(duration) else raw
     }
+    private fun nowRetracting() = SystemClock.uptimeMillis() - lastPreviewAt in 2000L..2400L
     private fun measure(card:ActivityCard):CapsuleGeometry {
         val metrics=wm.maximumWindowMetrics
         val screen=metrics.bounds
@@ -223,14 +241,14 @@ class CapsuleService: Service(), androidx.lifecycle.LifecycleOwner, androidx.sav
             camera.offset(0f,maxOf(0f,bar+4.dp()-camera.top))
         }
         val minMargin=8.dp()
-        val compactWidth=if(card.kind=="idle") (camera.width()+8.dp()).roundToInt() else maxOf(132.dp(),(camera.width()+88.dp()).toInt()).coerceAtMost(screen.width()-2*minMargin)
-        val hitHeight=maxOf(48.dp(),camera.height().roundToInt())
+        val compactWidth=if(card.kind=="idle" && !nowRetracting()) (camera.width()+8.dp()).roundToInt() else maxOf(if(transient!=null || nowRetracting()) 212.dp() else 134.dp(),(camera.width()+88.dp()).toInt()).coerceAtMost(screen.width()-2*minMargin)
+        val hitHeight=maxOf(48.dp(),camera.height().roundToInt()+8.dp())
         val left=(camera.centerX()-compactWidth/2).roundToInt().coerceIn(minMargin,maxOf(minMargin,screen.width()-compactWidth-minMargin))
         val top=(camera.centerY()-hitHeight/2).roundToInt().coerceAtLeast(0)
         val panelWidth=minOf(360.dp(),screen.width()-24.dp())
         val panelLeft=(camera.centerX()-panelWidth/2).roundToInt().coerceIn(12.dp(),maxOf(12.dp(),screen.width()-panelWidth-12.dp()))
         val extra=(maxOf(resources.configuration.fontScale*CapsuleRuntime.appearance.value.fontScale,1f)-1f)*80.dp()
-        val body=when(card.kind) { "music"->if(card.mediaDuration>0) 194.dp() else 158.dp(); "battery"->142.dp()+(if(cards().size>1) 36.dp() else 0); "timer"->138.dp()+(if(cards().size>1 || card.action!=null) 36.dp() else 0); "order"->144.dp()+(if(cards().size>1 || card.action!=null) 36.dp() else 0); else->if(card.actions.isEmpty()) 140.dp() else 188.dp() }
+        val body = if(card.media) 192.dp() else 76.dp()
         val safe=metrics.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.statusBars())
         val bodyTop=maxOf(camera.height()+8.dp(),safe.top-camera.top+8.dp())
         val panelHeight=(camera.top-top+bodyTop+body+extra).roundToInt().coerceAtMost(screen.height()-top-24.dp())
@@ -268,7 +286,7 @@ class CapsuleService: Service(), androidx.lifecycle.LifecycleOwner, androidx.sav
     }
     @androidx.compose.runtime.Composable
     private fun Present(scene:CapsuleScene) {
-        CapsuleContent(scene,onToggle={toggle()},onCollapse={collapseManual()},onPrevious={switch(-1)},onNext={switch(1)},onOpen={selectedAction()},
+        CapsuleContent(scene,onToggle={tapHead()},onCollapse={collapseManual()},onPrevious={switch(-1)},onNext={switch(1)},onOpen={selectedAction()},
             onMedia={mediaControl(it)},onAction={openSource(it.intent)},onEngage={if(expanded){manual=true;handler.removeCallbacks(collapse)}},
             onProgress={currentProgress=it},onSettled={value -> if(!value && !expanded && dragProgress==null) positionHost(true)},
             onDragStart={startDrag(scene.largeHost)},onDrag={x,y -> drag(x,y)},onDragEnd={v,c -> endDrag(v,c)})
@@ -295,13 +313,45 @@ class CapsuleService: Service(), androidx.lifecycle.LifecycleOwner, androidx.sav
             transient=null;queued=null;manual=false;expanded=false;dragProgress=null
             handler.removeCallbacks(collapse);handler.removeCallbacks(drain);removePill();return
         }
+        view?.rootWindowInsets?.let { insets ->
+            immersive = !insets.isVisible(WindowInsets.Type.statusBars())
+            if(immersive) { queued=null; transient=null; manual=false; expanded=false; dragProgress=null }
+        }
         val targetContext=CapsuleRuntime.accessibilityHost(this) ?: this
         if(renderContext!==targetContext){removePill();renderContext=targetContext;wm=targetContext.getSystemService(WindowManager::class.java)}
-        val activities=cards();index=index.coerceIn(0,maxOf(0,activities.lastIndex))
-        val selected=transient ?: activities.getOrNull(index) ?: ActivityCard("idle","Activities","No active activities","")
+        val activities = cards()
+        val idle = ActivityCard("idle","Activities","No active activities","")
+        val previous = activities.indexOfFirst { it.id == selectedId }
+        index = if(previous >= 0) previous else index.coerceIn(0,maxOf(0,activities.lastIndex))
+        val now = SystemClock.uptimeMillis()
+        val pending = activities.filter { it.kind == "notification" }.distinctBy { it.icon ?: it.label }
+        val live = activities.filter { it.kind != "notification" }
+        val rotation = live + pending.takeIf { it.size > 1 }.orEmpty()
+        if(!immersive && !expanded && dragProgress == null && transient == null && rotation.isNotEmpty()) {
+            val current = rotation.indexOfFirst { it.id == selectedId }
+            val next = when {
+                current < 0 -> 0
+                now - rotatedAt >= 2600 -> (current + 1) % rotation.size
+                else -> current
+            }
+            if(current != next) rotatedAt = now
+            index = activities.indexOfFirst { it.id == rotation[next].id }
+        }
+        if(transient != null) activities.indexOfFirst { it.id == transient?.id }.takeIf { it>=0 }?.let { index=it }
+        val selected = transient ?: if(expanded || dragProgress != null || rotation.isNotEmpty()) activities.getOrNull(index) ?: idle else idle
+        if(selected.id != "idle") selectedId = selected.id
         geometry=measure(selected)
         if(view==null) {
             val root=newRoot();view=root;params=windowParams(false);positionHost(false)
+            root.setOnApplyWindowInsetsListener { _, insets ->
+                val hidden = !insets.isVisible(WindowInsets.Type.statusBars())
+                if(hidden != immersive) {
+                    immersive = hidden
+                    if(hidden) { queued=null; transient=null; manual=false; expanded=false; dragProgress=null }
+                    handler.post { redraw() }
+                }
+                insets
+            }
             root.inputHandler=object:View.OnTouchListener {
                 var downX=0f;var downY=0f;var lastX=0f;var lastY=0f;var moving=false
                 var tracker:android.view.VelocityTracker?=null
@@ -321,7 +371,8 @@ class CapsuleService: Service(), androidx.lifecycle.LifecycleOwner, androidx.sav
                                 drag(e.rawX-downX-dragX,e.rawY-downY-dragY)
                                 endDrag(if(e.actionMasked==MotionEvent.ACTION_CANCEL) 0f else tracker?.yVelocity ?: 0f,e.actionMasked==MotionEvent.ACTION_CANCEL)
                             }
-                            else if(e.actionMasked==MotionEvent.ACTION_UP) toggle()
+                            else if(e.actionMasked==MotionEvent.ACTION_UP && e.eventTime-e.downTime>=ViewConfiguration.getLongPressTimeout() && sceneState.value.card.kind in setOf("notification","order")) toggle()
+                            else if(e.actionMasked==MotionEvent.ACTION_UP) tapHead() else if(transient!=null) handler.postDelayed(collapse,2000)
                             tracker?.recycle();tracker=null
                         }
                     }
@@ -331,7 +382,7 @@ class CapsuleService: Service(), androidx.lifecycle.LifecycleOwner, androidx.sav
             root.setContent { Present(sceneState.value) }
             runCatching { wm.addView(root,params) }.onFailure { view=null;stopSelf() }
         }
-        val base=CapsuleScene(selected,activities.size,index,expanded,dragProgress,releaseVelocity,false,geometry,CapsuleRuntime.appearance.value,CapsuleRuntime.policy.value.reducedEffects)
+        val base=CapsuleScene(selected,activities.size,index,expanded,dragProgress,releaseVelocity,false,geometry,CapsuleRuntime.appearance.value,CapsuleRuntime.policy.value.reducedEffects,transient!=null)
         sceneState.value=base
         if(panelView==null) {
             panelState.value=base.copy(largeHost=true)
@@ -347,11 +398,21 @@ class CapsuleService: Service(), androidx.lifecycle.LifecycleOwner, androidx.sav
             runCatching { wm.addView(root,panelParams) }.onFailure { panelView=null;panelParams=null }
         }
         panelState.value=base.copy(largeHost=true)
+        view?.visibility=if(immersive) View.INVISIBLE else View.VISIBLE
+        panelView?.visibility=if(immersive) View.INVISIBLE else View.VISIBLE
         positionHost(panelView!=null)
     }
     private fun removePanel() {
         panelView?.let { it.disposeComposition();runCatching { wm.removeView(it) } }
         panelView=null;panelParams=null;currentProgress=0f
+    }
+    private fun tapHead() {
+        val card = sceneState.value.card
+        if(card.kind == "notification" || card.kind == "order") {
+            card.action?.let { openSource(it); collapseManual(); return }
+        }
+        if(card.kind == "battery" || card.kind == "camera") { collapseManual(); return }
+        toggle()
     }
     private fun toggle() {
         if(SystemClock.uptimeMillis()<ignoreHeadTapUntil) return
@@ -370,14 +431,18 @@ class CapsuleService: Service(), androidx.lifecycle.LifecycleOwner, androidx.sav
     private fun drag(x:Float,y:Float) {
         dragX+=x; dragY+=y
         if(dragAxis==0 && maxOf(abs(dragX),abs(dragY))>3.dp()) dragAxis=if(abs(dragY)>abs(dragX)) 1 else 2
-        if(dragAxis==1) {
+        if(dragAxis==1 && sceneState.value.card.kind !in setOf("battery","camera")) {
             handler.removeCallbacks(collapse); manual=true
             dragProgress=(dragStart+dragY/180.dp()).coerceIn(0f,1f)
             positionHost(true); redraw()
         }
     }
     private fun endDrag(speed:Float,cancel:Boolean) {
-        if(dragProgress==null) { if(!cancel && abs(dragX)>32.dp()) switch(if(dragX<0) 1 else -1); return }
+        if(dragProgress==null) {
+            if(!cancel && abs(dragX)>32.dp()) switch(if(dragX<0) 1 else -1)
+            if(transient!=null && !manual) handler.postDelayed(collapse,2000)
+            return
+        }
         expanded=if(cancel) dragStart>.5f else if(abs(dragY)>48.dp()) dragY>0 else if(abs(speed)>android.view.ViewConfiguration.get(this).scaledMinimumFlingVelocity*2) speed>0 else dragStart>.5f
         manual=expanded; dragProgress=null; transient=null; releaseVelocity=(speed/180.dp()).coerceIn(-4f,4f); redraw()
     }
@@ -400,6 +465,7 @@ class CapsuleService: Service(), androidx.lifecycle.LifecycleOwner, androidx.sav
         }.onFailure { Toast.makeText(this,"This action is no longer available",Toast.LENGTH_SHORT).show() }
     }
     private fun removePill() {
+        immersive=false
         removePanel()
         view?.let { root -> root.disposeComposition(); runCatching { wm.removeView(root) } }
         view=null; params=null; largeHost=false; currentProgress=0f
@@ -408,6 +474,7 @@ class CapsuleService: Service(), androidx.lifecycle.LifecycleOwner, androidx.sav
     private fun Int.dp()=(this*resources.displayMetrics.density).roundToInt()
     override fun onBind(intent:Intent?):IBinder?=null
     override fun onDestroy() {
+        runCatching { getSystemService(android.hardware.camera2.CameraManager::class.java).unregisterAvailabilityCallback(cameraAvailability) }
         handler.removeCallbacksAndMessages(null); scope.cancel(); removePill()
         runCatching { unregisterReceiver(receiver) }; controller?.unregisterCallback(mediaCallback)
         sessionManager?.let { runCatching { it.removeOnActiveSessionsChangedListener(sessionListener) } }

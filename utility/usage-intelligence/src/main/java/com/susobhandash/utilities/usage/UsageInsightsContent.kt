@@ -82,7 +82,7 @@ fun UsageInsightsContent(enabled:Boolean=true,ink:Color=MaterialTheme.colorSchem
             val visits=report.buckets.sumOf { it.visits }
             val zone=ZoneId.systemDefault()
             if(tiny) { Text(if(tab==1) "$visits app visits" else prettyTime(total),fontSize=17.sp,fontWeight=FontWeight.Bold); return@Column }
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState(),enabled=enabled),verticalArrangement=Arrangement.spacedBy(7.dp)) {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState(),enabled=enabled),verticalArrangement=Arrangement.spacedBy(if(tab <= 1) 3.dp else 7.dp)) {
                 when(tab) {
                     0,1 -> {
                         val opens=tab==1
@@ -99,32 +99,35 @@ fun UsageInsightsContent(enabled:Boolean=true,ink:Color=MaterialTheme.colorSchem
                         ranked.take(if(compact) 5 else 10).forEachIndexed { i,(pkg,value) ->
                             val label=remember(pkg) { runCatching { context.packageManager.getApplicationLabel(context.packageManager.getApplicationInfo(pkg,0)).toString() }.getOrDefault(pkg.substringAfterLast('.')) }
                             val activeDays=report.buckets.filter { it.pkg==pkg }.map { Instant.ofEpochMilli(it.hour).atOffset(ZoneOffset.ofTotalSeconds(it.offsetSeconds)).toLocalDate() }.distinct().size
-                            MetricBar(label,if(opens) "$value opens" else prettyTime(value),value.toFloat()/ranked.first().second.coerceAtLeast(1),chartColours[i%chartColours.size],ink)
-                            if(!compact) Text("$activeDays active days",fontSize=10.sp,color=ink.copy(alpha=.6f))
+                            MetricBar(label,"$activeDays" + (if(activeDays == 1) " day" else " days") + " · " + (if(opens) "$value opens" else prettyTime(value)),value.toFloat()/ranked.first().second.coerceAtLeast(1),chartColours[i%chartColours.size],ink)
                         }
                         if(ranked.isEmpty()) Text("No recorded activity for this period",fontSize=12.sp)
                     }
                     2 -> {
                         val hours=LongArray(24)
                         report.buckets.forEach { hours[Instant.ofEpochMilli(it.hour).atOffset(ZoneOffset.ofTotalSeconds(it.offsetSeconds)).hour]+=it.millis }
-                        Text("Your daily rhythm",fontSize=if(compact) 16.sp else 21.sp,fontWeight=FontWeight.Bold)
+                        Text("Foreground time by hour",fontSize=if(compact) 16.sp else 21.sp,fontWeight=FontWeight.Bold)
+                        val peak = hours.indices.maxByOrNull { hours[it] } ?: 0
+                        Text(if(total == 0L) "No recorded foreground time" else "Each bar totals one hour of the day. Peak %02d:00–%02d:00 · %s".format(peak,(peak+1)%24,prettyTime(hours[peak])),fontSize=11.sp)
                         Canvas(Modifier.fillMaxWidth().height(if(compact) 50.dp else 90.dp).semantics { contentDescription="Hourly usage. Highest recorded hour ${hours.indices.maxByOrNull { hours[it] } ?: 0}." }) {
                             val max=hours.max().coerceAtLeast(1); val w=size.width/24
-                            hours.forEachIndexed { h,v -> val c=chartColours[when(h){in 6..11->0;in 12..17->3;in 18..21->1;else->2}]; drawLine(c,Offset((h+.5f)*w,size.height),Offset((h+.5f)*w,size.height-(v.toFloat()/max*size.height).coerceAtLeast(2f)),strokeWidth=w*.58f,cap=StrokeCap.Round) }
+                            hours.forEachIndexed { h,v -> val c=chartColours[when(h){in 6..11->0;in 12..17->1;in 18..21->2;else->3}]; drawLine(c,Offset((h+.5f)*w,size.height),Offset((h+.5f)*w,size.height-(v.toFloat()/max*size.height).coerceAtLeast(2f)),strokeWidth=w*.58f,cap=StrokeCap.Round) }
                         }
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) { listOf("00","06","12","18","24").forEach { Text(it,fontSize=10.sp,color=ink.copy(alpha=.65f)) } }
                         listOf("Morning" to (6..11),"Afternoon" to (12..17),"Evening" to (18..21),"Night" to (0..5)).forEachIndexed { i,(label,range) -> val value=range.sumOf { hours[it] }+if(i==3) hours[22]+hours[23] else 0; MetricBar(label,prettyTime(value),value.toFloat()/total.coerceAtLeast(1),chartColours[i],ink) }
                     }
                     else -> {
-                        Text("Usage over time",fontSize=if(compact) 16.sp else 21.sp,fontWeight=FontWeight.Bold)
+                        Text("Daily foreground time",fontSize=if(compact) 16.sp else 21.sp,fontWeight=FontWeight.Bold)
                         val daily=report.buckets.groupBy { Instant.ofEpochMilli(it.hour).atOffset(ZoneOffset.ofTotalSeconds(it.offsetSeconds)).toLocalDate() }.mapValues { (_,b)->b.sumOf { it.millis } }
                         val values=(days-1 downTo 0).map { daily[LocalDate.now(zone).minusDays(it.toLong())] }
-                        Canvas(Modifier.fillMaxWidth().height(if(compact) 50.dp else 90.dp).semantics { contentDescription="Daily usage chart. ${values.count { it==null }} days have no recorded data." }) {
+                        val recorded = values.count { it != null }
+                        Text("$recorded of $days days with activity · " + prettyTime(total) + " recorded",fontSize=12.sp)
+                        if(recorded > 0) Canvas(Modifier.fillMaxWidth().height(if(compact) 50.dp else 90.dp).semantics { contentDescription="Daily usage chart. ${values.count { it==null }} days have no recorded data." }) {
                             val max=values.filterNotNull().maxOrNull()?.coerceAtLeast(1) ?: 1
                             val w=size.width/values.size
                             values.forEachIndexed { i,v -> drawLine(if(v==null) ink.copy(alpha=.18f) else chartColours[i%chartColours.size],Offset((i+.5f)*w,size.height),Offset((i+.5f)*w,if(v==null) size.height-4.dp.toPx() else size.height-v.toFloat()/max*size.height),strokeWidth=(w*.6f).coerceAtMost(20.dp.toPx()),cap=StrokeCap.Round) }
                         }
-                        Text("Faint marks = no recorded data",fontSize=10.sp,color=ink.copy(alpha=.65f))
+                        Text(if(recorded == 0) "Daily bars appear when usage is recorded" else "Bars run from " + LocalDate.now(zone).minusDays(days.toLong()-1) + " to today. Tallest = " + prettyTime(values.filterNotNull().max()) + ". Faint = no data.",fontSize=10.sp,color=ink.copy(alpha=.65f))
                         val a=week.buckets.sumOf { it.millis }; val b=previous.buckets.sumOf { it.millis }
                         val enough=week.observedMs>=7*86_400_000L-3_600_000 && previous.observedMs>=7*86_400_000L-3_600_000
                         Text(if(!enough) "Building your weekly comparison" else if(b==0L) "No previous-week baseline" else "${if(a>=b) "+" else ""}${((a-b).toDouble()/b*100).roundToInt()}% versus previous week",fontSize=13.sp,fontWeight=FontWeight.SemiBold)
@@ -142,8 +145,8 @@ fun UsageInsightsContent(enabled:Boolean=true,ink:Color=MaterialTheme.colorSchem
 }
 @Composable
 private fun MetricBar(label:String,value:String,fraction:Float,colour:Color,ink:Color) {
-    Column(verticalArrangement=Arrangement.spacedBy(3.dp)) {
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) { Text(label,Modifier.weight(1f),fontSize=11.sp,maxLines=1,overflow=TextOverflow.Ellipsis); Text(value,fontSize=11.sp,fontWeight=FontWeight.SemiBold) }
+    Column(verticalArrangement=Arrangement.spacedBy(1.dp)) {
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) { Text(label,Modifier.weight(1f),fontSize=12.sp,lineHeight=15.sp,maxLines=1,overflow=TextOverflow.Ellipsis); Text(value,fontSize=11.sp,lineHeight=15.sp,maxLines=1,fontWeight=FontWeight.SemiBold) }
         Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(8.dp)).background(ink.copy(alpha=.09f))) { Box(Modifier.fillMaxWidth(fraction.coerceIn(.005f,1f)).fillMaxHeight().background(colour)) }
     }
 }

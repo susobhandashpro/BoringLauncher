@@ -85,20 +85,41 @@ internal fun CapsuleContent(
     MaterialTheme(typography=a.typography) {
       CompositionLocalProvider(LocalContentColor provides if(scene.largeHost) a.ink else Color.White) {
         if(!scene.largeHost) {
-            val h=with(density){g.cameraHeight.toDp()}
-            val cameraX=with(density){(g.cameraLeft+g.cameraWidth/2-g.compactLeft).toDp()}
-            val cameraW=with(density){g.cameraWidth.toDp()}+6.dp
-            Box(Modifier.fillMaxSize().then(gesture)) {
-                Box(Modifier.offset(y=with(density){(g.cameraTop-g.compactTop).toDp()}).fillMaxWidth().height(h).clip(RoundedCornerShape(h/2)).background(Color(0xFF07090D)).clickable(onClick=onToggle)) {
-                    val colour=lerp(Color.White,accent(scene.card,a),.65f)
-                    if(scene.card.kind!="idle") Row(Modifier.offset(x=(cameraX-cameraW/2-40.dp).coerceAtLeast(4.dp)).width(34.dp).height(h),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center) { SourceImage(scene.card,18.dp,colour) }
-                    Box(Modifier.offset(x=cameraX+cameraW/2+4.dp).width((with(density){g.compactWidth.toDp()}-cameraX-cameraW/2-10.dp).coerceAtLeast(0.dp)).height(h),contentAlignment=Alignment.CenterStart) {
-                        when(scene.card.kind) {
-                            "music"->PlaybackGlyph(scene.card.playing,scene.reduced,colour)
-                            "timer"->Text(timerValue(scene.card,now),style=a.typography.labelMedium,fontSize=minOf(a.typography.labelMedium.fontSize.value,h.value/density.fontScale*.62f).sp,maxLines=1)
-                            "battery"->Text(scene.card.title,style=a.typography.labelMedium,fontSize=minOf(a.typography.labelMedium.fontSize.value,h.value/density.fontScale*.62f).sp,fontWeight=FontWeight.SemiBold,maxLines=1)
-                            "order"->Icon(Icons.Rounded.LocalShipping,"Order tracking",Modifier.size(18.dp),tint=colour)
-                            "notification"->Icon(Icons.Rounded.Notifications,"Notification",Modifier.size(17.dp),tint=colour)
+            val card = scene.card
+            val cameraWidth = with(density){ g.cameraWidth.toDp() }
+            val h = with(density){ g.cameraHeight.toDp() } + 6.dp
+            val wide = with(density){ g.compactWidth.toDp() }
+            val target = when {
+                scene.previewing -> wide
+                card.kind == "idle" -> cameraWidth + 8.dp
+                else -> minOf(wide, maxOf(134.dp,cameraWidth + 88.dp))
+            }
+            val width by animateDpAsState(target,tween(if(scene.reduced) 0 else 320,easing=FastOutSlowInEasing),label="Camera pill width")
+            Box(Modifier.fillMaxSize(),contentAlignment=Alignment.TopCenter) {
+                Row(Modifier.offset(y=with(density){(g.cameraTop-g.compactTop).toDp()}-3.dp)
+                    .width(width).height(h).clip(CircleShape).background(Color(0xFF07090D))
+                    .clickable(onClick=onToggle),verticalAlignment=Alignment.CenterVertically) {
+                    val colour=accent(card,a)
+                    Box(Modifier.weight(1f).clip(CircleShape),contentAlignment=Alignment.Center) {
+                        AnimatedContent(targetState=card.id,transitionSpec={
+                            val ms=if(scene.reduced) 0 else 240
+                            (slideInVertically(tween(ms)){it}+fadeIn(tween(ms))).togetherWith(slideOutVertically(tween(ms)){-it}+fadeOut(tween(ms)))
+                        },label="Pending app") { id ->
+                            val source=if(id==card.id) card else cardCache[id]
+                            if(source?.kind=="battery") ChargingGlyph(scene.reduced,colour)
+                            else if(source!=null && source.kind!="idle") SourceImage(source,19.dp,accent(source,a))
+                        }
+                    }
+                    Spacer(Modifier.width(cameraWidth+4.dp))
+                    Box(Modifier.weight(1f),contentAlignment=Alignment.Center) {
+                        when(card.kind) {
+                            "music" -> PlaybackGlyph(card.playing,scene.reduced,colour)
+                            "timer" -> Text(timerValue(card,now),style=a.typography.labelSmall,maxLines=1)
+                            "call" -> Text(if(card.timerStart!=null) timerValue(card,now) else "Call",style=a.typography.labelSmall,maxLines=1)
+                            "recording" -> PlaybackGlyph(true,scene.reduced,Color(0xFFED766C))
+                            "idle" -> Unit
+                            else -> Text(if(card.kind=="battery") card.title else if(card.kind=="camera") "Camera" else card.label,
+                                color=if(card.kind=="battery") colour else Color.White,style=a.typography.labelSmall,maxLines=1,overflow=TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -118,7 +139,7 @@ internal fun CapsuleContent(
                         val sh=(size.height/g.screenHeight*image.height).roundToInt().coerceIn(1,image.height-sy)
                         drawImage(image,srcOffset=IntOffset(sx,sy),srcSize=IntSize(sw,sh),dstSize=IntSize(size.width.toInt(),size.height.toInt()))
                     }
-                    Box(Modifier.padding(top=12.dp)) {
+                    Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
                         AnimatedContent(targetState=scene.card.id,transitionSpec={fadeIn(tween(if(scene.reduced) 0 else 220)).togetherWith(fadeOut(tween(if(scene.reduced) 0 else 160)))},label="activity") { id -> ActivityBody(if(id==scene.card.id) scene.card else cardCache[id] ?: scene.card,scene,now,onOpen,onMedia,onAction,onCollapse,onPrevious,onNext) }
                     }
                 }
@@ -132,14 +153,20 @@ private fun ActivityBody(card:ActivityCard,scene:CapsuleScene,now:Long,onOpen:()
     val a=scene.appearance
     val accent=accent(card,a)
     val ink=a.ink
-    Column(Modifier.padding(horizontal=18.dp).padding(bottom=12.dp),verticalArrangement=Arrangement.spacedBy(9.dp)) {
-        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-            SourceImage(card,if(card.media) 56.dp else 42.dp,accent,preferArtwork=true,onClick=if(card.action!=null) onOpen else null)
-            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
-                Text(if(card.kind=="timer") card.label else if(card.kind=="battery") "Battery" else card.title,style=a.typography.titleMedium,color=ink,maxLines=1,overflow=TextOverflow.Ellipsis,fontWeight=FontWeight.SemiBold)
-                if(card.detail.isNotBlank() && card.kind!="timer" && card.kind!="battery") Text(card.detail,style=a.typography.bodySmall,color=a.secondary,maxLines=if(card.kind=="notification" || card.kind=="order") 2 else 1,overflow=TextOverflow.Ellipsis)
+    val gutter=if(scene.count>1) 32.dp else 14.dp
+    Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
+      Column(Modifier.fillMaxWidth().padding(horizontal=gutter),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth().clickable(enabled=card.action!=null,onClick=onOpen),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)) {
+            SourceImage(card,if(card.media) 44.dp else 32.dp,accent,preferArtwork=card.media)
+            Column(Modifier.weight(1f)) {
+                Text(if(card.kind=="timer" || card.kind=="recording" && card.timerStart!=null) timerValue(card,now) else card.title.ifBlank { card.label },style=a.typography.titleMedium,color=ink,maxLines=1,overflow=TextOverflow.Ellipsis)
+                val subtitle = if(card.kind=="timer" || card.kind=="recording") card.label else card.detail
+                if(subtitle.isNotBlank()) Text(subtitle,style=a.typography.bodySmall,color=a.secondary,maxLines=if(card.media) 1 else 2,overflow=TextOverflow.Ellipsis)
             }
-            IconButton(onClick=onCollapse,modifier=Modifier.size(36.dp)) { Icon(Icons.Rounded.KeyboardArrowUp,"Collapse",tint=a.secondary) }
+            if(card.id=="stopwatch") {
+                IconButton(onClick={CapsuleRuntime.stopwatchControl?.invoke(true)}) { Icon(Icons.Rounded.Flag,"Record lap") }
+                IconButton(onClick={CapsuleRuntime.stopwatchControl?.invoke(false)}) { Icon(if(card.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,if(card.playing) "Pause" else "Resume") }
+            } else if(card.kind=="timer" || card.kind=="recording") RealActions(card,onAction,accent,ink)
         }
         when(card.kind) {
             "music" -> {
@@ -158,37 +185,13 @@ private fun ActivityBody(card:ActivityCard,scene:CapsuleScene,now:Long,onOpen:()
                     IconButton(onClick={onMedia(1)},enabled=card.mediaActions and PlaybackState.ACTION_SKIP_TO_NEXT!=0L) { Icon(Icons.Rounded.SkipNext,"Next track",Modifier.size(28.dp),tint=ink.copy(alpha=if(card.mediaActions and PlaybackState.ACTION_SKIP_TO_NEXT!=0L) 1f else .3f)) }
                 }
             }
-            "battery" -> {
-                val level=card.title.filter { it.isDigit() }.toIntOrNull() ?: 0
-                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-                    Text(card.title,style=a.typography.displaySmall,color=ink,fontWeight=FontWeight.SemiBold)
-                    Icon(Icons.Rounded.Bolt,"Charging",Modifier.size(28.dp),tint=accent)
-                    Spacer(Modifier.weight(1f))
-                    Text(card.detail,style=a.typography.labelSmall,color=a.secondary,maxLines=2)
-                }
-                LinearProgressIndicator(progress={level/100f},modifier=Modifier.fillMaxWidth().height(6.dp),color=accent,trackColor=ink.copy(alpha=.1f),gapSize=0.dp)
-            }
-            "timer" -> {
-                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
-                    Text(timerValue(card,now),style=a.typography.displaySmall,color=ink,fontWeight=FontWeight.Medium)
-                    RealActions(card,onAction,accent,ink)
-                }
-            }
-            "order" -> {
-                val eta=remember(card.title,card.detail) { Regex("\\b\\d{1,3}\\s?(?:min|mins|minutes)\\b",RegexOption.IGNORE_CASE).find("${card.title} ${card.detail}")?.value }
-                if(eta!=null) Text(eta,style=a.typography.headlineMedium,fontWeight=FontWeight.SemiBold,color=ink)
-                card.progress?.let { progress -> LinearProgressIndicator(progress={progress.coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth().height(6.dp),color=accent,trackColor=ink.copy(alpha=.1f),gapSize=0.dp) }
-            }
-            else -> if(card.actions.isNotEmpty()) RealActions(card,onAction,accent,ink)
+            else -> Unit
         }
-        if(!card.media) Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.End) {
-            if(scene.count>1) {
-                IconButton(onClick=onPrevious,modifier=Modifier.size(32.dp)) { Icon(Icons.Rounded.ChevronLeft,"Previous activity",tint=a.secondary) }
-                repeat(scene.count.coerceAtMost(6)) { i -> Box(Modifier.padding(3.dp).size(if(i==scene.index) 6.dp else 4.dp).background(if(i==scene.index) accent else ink.copy(alpha=.2f),CircleShape)) }
-                IconButton(onClick=onNext,modifier=Modifier.size(32.dp)) { Icon(Icons.Rounded.ChevronRight,"Next activity",tint=a.secondary) }
-            }
-            if(card.action!=null) IconButton(onClick=onOpen,modifier=Modifier.size(36.dp)) { Icon(Icons.Rounded.OpenInNew,"Open ${card.label}",Modifier.size(19.dp),tint=ink) }
-        }
+      }
+      if(scene.count>1) {
+          IconButton(onClick=onPrevious,modifier=Modifier.align(Alignment.CenterStart).width(32.dp)) { Icon(Icons.Rounded.ChevronLeft,"Previous activity",tint=a.secondary) }
+          IconButton(onClick=onNext,modifier=Modifier.align(Alignment.CenterEnd).width(32.dp)) { Icon(Icons.Rounded.ChevronRight,"Next activity",tint=a.secondary) }
+      }
     }
 }
 @Composable
@@ -196,7 +199,7 @@ private fun RealActions(card:ActivityCard,onAction:(CapsuleAction)->Unit,accent:
     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) { card.actions.take(2).forEach { action ->
         FilledTonalIconButton(onClick={onAction(action)},colors=IconButtonDefaults.filledTonalIconButtonColors(containerColor=accent.copy(alpha=.18f),contentColor=ink)) {
             if(action.icon!=null) Image(action.icon.asImageBitmap(),action.title,Modifier.size(22.dp),colorFilter=androidx.compose.ui.graphics.ColorFilter.tint(ink))
-            else Icon(when { action.title.contains("pause",true)->Icons.Rounded.Pause;action.title.contains("play",true)||action.title.contains("resume",true)->Icons.Rounded.PlayArrow;action.title.contains("stop",true)||action.title.contains("cancel",true)->Icons.Rounded.Stop;else->Icons.Rounded.OpenInNew },action.title)
+            else Icon(when { action.title.contains("pause",true)->Icons.Rounded.Pause;action.title.contains("play",true)||action.title.contains("resume",true)->Icons.Rounded.PlayArrow;action.title.contains("stop",true)||action.title.contains("cancel",true)->Icons.Rounded.Stop;action.title.contains("lap",true)->Icons.Rounded.Flag;else->Icons.Rounded.MoreHoriz },action.title)
         }
     } }
 }
@@ -205,7 +208,19 @@ private fun SourceImage(card:ActivityCard,size:Dp,accent:Color,preferArtwork:Boo
     val bitmap=if(preferArtwork) card.artwork ?: card.icon else card.icon
     Box(Modifier.size(size).clip(RoundedCornerShape(if(preferArtwork) 14.dp else 5.dp)).background(accent.copy(alpha=if(preferArtwork) .16f else 0f)).clickable(enabled=onClick!=null){onClick?.invoke()},contentAlignment=Alignment.Center) {
         if(bitmap!=null) Image(bitmap.asImageBitmap(),card.label,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
-        else Icon(when(card.kind){"music"->Icons.Rounded.MusicNote;"battery"->Icons.Rounded.BatteryChargingFull;"timer"->Icons.Rounded.Timer;"order"->Icons.Rounded.LocalShipping;"idle"->Icons.Rounded.Apps;else->Icons.Rounded.Notifications},card.label,Modifier.size(if(preferArtwork) size*.58f else size),tint=accent)
+        else Icon(when(card.kind){"music"->Icons.Rounded.MusicNote;"battery"->Icons.Rounded.BatteryChargingFull;"timer"->Icons.Rounded.Timer;"order"->Icons.Rounded.LocalShipping;"call"->Icons.Rounded.Call;"camera"->Icons.Rounded.CameraAlt;"recording"->Icons.Rounded.Mic;"idle"->Icons.Rounded.Apps;else->Icons.Rounded.Notifications},card.label,Modifier.size(if(preferArtwork) size*.58f else size),tint=accent)
+    }
+}
+@Composable
+private fun ChargingGlyph(reduced:Boolean,colour:Color) {
+    val fill = remember { Animatable(0f) }
+    LaunchedEffect(reduced) {
+        if(reduced) fill.snapTo(1f) else fill.animateTo(1f,tween(850,easing=FastOutSlowInEasing))
+    }
+    Box(Modifier.size(24.dp,14.dp).clip(RoundedCornerShape(4.dp)).background(colour.copy(alpha=.24f))
+        .semantics { contentDescription="Charging" },contentAlignment=Alignment.CenterStart) {
+        Box(Modifier.fillMaxHeight().fillMaxWidth(fill.value).background(colour))
+        Icon(Icons.Rounded.Bolt,null,Modifier.align(Alignment.Center).size(13.dp),tint=Color(0xFF13271B))
     }
 }
 @Composable

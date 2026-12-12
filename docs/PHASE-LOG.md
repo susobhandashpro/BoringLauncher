@@ -599,3 +599,13 @@ Build21 established true DisplayCutout-path placement and launcher typography/ma
 - Explicit unresolved interaction: camera-strip downward drag cancels on this phone. It previously opened Android shade; scoped gesture exclusion still did not establish reliable drag-open. Do not mark drag-open or overall premium motion accepted. Tap remains the working expansion path. Android system monitors and other enabled overlays were not disabled to force a pass.
 - Short diagnostic sample, not a benchmark: panel275 frames/12 janky(4.36%),median15ms/p9517ms; compact463 frames/1 janky(0.22%),p9518ms. Do not claim zero-jank or broad performance acceptance. Unit/lint, telemetry, Focus/Minimal runtime regression, text scaling/reduced effects, rotations/other phones and delivery/timer/provider actions remain untested in this pill-only session.
 - Files changed: capsule Runtime/Service/new Content/Visuals/build config; host AppearanceBridge/MainActivity; existing optional Accessibility service/strings; own capsule setting; app version; AGENTS/README/PROJECT/checklist/phase log. Room8, portable launcher backup, telemetry library/widget and privacy permissions unchanged.
+
+## v0.9.11 Build 30 (2026-12-12)
+
+Camera-level event previews and rotating app icons, notification tap actions, and compact activity controls. Home overlay transitions use content-layer blur. External wallpaper changes preserve the selected rotation source. Usage Insights has tighter rankings and labels for hourly and daily totals.
+
+Signed release installed in place over Build 29 on the Pixel 6a. Package version verified. Functional and visual testing is pending owner review.
+
+APK .artifacts/build30/BoringLauncher-v0.9.11-build30-release.apk, 54,690,874 bytes. SHA-256 37B4023385C70B0DA88CD057AD71071585C077BDCBF2765B89EF0873C9D74C19. Package and signature verified before installation. Unit tests and lint were skipped for owner testing.
+
+Changed the app version, manifest, UtilityHost, ShelfNotificationTracker, WallpaperEngine, HomeShellScreen, capsule content/runtime/service/visuals, UsageInsightsContent and release documentation.

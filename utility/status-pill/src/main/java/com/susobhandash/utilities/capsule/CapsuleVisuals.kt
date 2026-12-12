@@ -21,9 +21,9 @@ data class ActivityCard(
     val action:PendingIntent?=null,val progress:Float?=null,val timerEnd:Long?=null,
     val timerStart:Long?=null,val media:Boolean=false,val icon:Bitmap?=null,
     val artwork:Bitmap?=null,val actions:List<CapsuleAction> = emptyList(),val playing:Boolean=false,
-    val mediaPosition:Long=0,val mediaDuration:Long=0,val mediaActions:Long=0
+    val mediaPosition:Long=0,val mediaDuration:Long=0,val mediaActions:Long=0,val activity:String?=null
 ) {
-    val kind get()=when { media->"music"; id=="charge"->"battery"; timerEnd!=null || timerStart!=null || id=="stopwatch"->"timer"; progress!=null || label.endsWith(" · Order")->"order"; id=="idle"->"idle"; else->"notification" }
+    val kind get()=activity ?: when { media->"music"; id=="charge"->"battery"; timerEnd!=null || timerStart!=null || id=="stopwatch"->"timer"; progress!=null || label.endsWith(" · Order")->"order"; id=="idle"->"idle"; else->"notification" }
 }
 data class CapsuleGeometry(
     val screenWidth:Int=1,val screenHeight:Int=1,
@@ -35,5 +35,5 @@ data class CapsuleScene(
     val card:ActivityCard=ActivityCard("idle","","",""),val count:Int=0,val index:Int=0,
     val expanded:Boolean=false,val drag:Float?=null,val releaseVelocity:Float=0f,
     val largeHost:Boolean=false,val geometry:CapsuleGeometry=CapsuleGeometry(),
-    val appearance:CapsuleAppearance=CapsuleAppearance(),val reduced:Boolean=false
+    val appearance:CapsuleAppearance=CapsuleAppearance(),val reduced:Boolean=false,val previewing:Boolean=false
 )

@@ -1069,7 +1069,7 @@ fun HomeShellScreen(
         else -> 1f
     }
     val effectiveWindowBlurDp = if (BoringThemeTokens.reducedEffects) 0.dp
-        else maxOf(homeBlurDp * overlayPresence, preferences.wallpaperBlurDp.dp)
+        else preferences.wallpaperBlurDp.dp
     val windowBlurPx = with(density) { effectiveWindowBlurDp.toPx().roundToInt() }
     val hostActivity = context as? Activity
     val hostView = LocalView.current
@@ -1117,10 +1117,6 @@ fun HomeShellScreen(
                 )
             )
             window.setBackgroundBlurRadius(windowBlurPx)
-            if (window.decorView.isAttachedToWindow) {
-                runCatching { window.windowManager.updateViewLayout(window.decorView, attrs) }
-            }
-            window.decorView.requestLayout()
         }
     }
     DisposableEffect(hostActivity) {

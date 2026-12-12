@@ -107,7 +107,7 @@
         <activity
             android:name=".MainActivity"
             android:clearTaskOnLaunch="true"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode|assetsPaths|colorMode"
             android:excludeFromRecents="true"
             android:exported="true"
             android:launchMode="singleTask"
