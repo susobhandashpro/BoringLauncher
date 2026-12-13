@@ -284,6 +284,46 @@ class LauncherWorkspaceRepository(private val dao: LauncherDao) {
         )
     }
 
+    suspend fun moveWidgetIntoStack(
+        moving: HomePlacementEntity,
+        stackPlacementId: Long
+    ): Boolean {
+        if (moving.id == stackPlacementId) return false
+        val isBuiltinWidget = moving.itemType == PlacementItemType.BUILTIN_WIDGET.name &&
+            moving.builtinWidgetType != BuiltinWidgetType.WIDGET_STACK.name
+        val isAppWidget = moving.itemType == PlacementItemType.APP_WIDGET.name
+        if (!isBuiltinWidget && !isAppWidget) return false
+
+        val existing = dao.getWidgetStackItems(stackPlacementId)
+        val newItemId = dao.insertWidgetStackItem(
+            WidgetStackItemEntity(
+                stackPlacementId = stackPlacementId,
+                sortOrder = existing.size,
+                itemType = moving.itemType,
+                packageName = moving.packageName,
+                activityName = moving.activityName,
+                appWidgetId = moving.appWidgetId,
+                builtinWidgetType = moving.builtinWidgetType,
+                widgetConfigJson = moving.widgetConfigJson
+            )
+        )
+        if (moving.builtinWidgetType == BuiltinWidgetType.SCRIBBLE_PAD.name) {
+            val oldNote = dao.getAllScribbleNotes().firstOrNull { it.placementId == moving.id }
+            if (oldNote != null) {
+                dao.upsertScribbleNote(
+                    ScribbleNoteEntity(
+                        placementId = LauncherDao.STACK_SCRIBBLE_ID_OFFSET - newItemId,
+                        content = oldNote.content,
+                        updatedAtEpochMs = oldNote.updatedAtEpochMs
+                    )
+                )
+            }
+            dao.deleteScribbleNote(moving.id)
+        }
+        dao.deletePlacementById(moving.id)
+        return true
+    }
+
     suspend fun moveWidgetStackItem(
         stackPlacementId: Long,
         itemId: Long,

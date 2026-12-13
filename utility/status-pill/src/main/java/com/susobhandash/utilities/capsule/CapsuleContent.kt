@@ -46,7 +46,7 @@ import kotlin.math.*
 @Composable
 internal fun CapsuleContent(
     scene:CapsuleScene,onToggle:()->Unit,onCollapse:()->Unit,onPrevious:()->Unit,onNext:()->Unit,onOpen:()->Unit,
-    onMedia:(Int)->Unit,onAction:(CapsuleAction)->Unit,onEngage:()->Unit,
+    onMedia:(Int)->Unit,onAction:(CapsuleAction)->Unit,onDismissNotice:(String)->Unit={},onEngage:()->Unit,
     onProgress:(Float)->Unit,onSettled:(Boolean)->Unit,onDragStart:()->Unit,onDrag:(Float,Float)->Unit,onDragEnd:(Float,Boolean)->Unit
 ) {
     val morph=remember { Animatable(scene.drag ?: 0f) }
@@ -91,8 +91,8 @@ internal fun CapsuleContent(
             val wide = with(density){ g.compactWidth.toDp() }
             val target = when {
                 scene.previewing -> wide
-                card.kind == "idle" -> cameraWidth + 8.dp
-                else -> minOf(wide, maxOf(158.dp,cameraWidth + 112.dp))
+                card.kind == "idle" -> maxOf(wide, cameraWidth + 8.dp)
+                else -> wide
             }
             val width by animateDpAsState(target,tween(if(scene.reduced) 0 else 320,easing=FastOutSlowInEasing),label="Camera pill width")
             Box(Modifier.fillMaxSize(),contentAlignment=Alignment.TopCenter) {
@@ -116,7 +116,7 @@ internal fun CapsuleContent(
                             "music" -> PlaybackGlyph(card.playing,scene.reduced,colour)
                             "timer" -> Text(timerValue(card,now),style=a.typography.labelSmall,maxLines=1)
                             "call" -> Text(if(card.timerStart!=null) timerValue(card,now) else "Call",style=a.typography.labelSmall,maxLines=1)
-                            "recording" -> PlaybackGlyph(true,scene.reduced,Color(0xFFED766C))
+                            "recording" -> if(card.timerStart!=null || card.clockMetric!=null) Text(timerValue(card,now),color=Color(0xFFED766C),style=a.typography.labelSmall,maxLines=1) else PlaybackGlyph(true,scene.reduced,Color(0xFFED766C))
                             "idle" -> Unit
                             else -> Text(if(card.kind=="battery") card.title else if(card.kind=="camera") "Camera" else card.label,
                                 color=if(card.kind=="battery") colour else Color.White,style=a.typography.labelSmall,maxLines=1,overflow=TextOverflow.Ellipsis)
@@ -130,7 +130,7 @@ internal fun CapsuleContent(
                 Box(Modifier.fillMaxSize().graphicsLayer {
                     alpha=p;scaleX=.86f+.14f*p;scaleY=.62f+.38f*p
                     translationY=(1-p)*(-14).dp.toPx();transformOrigin=androidx.compose.ui.graphics.TransformOrigin(.5f,0f)
-                }.clip(shape).background(a.container.copy(alpha=1f)).border(.65.dp,a.border,shape).clickable(enabled=scene.expanded && !scene.card.media && scene.card.action!=null,onClick=onOpen)) {
+                }.clip(shape).background(a.container.copy(alpha=1f)).border(.65.dp,a.border,shape).clickable(enabled=scene.expanded && !scene.card.media && (scene.card.action!=null || scene.card.id=="stopwatch" || scene.card.pkg.isNotBlank()),onClick=onOpen)) {
                     if(a.frosted && a.backdrop!=null) Canvas(Modifier.fillMaxSize()) {
                         val image=a.backdrop
                         val sx=(g.panelLeft.toFloat()/g.screenWidth*image.width).roundToInt().coerceIn(0,image.width-1)
@@ -140,7 +140,7 @@ internal fun CapsuleContent(
                         drawImage(image,srcOffset=IntOffset(sx,sy),srcSize=IntSize(sw,sh),dstSize=IntSize(size.width.toInt(),size.height.toInt()))
                     }
                     Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
-                        AnimatedContent(targetState=scene.card.id,transitionSpec={fadeIn(tween(if(scene.reduced) 0 else 220)).togetherWith(fadeOut(tween(if(scene.reduced) 0 else 160)))},label="activity") { id -> ActivityBody(if(id==scene.card.id) scene.card else cardCache[id] ?: scene.card,scene,now,onOpen,onMedia,onAction,onCollapse,onPrevious,onNext) }
+                        AnimatedContent(targetState=scene.card.id,transitionSpec={fadeIn(tween(if(scene.reduced) 0 else 220)).togetherWith(fadeOut(tween(if(scene.reduced) 0 else 160)))},label="activity") { id -> ActivityBody(if(id==scene.card.id) scene.card else cardCache[id] ?: scene.card,scene,now,onOpen,onMedia,onAction,onDismissNotice,onCollapse,onPrevious,onNext) }
                     }
                 }
             }
@@ -149,24 +149,41 @@ internal fun CapsuleContent(
     }
 }
 @Composable
-private fun ActivityBody(card:ActivityCard,scene:CapsuleScene,now:Long,onOpen:()->Unit,onMedia:(Int)->Unit,onAction:(CapsuleAction)->Unit,onCollapse:()->Unit,onPrevious:()->Unit,onNext:()->Unit) {
+private fun ActivityBody(card:ActivityCard,scene:CapsuleScene,now:Long,onOpen:()->Unit,onMedia:(Int)->Unit,onAction:(CapsuleAction)->Unit,onDismissNotice:(String)->Unit,onCollapse:()->Unit,onPrevious:()->Unit,onNext:()->Unit) {
     val a=scene.appearance
     val accent=accent(card,a)
     val ink=a.ink
     val gutter=if(scene.count>1) 32.dp else 14.dp
+    val canOpen = scene.expanded && (card.media || card.action != null || card.id == "stopwatch" || card.pkg.isNotBlank())
     Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
       Column(Modifier.fillMaxWidth().padding(horizontal=gutter),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-        Row(Modifier.fillMaxWidth().clickable(enabled=scene.expanded && card.media,onClick=onOpen),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)) {
-            SourceImage(card,if(card.media) 44.dp else 32.dp,accent,preferArtwork=card.media)
-            Column(Modifier.weight(1f)) {
-                Text(if(card.kind=="timer" || card.kind=="recording" && card.timerStart!=null) timerValue(card,now) else card.title.ifBlank { card.label },style=a.typography.titleMedium,color=ink,maxLines=1,overflow=TextOverflow.Ellipsis)
-                val subtitle = if(card.kind=="timer" || card.kind=="recording") card.label else card.detail
-                if(subtitle.isNotBlank()) Text(subtitle,style=a.typography.bodySmall,color=a.secondary,maxLines=if(card.media) 1 else 2,overflow=TextOverflow.Ellipsis)
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)) {
+            Row(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable(enabled=canOpen,onClick=onOpen).padding(vertical=2.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)) {
+                SourceImage(card,if(card.media) 44.dp else 32.dp,accent,preferArtwork=card.media)
+                Column(Modifier.weight(1f)) {
+                    val hasTimer = card.kind=="timer" || (card.kind=="recording" && (card.timerStart!=null || card.clockMetric!=null))
+                    Text(if(hasTimer) timerValue(card,now) else card.title.ifBlank { card.label },style=a.typography.titleMedium,color=ink,maxLines=1,overflow=TextOverflow.Ellipsis)
+                    val subtitle = when(card.kind) {
+                        "timer" -> card.label
+                        "recording" -> if(hasTimer) card.title.ifBlank { card.label } else card.detail.ifBlank { card.label }
+                        else -> card.detail
+                    }
+                    if(subtitle.isNotBlank()) Text(subtitle,style=a.typography.bodySmall,color=a.secondary,maxLines=if(card.media) 1 else 2,overflow=TextOverflow.Ellipsis)
+                }
             }
             if(card.id=="stopwatch") {
-                IconButton(onClick={CapsuleRuntime.stopwatchControl?.invoke(true)}) { Icon(Icons.Rounded.Flag,"Record lap") }
-                IconButton(onClick={CapsuleRuntime.stopwatchControl?.invoke(false)}) { Icon(if(card.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,if(card.playing) "Pause" else "Resume") }
-            } else if(card.kind=="timer" || card.kind=="recording") RealActions(card,onAction,accent,ink)
+                FilledTonalIconButton(onClick={CapsuleRuntime.stopwatchControl?.invoke(true)},colors=IconButtonDefaults.filledTonalIconButtonColors(containerColor=accent.copy(alpha=.18f),contentColor=ink)) { Icon(Icons.Rounded.Flag,"Record lap") }
+                FilledTonalIconButton(onClick={CapsuleRuntime.stopwatchControl?.invoke(false)},colors=IconButtonDefaults.filledTonalIconButtonColors(containerColor=accent.copy(alpha=.18f),contentColor=ink)) { Icon(if(card.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,if(card.playing) "Pause" else "Resume") }
+            } else if(card.kind=="timer" || card.kind=="recording") {
+                RealActions(card,onAction,accent,ink)
+            } else if(card.kind=="notification") {
+                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    if(card.actions.isNotEmpty()) RealActions(card,onAction,accent,ink,maxCount=1)
+                    FilledTonalIconButton(onClick={onDismissNotice(card.id)},colors=IconButtonDefaults.filledTonalIconButtonColors(containerColor=accent.copy(alpha=.18f),contentColor=ink)) {
+                        Icon(Icons.Rounded.Close,"Dismiss notification")
+                    }
+                }
+            }
         }
         when(card.kind) {
             "music" -> {
@@ -195,8 +212,8 @@ private fun ActivityBody(card:ActivityCard,scene:CapsuleScene,now:Long,onOpen:()
     }
 }
 @Composable
-private fun RealActions(card:ActivityCard,onAction:(CapsuleAction)->Unit,accent:Color,ink:Color) {
-    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) { card.actions.take(2).forEach { action ->
+private fun RealActions(card:ActivityCard,onAction:(CapsuleAction)->Unit,accent:Color,ink:Color,maxCount:Int=2) {
+    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) { card.actions.take(maxCount).forEach { action ->
         FilledTonalIconButton(onClick={onAction(action)},colors=IconButtonDefaults.filledTonalIconButtonColors(containerColor=accent.copy(alpha=.18f),contentColor=ink)) {
             if(action.icon!=null) Image(action.icon.asImageBitmap(),action.title,Modifier.size(22.dp),colorFilter=androidx.compose.ui.graphics.ColorFilter.tint(ink))
             else Icon(when { action.title.contains("pause",true)->Icons.Rounded.Pause;action.title.contains("play",true)||action.title.contains("resume",true)->Icons.Rounded.PlayArrow;action.title.contains("stop",true)||action.title.contains("cancel",true)->Icons.Rounded.Stop;action.title.contains("lap",true)->Icons.Rounded.Flag;else->Icons.Rounded.MoreHoriz },action.title)

@@ -214,6 +214,18 @@ class ShelfNotificationTracker : NotificationListenerService() {
             }
         }
 
+        fun dismissNotification(key: String): Boolean {
+            val instance = activeInstance ?: return false
+            val cancelled = runCatching {
+                instance.cancelNotification(key)
+                true
+            }.getOrDefault(false)
+            if (cancelled) {
+                com.susobhandash.utilities.capsule.CapsuleRuntime.removed(key)
+            }
+            return cancelled
+        }
+
         private fun clearSnapshots() {
             com.susobhandash.utilities.capsule.CapsuleRuntime.clearNotices()
             pendingIntents.clear()

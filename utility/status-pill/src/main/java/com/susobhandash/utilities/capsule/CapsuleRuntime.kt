@@ -45,6 +45,8 @@ data class NoticeEvent(val notice: CapsuleNotice, val alert: Boolean)
 /** Host-supplied policy and Android adapters; no launcher class references. */
 object CapsuleRuntime {
     var stopwatchControl: ((lap:Boolean)->Unit)? = null
+    var onOpenStopwatch: (()->Unit)? = null
+    var dismissNotice: ((key:String)->Unit)? = null
     val launcherVisible = MutableStateFlow(false)
     val hostRevision=MutableStateFlow(0L)
     private var accessibility=java.lang.ref.WeakReference<android.accessibilityservice.AccessibilityService>(null)
@@ -53,6 +55,17 @@ object CapsuleRuntime {
     fun hasAccessibilityHost()=accessibility.get()!=null
     fun accessibilityHost(context:Context):android.accessibilityservice.AccessibilityService? = if(prefs(context).getBoolean("accessibility_overlay",false)) accessibility.get() else null
     fun setAccessibilityOverlay(context:Context,value:Boolean) { prefs(context).edit().putBoolean("accessibility_overlay",value).apply();hostRevision.value++ }
+    fun offsetXdp(context:Context):Int = prefs(context).getInt("offset_x_dp",0).coerceIn(-160,160)
+    fun offsetYdp(context:Context):Int = prefs(context).getInt("offset_y_dp",0).coerceIn(-80,160)
+    fun widthPercent(context:Context):Int = prefs(context).getInt("width_pct",100).coerceIn(70,160)
+    fun setManualGeometry(context:Context,offsetXdp:Int=offsetXdp(context),offsetYdp:Int=offsetYdp(context),widthPct:Int=widthPercent(context)) {
+        prefs(context).edit()
+            .putInt("offset_x_dp",offsetXdp.coerceIn(-160,160))
+            .putInt("offset_y_dp",offsetYdp.coerceIn(-80,160))
+            .putInt("width_pct",widthPct.coerceIn(70,160))
+            .apply()
+        hostRevision.value++
+    }
     fun canRender(context:Context)=Settings.canDrawOverlays(context) || accessibilityHost(context)!=null
     val appearance = MutableStateFlow(CapsuleAppearance())
     val policy = MutableStateFlow(CapsulePolicy())
@@ -93,12 +106,13 @@ object CapsuleRuntime {
             icon=sourceIcon(context,sbn.packageName),clockMetric=metric,
             mediaSession=e.containsKey(Notification.EXTRA_MEDIA_SESSION) || n.category==Notification.CATEGORY_TRANSPORT,
             activity=when {
+                n.flags and Notification.FLAG_ONGOING_EVENT != 0 && n.category != Notification.CATEGORY_TRANSPORT &&
+                    Regex("\\b(recording|recorder|voice memo)\\b",RegexOption.IGNORE_CASE).containsMatchIn("$app $title $text ${n.channelId.orEmpty()} ${sbn.packageName}") -> "recording"
                 metric!=null -> "timer"
                 n.category == Notification.CATEGORY_STOPWATCH -> "timer"
                 n.flags and Notification.FLAG_ONGOING_EVENT != 0 && (sbn.packageName=="com.google.android.deskclock" || sbn.packageName=="com.android.deskclock") &&
                     Regex("timer|stopwatch",RegexOption.IGNORE_CASE).containsMatchIn(n.channelId.orEmpty()+" "+title) -> "timer"
                 n.category == Notification.CATEGORY_CALL -> "call"
-                n.flags and Notification.FLAG_ONGOING_EVENT != 0 && n.category != Notification.CATEGORY_TRANSPORT && Regex("\\b(recording|recorder)\\b",RegexOption.IGNORE_CASE).containsMatchIn("$app $title") -> "recording"
                 else -> null
             },
             actions=n.actions.orEmpty().filter { it.actionIntent!=null && it.remoteInputs.isNullOrEmpty() }.take(3).map { a -> CapsuleAction(a.title.toString(),a.actionIntent,runCatching { a.getIcon()?.loadDrawable(sourceContext)?.let { it.toBitmap(48,48) } }.getOrNull()) })

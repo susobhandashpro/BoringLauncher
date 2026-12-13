@@ -66,6 +66,7 @@ fun WidgetStackCard(
     scribbleNotes: Map<Long, ScribbleNoteEntity>,
     isTorchOn: Boolean,
     torchAvailable: Boolean,
+    isAccessibilityEnabled: Boolean = false,
     wallpaperSourceLabel: String?,
     nextWallpaperPreview: androidx.compose.ui.graphics.ImageBitmap? = null,
     isWallpaperBusy: Boolean,
@@ -80,6 +81,8 @@ fun WidgetStackCard(
     onToggleTorch: () -> Unit,
     onOpenSystemSettings: () -> Unit,
     onLockFromWidget: () -> Unit,
+    onOpenAccessibilitySettings: () -> Unit = {},
+    onEnterMinimalMode: () -> Unit = {},
     onEditScribble: (Long) -> Unit,
     onPickPhotoSliderFolderForStackItem: (Long) -> Unit,
     onPersistPhotoSliderStackPosition: (Long, Int, String?) -> Unit = { _, _, _ -> },
@@ -238,8 +241,10 @@ fun WidgetStackCard(
                                 BuiltinWidgetType.QUICK_ACTIONS -> QuickActionsWidgetCard(
                                     spanCols = spanCols,
                                     spanRows = spanRows,
+                                    config = QuickActionsWidgetConfig.parse(childConfigJson),
                                     isTorchOn = isTorchOn,
                                     torchAvailable = torchAvailable,
+                                    isAccessibilityEnabled = isAccessibilityEnabled,
                                     isMoveSource = false,
                                     transparentBackground = transparentBackground,
                                     onToggleTorch = {
@@ -250,6 +255,12 @@ fun WidgetStackCard(
                                     },
                                     onLockScreen = {
                                         if (inMoveMode) onSelectMoveTarget() else onLockFromWidget()
+                                    },
+                                    onOpenAccessibilitySettings = {
+                                        if (inMoveMode) onSelectMoveTarget() else onOpenAccessibilitySettings()
+                                    },
+                                    onEnterMinimalMode = {
+                                        if (inMoveMode) onSelectMoveTarget() else onEnterMinimalMode()
                                     },
                                     onLongPress = {},
                                     modifier = Modifier.fillMaxSize()

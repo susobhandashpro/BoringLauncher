@@ -41,6 +41,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AccessibilityNew
+import androidx.compose.material.icons.outlined.CenterFocusStrong
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.EditNote
@@ -173,24 +175,83 @@ fun ClockWidgetCard(
     )
 }
 
+enum class QuickActionItem(val displayName: String, val shortLabel: String) {
+    TORCH("Torch", "Torch"),
+    SETTINGS("Android Settings", "Settings"),
+    LOCK("Lock Screen", "Lock"),
+    ACCESSIBILITY("Accessibility Settings", "Access"),
+    MINIMAL_MODE("Minimal Mode", "Minimal")
+}
+
+data class QuickActionsWidgetConfig(
+    val actions: List<QuickActionItem> = DEFAULT_ACTIONS,
+    val transparentBackground: Boolean = false
+) {
+    fun toJson(): String {
+        val actionsJson = actions.distinct().take(4).joinToString(",") { "\"${it.name}\"" }
+        return """{"actions":[$actionsJson],"transparentBg":$transparentBackground}"""
+    }
+
+    companion object {
+        val DEFAULT_ACTIONS = listOf(
+            QuickActionItem.TORCH,
+            QuickActionItem.SETTINGS,
+            QuickActionItem.LOCK
+        )
+
+        private val ACTIONS_ARRAY_REGEX = Regex(""""actions"\s*:\s*\[(.*?)]""", RegexOption.DOT_MATCHES_ALL)
+        private val QUOTED_TOKEN_REGEX = Regex(""""([A-Z0-9_]+)"""")
+        private val TRANSPARENT_REGEX = Regex(""""transparentBg"\s*:\s*(true|false)""")
+
+        fun parse(raw: String?): QuickActionsWidgetConfig {
+            if (raw.isNullOrBlank()) return QuickActionsWidgetConfig()
+            val trimmed = raw.trim()
+            if (!trimmed.startsWith("{") || !trimmed.endsWith("}")) return QuickActionsWidgetConfig()
+            val arrayBody = ACTIONS_ARRAY_REGEX.find(trimmed)?.groupValues?.get(1)
+            val parsed = buildList {
+                if (arrayBody != null) {
+                    QUOTED_TOKEN_REGEX.findAll(arrayBody).forEach { match ->
+                        val name = match.groupValues[1]
+                        QuickActionItem.entries.firstOrNull { it.name == name }?.let { add(it) }
+                    }
+                }
+            }.distinct().take(4)
+            val transparent = TRANSPARENT_REGEX.find(trimmed)?.groupValues?.get(1)?.toBooleanStrictOrNull() ?: false
+            return QuickActionsWidgetConfig(
+                actions = parsed.ifEmpty { DEFAULT_ACTIONS },
+                transparentBackground = transparent
+            )
+        }
+    }
+}
+
 /**
- * Tactile Quick Actions control deck providing hardware-synced Torch, Android Settings, and Lock.
+ * Configurable tactile Quick Actions control deck (1–4 user-selected shortcuts).
  */
 @Composable
 fun QuickActionsWidgetCard(
     spanCols: Int,
     spanRows: Int,
+    config: QuickActionsWidgetConfig = QuickActionsWidgetConfig(),
     isTorchOn: Boolean,
     torchAvailable: Boolean,
+    isAccessibilityEnabled: Boolean = false,
     isMoveSource: Boolean,
     transparentBackground: Boolean = false,
     onToggleTorch: () -> Unit,
     onOpenSystemSettings: () -> Unit,
     onLockScreen: () -> Unit,
+    onOpenAccessibilitySettings: () -> Unit = {},
+    onEnterMinimalMode: () -> Unit = {},
     onLongPress: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val frostedState = if (!transparentBackground) rememberFrostedLayerState() else null
+    val actions = remember(config.actions) {
+        config.actions.distinct().take(4).ifEmpty { QuickActionsWidgetConfig.DEFAULT_ACTIONS }
+    }
+    val actionCount = actions.size.coerceAtLeast(1)
+    val effectiveTransparentBg = transparentBackground || config.transparentBackground
+    val frostedState = if (!effectiveTransparentBg) rememberFrostedLayerState() else null
     val (tokens, brushes) = rememberResolvedSurfaceTokensAndBrushes(frostedState)
     val haptics = rememberBoringHaptics()
     val fontScale = LocalDensity.current.fontScale * (MaterialTheme.typography.bodyMedium.fontSize.value / 14f).coerceAtLeast(0.8f)
@@ -203,10 +264,10 @@ fun QuickActionsWidgetCard(
         tokens.style == SurfaceStyle.MATERIAL -> RoundedCornerShape(18.dp)
         else -> RoundedCornerShape(percent = 50)
     }
-    val showLabels = (if (useVertical) maxHeight / 3 else maxWidth / 3) / fontScale >= 58.dp &&
+    val showLabels = (if (useVertical) maxHeight / actionCount else maxWidth / actionCount) / fontScale >= 56.dp &&
         (if (useVertical) maxWidth else maxHeight) / fontScale >= 54.dp
-    val showDividers = !isFrosted
-    val dividerColor = if (transparentBackground) {
+    val showDividers = !isFrosted && actionCount > 1
+    val dividerColor = if (effectiveTransparentBg) {
         if (isFrosted) tokens.contentOnOverlay.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.14f)
     } else {
         tokens.cardBorder.copy(alpha = 0.22f)
@@ -221,7 +282,7 @@ fun QuickActionsWidgetCard(
     Box(
         modifier = Modifier
             .padding(horizontal = 3.dp, vertical = outerVerticalPad)
-            .neonGlowBorder(shape, glowRadius = 12.dp, strokeWidth = 1.4.dp, enabled = !transparentBackground)
+            .neonGlowBorder(shape, glowRadius = 12.dp, strokeWidth = 1.4.dp, enabled = !effectiveTransparentBg)
             .clip(shape)
     ) {
         if (frostedState != null) {
@@ -236,7 +297,7 @@ fun QuickActionsWidgetCard(
                 modifier = Modifier
                     .fillMaxSize()
                     .then(
-                        if (transparentBackground) {
+                        if (effectiveTransparentBg) {
                             Modifier.background(Color.Transparent)
                         } else {
                             Modifier.background(brushes.cardFill)
@@ -245,125 +306,116 @@ fun QuickActionsWidgetCard(
                     .then(
                         when {
                             isMoveSource -> Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape)
-                            transparentBackground -> Modifier
+                            effectiveTransparentBg -> Modifier
                             else -> Modifier.border(if (isFrosted) 0.85.dp else 1.dp, brushes.cardBorder, shape)
                         }
                     )
             ) {
-                if (useVertical) {
-                    Column(modifier = Modifier.fillMaxSize()) {
-                        QuickActionTile(
+                @Composable
+                fun renderActionTile(item: QuickActionItem, tileModifier: Modifier) {
+                    when (item) {
+                        QuickActionItem.TORCH -> QuickActionTile(
                             icon = if (isTorchOn) Icons.Outlined.FlashlightOn else Icons.Outlined.FlashlightOff,
                             label = if (isTorchOn) "On" else "Torch",
                             active = isTorchOn,
                             activeColor = torchActiveColor,
                             enabled = torchAvailable,
                             showLabel = showLabels,
-                            transparentSurface = transparentBackground,
+                            transparentSurface = effectiveTransparentBg,
                             onClick = {
                                 haptics.tap()
                                 onToggleTorch()
                             },
-                            modifier = Modifier.weight(1f).fillMaxWidth()
+                            modifier = tileModifier
                         )
-                        if (showDividers) {
-                            Box(modifier = Modifier.fillMaxWidth().height(0.75.dp).background(dividerColor))
-                        }
-                        QuickActionTile(
+
+                        QuickActionItem.SETTINGS -> QuickActionTile(
                             icon = Icons.Outlined.Settings,
                             label = "Settings",
                             active = false,
                             activeColor = MaterialTheme.colorScheme.primary,
                             enabled = true,
                             showLabel = showLabels,
-                            transparentSurface = transparentBackground,
+                            transparentSurface = effectiveTransparentBg,
                             onClick = {
                                 haptics.tap()
                                 onOpenSystemSettings()
                             },
-                            modifier = Modifier.weight(1f).fillMaxWidth()
+                            modifier = tileModifier
                         )
-                        if (showDividers) {
-                            Box(modifier = Modifier.fillMaxWidth().height(0.75.dp).background(dividerColor))
-                        }
-                        QuickActionTile(
+
+                        QuickActionItem.LOCK -> QuickActionTile(
                             icon = Icons.Outlined.Lock,
                             label = "Lock",
                             active = false,
                             activeColor = MaterialTheme.colorScheme.primary,
                             enabled = true,
                             showLabel = showLabels,
-                            transparentSurface = transparentBackground,
+                            transparentSurface = effectiveTransparentBg,
                             onClick = {
                                 haptics.tap()
                                 onLockScreen()
                             },
-                            modifier = Modifier.weight(1f).fillMaxWidth()
+                            modifier = tileModifier
                         )
+
+                        QuickActionItem.ACCESSIBILITY -> QuickActionTile(
+                            icon = Icons.Outlined.AccessibilityNew,
+                            label = if (isAccessibilityEnabled) "Access On" else "Access",
+                            active = isAccessibilityEnabled,
+                            activeColor = torchActiveColor,
+                            enabled = true,
+                            showLabel = showLabels,
+                            transparentSurface = effectiveTransparentBg,
+                            onClick = {
+                                haptics.tap()
+                                onOpenAccessibilitySettings()
+                            },
+                            modifier = tileModifier
+                        )
+
+                        QuickActionItem.MINIMAL_MODE -> QuickActionTile(
+                            icon = Icons.Outlined.CenterFocusStrong,
+                            label = "Minimal",
+                            active = false,
+                            activeColor = MaterialTheme.colorScheme.primary,
+                            enabled = true,
+                            showLabel = showLabels,
+                            transparentSurface = effectiveTransparentBg,
+                            onClick = {
+                                haptics.tap()
+                                onEnterMinimalMode()
+                            },
+                            modifier = tileModifier
+                        )
+                    }
+                }
+
+                if (useVertical) {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        actions.forEachIndexed { index, item ->
+                            renderActionTile(item, Modifier.weight(1f).fillMaxWidth())
+                            if (showDividers && index < actions.lastIndex) {
+                                Box(modifier = Modifier.fillMaxWidth().height(0.75.dp).background(dividerColor))
+                            }
+                        }
                     }
                 } else {
                     Row(
                         modifier = Modifier.fillMaxSize(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        QuickActionTile(
-                            icon = if (isTorchOn) Icons.Outlined.FlashlightOn else Icons.Outlined.FlashlightOff,
-                            label = if (isTorchOn) "On" else "Torch",
-                            active = isTorchOn,
-                            activeColor = torchActiveColor,
-                            enabled = torchAvailable,
-                            showLabel = showLabels,
-                            transparentSurface = transparentBackground,
-                            onClick = {
-                                haptics.tap()
-                                onToggleTorch()
-                            },
-                            modifier = Modifier.weight(1f).fillMaxHeight()
-                        )
-                        if (showDividers) {
-                            Box(
-                                modifier = Modifier
-                                    .width(0.75.dp)
-                                    .fillMaxHeight(0.55f)
-                                    .background(dividerColor)
-                            )
+                        actions.forEachIndexed { index, item ->
+                            renderActionTile(item, Modifier.weight(1f).fillMaxHeight())
+                            if (showDividers && index < actions.lastIndex) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(0.75.dp)
+                                        .fillMaxHeight(0.55f)
+                                        .background(dividerColor)
+                                )
+                            }
                         }
-                        QuickActionTile(
-                            icon = Icons.Outlined.Settings,
-                            label = "Settings",
-                            active = false,
-                            activeColor = MaterialTheme.colorScheme.primary,
-                            enabled = true,
-                            showLabel = showLabels,
-                            transparentSurface = transparentBackground,
-                            onClick = {
-                                haptics.tap()
-                                onOpenSystemSettings()
-                            },
-                            modifier = Modifier.weight(1f).fillMaxHeight()
-                        )
-                        if (showDividers) {
-                            Box(
-                                modifier = Modifier
-                                    .width(0.75.dp)
-                                    .fillMaxHeight(0.55f)
-                                    .background(dividerColor)
-                            )
-                        }
-                        QuickActionTile(
-                            icon = Icons.Outlined.Lock,
-                            label = "Lock",
-                            active = false,
-                            activeColor = MaterialTheme.colorScheme.primary,
-                            enabled = true,
-                            showLabel = showLabels,
-                            transparentSurface = transparentBackground,
-                            onClick = {
-                                haptics.tap()
-                                onLockScreen()
-                            },
-                            modifier = Modifier.weight(1f).fillMaxHeight()
-                        )
                     }
                 }
             }

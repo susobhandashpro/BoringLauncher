@@ -92,6 +92,7 @@ fun WidgetActionSheet(
     onUpdatePhotoSliderConfig: (PhotoSliderConfig) -> Unit,
     onUpdateScreenTimeConfig: (ScreenTimeWidgetConfig) -> Unit = {},
     onUpdateSearchConfig: (SearchWidgetConfig) -> Unit = {},
+    onUpdateQuickActionsConfig: (QuickActionsWidgetConfig) -> Unit = {},
     onPickPhotoSliderFolder: () -> Unit,
     onEditScribble: () -> Unit,
     onAddWidgetToStack: () -> Unit = {},
@@ -115,6 +116,8 @@ fun WidgetActionSheet(
         placement.builtinWidgetType == BuiltinWidgetType.SCREEN_TIME.name
     val isSearch = placement.itemType == PlacementItemType.BUILTIN_WIDGET.name &&
         placement.builtinWidgetType == BuiltinWidgetType.SEARCH.name
+    val isQuickActions = placement.itemType == PlacementItemType.BUILTIN_WIDGET.name &&
+        placement.builtinWidgetType == BuiltinWidgetType.QUICK_ACTIONS.name
     val isWidgetStack = placement.itemType == PlacementItemType.BUILTIN_WIDGET.name &&
         placement.builtinWidgetType == BuiltinWidgetType.WIDGET_STACK.name
     val appearance = WidgetAppearanceConfig.parse(placement.widgetConfigJson)
@@ -490,6 +493,48 @@ fun WidgetActionSheet(
                                 onUpdateSearchConfig(searchConfig.copy(engine = preset))
                             },
                             label = { Text(preset.displayName) }
+                        )
+                    }
+                }
+            }
+
+            if (isQuickActions) {
+                val qaConfig = QuickActionsWidgetConfig.parse(placement.widgetConfigJson)
+                HorizontalDivider()
+                Text(
+                    text = "Quick Actions (${qaConfig.actions.size}/4)",
+                    style = MaterialTheme.typography.labelLarge
+                )
+                Text(
+                    text = "Select 1 to 4 actions. Widget width adjusts to match your selection.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    QuickActionItem.entries.forEach { item ->
+                        val selected = item in qaConfig.actions
+                        val canSelect = selected || qaConfig.actions.size < 4
+                        val canDeselect = !selected || qaConfig.actions.size > 1
+                        FilterChip(
+                            selected = selected,
+                            enabled = canSelect && canDeselect,
+                            onClick = {
+                                val nextActions = if (selected) {
+                                    if (qaConfig.actions.size > 1) qaConfig.actions - item else qaConfig.actions
+                                } else {
+                                    if (qaConfig.actions.size < 4) qaConfig.actions + item else qaConfig.actions
+                                }
+                                if (nextActions != qaConfig.actions) {
+                                    haptics.tap()
+                                    onUpdateQuickActionsConfig(qaConfig.copy(actions = nextActions))
+                                } else {
+                                    haptics.reject()
+                                }
+                            },
+                            label = { Text(item.displayName) }
                         )
                     }
                 }

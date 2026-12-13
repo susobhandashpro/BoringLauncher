@@ -236,6 +236,8 @@ fun AppDrawerOverlay(
     onRequestDefaultHome: () -> Unit,
     onLaunchApp: (InstalledApp) -> Unit,
     onLongPressApp: (InstalledApp) -> Unit,
+    onHoldStartApp: (InstalledApp, Rect?) -> Unit = { _, _ -> },
+    onHoldEndWithoutDrag: () -> Unit = {},
     onStartDragApp: (InstalledApp, Offset) -> Unit,
     onMoveDragApp: (Offset) -> Unit,
     onEndDragApp: (Offset) -> Unit,
@@ -765,17 +767,52 @@ fun AppDrawerOverlay(
                         } else {
                             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 12.dp)) {
                                 items(searchResults, key = { it.appKey }) { app ->
-                                    Row(Modifier.fillMaxWidth().combinedClickable(
-                                        onClick = { keyboard?.hide(); onLaunchApp(app) },
-                                        onLongClick = { keyboard?.hide(); onLongPressApp(app) }
-                                    ).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        AppIconTile(app = app, appsRepository = appsRepository,
-                                            override = overrides[app.appKey], showLabel = false,
-                                            useDrawerIconPack = true, onClick = { keyboard?.hide(); onLaunchApp(app) },
-                                            onLongPress = { keyboard?.hide(); onLongPressApp(app) }, modifier = Modifier.width(64.dp))
-                                        Text(overrides[app.appKey]?.customLabel ?: app.label,
-                                            color = tokens.contentOnOverlay, style = MaterialTheme.typography.bodyLarge,
-                                            modifier = Modifier.weight(1f).padding(horizontal = 8.dp))
+                                    var rowBounds by remember { mutableStateOf<Rect?>(null) }
+                                    DraggablePlacementBox(
+                                        enabled = true,
+                                        placementKey = "search_${app.appKey}",
+                                        onHoldStart = {
+                                            keyboard?.hide()
+                                            onHoldStartApp(app, rowBounds)
+                                        },
+                                        onHoldEndWithoutDrag = onHoldEndWithoutDrag,
+                                        onLongPress = {},
+                                        onDragStart = { pos ->
+                                            keyboard?.hide()
+                                            onStartDragApp(app, pos)
+                                        },
+                                        onDragMove = onMoveDragApp,
+                                        onDragEnd = onEndDragApp,
+                                        onDragCancel = onCancelDragApp,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .onGloballyPositioned { rowBounds = it.boundsInWindow() }
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable { keyboard?.hide(); onLaunchApp(app) }
+                                                .padding(vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            AppIconTile(
+                                                app = app,
+                                                appsRepository = appsRepository,
+                                                override = overrides[app.appKey],
+                                                showLabel = false,
+                                                enableLongPress = false,
+                                                useDrawerIconPack = true,
+                                                onClick = { keyboard?.hide(); onLaunchApp(app) },
+                                                onLongPress = {},
+                                                modifier = Modifier.width(64.dp)
+                                            )
+                                            Text(
+                                                overrides[app.appKey]?.customLabel ?: app.label,
+                                                color = tokens.contentOnOverlay,
+                                                style = MaterialTheme.typography.bodyLarge,
+                                                modifier = Modifier.weight(1f).padding(horizontal = 8.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -820,9 +857,11 @@ fun AppDrawerOverlay(
                                                 columns = columns,
                                                 overrides = overrides,
                                                 appsRepository = appsRepository,
-                                                canDragToHome = !isDraggingOut,
+                                                canDragToHome = true,
                                                 onLaunchApp = onLaunchApp,
                                                 onLongPressApp = onLongPressApp,
+                                                onHoldStartApp = onHoldStartApp,
+                                                onHoldEndWithoutDrag = onHoldEndWithoutDrag,
                                                 onStartDragApp = onStartDragApp,
                                                 onMoveDragApp = onMoveDragApp,
                                                 onEndDragApp = onEndDragApp,
@@ -1259,9 +1298,11 @@ fun AppDrawerOverlay(
                                                     columns = columns,
                                                     overrides = overrides,
                                                     appsRepository = appsRepository,
-                                                    canDragToHome = !isDraggingOut,
+                                                    canDragToHome = true,
                                                     onLaunchApp = onLaunchApp,
                                                     onLongPressApp = onLongPressApp,
+                                                    onHoldStartApp = onHoldStartApp,
+                                                    onHoldEndWithoutDrag = onHoldEndWithoutDrag,
                                                     onStartDragApp = onStartDragApp,
                                                     onMoveDragApp = onMoveDragApp,
                                                     onEndDragApp = onEndDragApp,
@@ -1655,7 +1696,7 @@ fun AppDrawerOverlay(
                     columns = columns,
                     overrides = overrides,
                     appsRepository = appsRepository,
-                    canDragToHome = !isDraggingOut && !displayedOpenFolder.isPrivateSpace,
+                    canDragToHome = !displayedOpenFolder.isPrivateSpace,
                     isPrivateSpaceLocked = isPrivateSpaceLocked,
                     requiresDefaultHomeForPrivateSpace = requiresDefaultHomeForPrivateSpace,
                     onTogglePrivateSpaceLock = {
@@ -1692,6 +1733,8 @@ fun AppDrawerOverlay(
                     },
                     onLaunchApp = onLaunchApp,
                     onLongPressApp = onLongPressApp,
+                    onHoldStartApp = onHoldStartApp,
+                    onHoldEndWithoutDrag = onHoldEndWithoutDrag,
                     onStartDragApp = onStartDragApp,
                     onMoveDragApp = onMoveDragApp,
                     onEndDragApp = onEndDragApp,
@@ -2317,6 +2360,8 @@ private fun AppRowsGrid(
     canDragToHome: Boolean,
     onLaunchApp: (InstalledApp) -> Unit,
     onLongPressApp: (InstalledApp) -> Unit,
+    onHoldStartApp: (InstalledApp, Rect?) -> Unit = { _, _ -> },
+    onHoldEndWithoutDrag: () -> Unit = {},
     onStartDragApp: (InstalledApp, Offset) -> Unit,
     onMoveDragApp: (Offset) -> Unit,
     onEndDragApp: (Offset) -> Unit,
@@ -2331,15 +2376,20 @@ private fun AppRowsGrid(
             ) {
                 rowApps.forEach { app ->
                     if (canDragToHome) {
+                        var itemBounds by remember { mutableStateOf<Rect?>(null) }
                         DraggablePlacementBox(
                             enabled = true,
                             placementKey = app.appKey,
-                            onLongPress = { onLongPressApp(app) },
+                            onHoldStart = { onHoldStartApp(app, itemBounds) },
+                            onHoldEndWithoutDrag = onHoldEndWithoutDrag,
+                            onLongPress = {},
                             onDragStart = { pos -> onStartDragApp(app, pos) },
                             onDragMove = onMoveDragApp,
                             onDragEnd = onEndDragApp,
                             onDragCancel = onCancelDragApp,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .onGloballyPositioned { itemBounds = it.boundsInWindow() }
                         ) {
                             AppIconTile(
                                 app = app,
@@ -3416,6 +3466,8 @@ private fun OpenedCategoryFolderOverlay(
     onPullRelease: (Boolean) -> Unit,
     onLaunchApp: (InstalledApp) -> Unit,
     onLongPressApp: (InstalledApp) -> Unit,
+    onHoldStartApp: (InstalledApp, Rect?) -> Unit = { _, _ -> },
+    onHoldEndWithoutDrag: () -> Unit = {},
     onStartDragApp: (InstalledApp, Offset) -> Unit,
     onMoveDragApp: (Offset) -> Unit,
     onEndDragApp: (Offset) -> Unit,
@@ -3773,6 +3825,8 @@ private fun OpenedCategoryFolderOverlay(
                             canDragToHome = canDragToHome,
                             onLaunchApp = onLaunchApp,
                             onLongPressApp = onLongPressApp,
+                            onHoldStartApp = onHoldStartApp,
+                            onHoldEndWithoutDrag = onHoldEndWithoutDrag,
                             onStartDragApp = onStartDragApp,
                             onMoveDragApp = onMoveDragApp,
                             onEndDragApp = onEndDragApp,

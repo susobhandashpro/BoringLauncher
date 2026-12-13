@@ -42,6 +42,9 @@ fun UtilitySettings(onAddWidget: () -> Unit = {}) {
     val hostRevision by CapsuleRuntime.hostRevision.collectAsState()
     val accessReady=remember(hostRevision){CapsuleRuntime.hasAccessibilityHost()}
     var cameraInteraction by remember { mutableStateOf(prefs.getBoolean("accessibility_overlay",false)) }
+    var offsetX by remember { mutableIntStateOf(CapsuleRuntime.offsetXdp(context)) }
+    var offsetY by remember { mutableIntStateOf(CapsuleRuntime.offsetYdp(context)) }
+    var widthPct by remember { mutableIntStateOf(CapsuleRuntime.widthPercent(context)) }
     var privacy by remember { mutableStateOf(prefs.getBoolean("private",false)) }
     var notifications by remember { mutableStateOf(prefs.getBoolean("notifications",true)) }
     var blocked by remember { mutableStateOf(prefs.getStringSet("blocked",emptySet()).orEmpty().toSet()) }
@@ -85,11 +88,30 @@ fun UtilitySettings(onAddWidget: () -> Unit = {}) {
         else { pill=value; CapsuleRuntime.setEnabled(context,value) }
     }
     Toggle("Camera-area interaction","Optional Accessibility rendering; may affect payment apps.",cameraInteraction) { value -> cameraInteraction=value;CapsuleRuntime.setAccessibilityOverlay(context,value) }
-    if(cameraInteraction && !accessReady) OutlinedButton(onClick={open(Settings.ACTION_ACCESSIBILITY_SETTINGS)}) { Text("Enable optional service") }
+    if(accessReady) {
+        Text("Accessibility service is currently ON. Turn it off before using GPay if transactions are blocked.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.error)
+        OutlinedButton(onClick={open(Settings.ACTION_ACCESSIBILITY_SETTINGS)}) { Text("Turn off Accessibility service") }
+    } else if(cameraInteraction) {
+        OutlinedButton(onClick={open(Settings.ACTION_ACCESSIBILITY_SETTINGS)}) { Text("Enable optional service") }
+    }
+    Column(verticalArrangement=Arrangement.spacedBy(2.dp)) {
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
+            Text("Pill position & width",fontWeight=FontWeight.SemiBold)
+            if(offsetX!=0 || offsetY!=0 || widthPct!=100) {
+                TextButton(onClick={ offsetX=0; offsetY=0; widthPct=100; CapsuleRuntime.setManualGeometry(context,0,0,100) }) { Text("Reset") }
+            }
+        }
+        Text("Horizontal offset: ${offsetX} dp",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        Slider(value=offsetX.toFloat(),onValueChange={ offsetX=it.roundToInt(); CapsuleRuntime.setManualGeometry(context,offsetX,offsetY,widthPct) },valueRange=-160f..160f)
+        Text("Vertical offset: ${offsetY} dp",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        Slider(value=offsetY.toFloat(),onValueChange={ offsetY=it.roundToInt(); CapsuleRuntime.setManualGeometry(context,offsetX,offsetY,widthPct) },valueRange=-80f..160f)
+        Text("Pill width: ${widthPct}%",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        Slider(value=widthPct.toFloat(),onValueChange={ widthPct=it.roundToInt(); CapsuleRuntime.setManualGeometry(context,offsetX,offsetY,widthPct) },valueRange=70f..160f)
+    }
     Toggle("Notification previews","New alerts expand for two seconds. DND is respected.",notifications) { notifications=it; prefs.edit().putBoolean("notifications",it).apply() }
     Toggle("Hide notification content","Show app identity; keep message text concealed.",privacy) { privacy=it; prefs.edit().putBoolean("private",it).apply() }
     Text("Tap to expand · swipe up to collapse · swipe sideways to switch activities",style=MaterialTheme.typography.bodySmall)
-    Text("Delivery status and ETA appear only when Zomato, Swiggy, Instamart or Blinkit expose them in notifications. No account login or network access. Camera-aligned taps use the optional Accessibility mode; the ordinary overlay stays below the status bar for usable touch targets.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+    Text("Delivery status and ETA appear only when Zomato, Swiggy, Instamart or Blinkit expose them in notifications. No account login or network access. Camera-aligned taps use the optional Accessibility mode; without Accessibility, the ordinary overlay defaults below the status bar for usable touch targets (manual negative vertical offset can move it to camera height for passive previews, though Android's status bar intercepts touches there).",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
     val sources=notices.values.distinctBy { it.pkg }.sortedBy { it.app }
     if(sources.isNotEmpty()) Text("Notification sources",style=MaterialTheme.typography.titleMedium)
     sources.forEach { n -> Toggle(n.app,"Show this app in the pill",n.pkg !in blocked) { show -> blocked=if(show) blocked-n.pkg else blocked+n.pkg; prefs.edit().putStringSet("blocked",blocked).apply(); revision++ } }

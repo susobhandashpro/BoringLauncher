@@ -67,6 +67,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AspectRatio
 import androidx.compose.material.icons.outlined.CreateNewFolder
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Info
@@ -74,6 +75,7 @@ import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.OpenWith
 import androidx.compose.material.icons.outlined.RemoveCircleOutline
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -196,6 +198,7 @@ import com.susobhandash.boringlauncher.ui.widgets.NextWallpaperWidgetCard
 import com.susobhandash.boringlauncher.ui.widgets.PhotoSliderConfig
 import com.susobhandash.boringlauncher.ui.widgets.PhotoSliderWidgetCard
 import com.susobhandash.boringlauncher.ui.widgets.QuickActionsWidgetCard
+import com.susobhandash.boringlauncher.ui.widgets.QuickActionsWidgetConfig
 import com.susobhandash.boringlauncher.ui.widgets.ScreenTimeWidgetCard
 import com.susobhandash.boringlauncher.ui.widgets.ScreenTimeWidgetConfig
 import com.susobhandash.boringlauncher.ui.widgets.SearchWidgetCard
@@ -231,7 +234,7 @@ private data class FolderActionTarget(
 )
 
 private sealed interface QuickHoldTarget {
-    val placement: HomePlacementEntity
+    val placement: HomePlacementEntity?
     val isFingerStillDown: Boolean
     fun withFingerDown(stillDown: Boolean): QuickHoldTarget
 
@@ -240,6 +243,15 @@ private sealed interface QuickHoldTarget {
         override val placement: HomePlacementEntity,
         override val isFingerStillDown: Boolean
     ) : QuickHoldTarget {
+        override fun withFingerDown(stillDown: Boolean) = copy(isFingerStillDown = stillDown)
+    }
+
+    data class DrawerAppTarget(
+        val app: InstalledApp,
+        val anchorBounds: Rect?,
+        override val isFingerStillDown: Boolean
+    ) : QuickHoldTarget {
+        override val placement: HomePlacementEntity? = null
         override fun withFingerDown(stillDown: Boolean) = copy(isFingerStillDown = stillDown)
     }
 
@@ -709,6 +721,34 @@ fun HomeShellScreen(
             grabRowOffset = active.grabRowOffset
         )
     }
+    val dragPointerTarget = remember(
+        dragSession,
+        homeGridBounds,
+        activeGrid,
+        currentHomePage,
+        isOnShelf,
+        pagerState.isScrollInProgress,
+        dragPagingTarget
+    ) {
+        val active = dragSession ?: return@remember null
+        if (pagerState.isScrollInProgress || dragPagingTarget != null || isOnShelf) return@remember null
+        DropTargetSolver.resolveTarget(
+            windowPos = active.pointerWindowPos,
+            homeGridBounds = homeGridBounds,
+            dockBounds = null,
+            grid = activeGrid,
+            currentPage = currentHomePage,
+            allowDock = false,
+            spanCols = 1,
+            spanRows = 1,
+            grabColOffset = 0,
+            grabRowOffset = 0
+        ) as? DragDropTarget.HomeCell
+    }
+    val isDraggingWidget = (dragSession?.source as? DragSource.Placed)?.placement?.let {
+        (it.itemType == PlacementItemType.BUILTIN_WIDGET.name && it.builtinWidgetType != BuiltinWidgetType.WIDGET_STACK.name) ||
+            it.itemType == PlacementItemType.APP_WIDGET.name
+    } == true
 
     fun edgeDirection(): Int {
         val session = dragSession ?: return 0
@@ -909,6 +949,43 @@ fun HomeShellScreen(
                 val moving = source.placement
                 when (target) {
                     is DragDropTarget.HomeCell -> {
+                        val isMovingWidget = (moving.itemType == PlacementItemType.BUILTIN_WIDGET.name &&
+                            moving.builtinWidgetType != BuiltinWidgetType.WIDGET_STACK.name) ||
+                            moving.itemType == PlacementItemType.APP_WIDGET.name
+                        if (isMovingWidget) {
+                            val pointerCell = DropTargetSolver.resolveTarget(
+                                windowPos = finalWindowPos,
+                                homeGridBounds = if (isOnShelf) null else homeGridBounds,
+                                dockBounds = null,
+                                grid = activeGrid,
+                                currentPage = target.pageIndex,
+                                allowDock = false,
+                                spanCols = 1,
+                                spanRows = 1,
+                                grabColOffset = 0,
+                                grabRowOffset = 0
+                            ) as? DragDropTarget.HomeCell
+                            if (pointerCell != null) {
+                                val pageItems = homePlacements.filter { it.pageIndex == target.pageIndex }
+                                val stackOccupant = pageItems.firstOrNull { item ->
+                                    item.id != moving.id &&
+                                        item.itemType == PlacementItemType.BUILTIN_WIDGET.name &&
+                                        item.builtinWidgetType == BuiltinWidgetType.WIDGET_STACK.name &&
+                                        pointerCell.column in item.column until (item.column + item.spanCols) &&
+                                        pointerCell.row in item.row until (item.row + item.spanRows)
+                                }
+                                if (stackOccupant != null) {
+                                    scope.launch {
+                                        val added = workspaceRepository.moveWidgetIntoStack(moving, stackOccupant.id)
+                                        if (added) {
+                                            snackbarHostState.showSnackbar("Added ${session.label} to Widget Stack")
+                                        }
+                                    }
+                                    return
+                                }
+                            }
+                        }
+
                         if (moving.spanCols > 1 || moving.spanRows > 1) {
                             if (moving.container == PlacementContainer.HOME.name &&
                                 target.pageIndex == moving.pageIndex &&
@@ -1379,6 +1456,10 @@ fun HomeShellScreen(
                         activeDragPlacementId = dragSession?.placementIdOrNull,
                         openFolderPlacementId = openFolderState?.placement?.id,
                         isDraggingApp = dragSession?.isGroupableLeaf == true,
+                        isDraggingWidget = isDraggingWidget,
+                        pointerCell = dragPointerTarget
+                            ?.takeIf { it.pageIndex == pageIndex }
+                            ?.let { it.column to it.row },
                         holdArmed = holdArmedForDrag,
                         appliedSearchImeShiftPx = searchImeShiftPx,
                         highlightedTarget = (dragTarget as? DragDropTarget.HomeCell)
@@ -1429,6 +1510,9 @@ fun HomeShellScreen(
                         onToggleTorch = { torchController.toggle() },
                         onOpenSystemSettings = { openAndroidSettings(context) },
                         onLockFromWidget = { triggerLockFromWidget() },
+                        onOpenAccessibilitySettings = onOpenAccessibilitySettings,
+                        onEnterMinimalMode = onEnterMinimalMode,
+                        isAccessibilityEnabled = isAccessibilityEnabled,
                         onEditScribble = { placementId -> editingScribblePlacementId = placementId },
                         onPickPhotoSliderFolder = { placementId ->
                             pendingPhotoSliderPlacementId = placementId
@@ -1852,8 +1936,15 @@ fun HomeShellScreen(
                     haptics.longPress()
                     selectedTarget = SelectedAppTarget(app, placement = null)
                 },
+                onHoldStartApp = { app, bounds ->
+                    quickHoldOverlay = QuickHoldTarget.DrawerAppTarget(app, bounds, isFingerStillDown = true)
+                },
+                onHoldEndWithoutDrag = {
+                    quickHoldOverlay = quickHoldOverlay?.withFingerDown(false)
+                },
                 onStartDragApp = { app, winPos ->
                     haptics.dragStart()
+                    quickHoldOverlay = null
                     dragReleasePending = false
                     movingPlacement = null
                     resizingPlacementId = null
@@ -2406,6 +2497,43 @@ fun HomeShellScreen(
                         workspaceRepository.updateWidgetConfig(livePlacement.id, newConfig.toJson())
                     }
                 },
+                onUpdateQuickActionsConfig = { newConfig ->
+                    scope.launch {
+                        workspaceRepository.updateWidgetConfig(livePlacement.id, newConfig.toJson())
+                        val count = newConfig.actions.size.coerceIn(1, 4)
+                        val isVertical = livePlacement.spanRows > livePlacement.spanCols
+                        val targetCols = if (isVertical) livePlacement.spanCols else count.coerceAtMost(activeGrid.columns)
+                        val targetRows = if (isVertical) count.coerceAtMost(activeGrid.rows) else livePlacement.spanRows
+                        if (targetCols != livePlacement.spanCols || targetRows != livePlacement.spanRows) {
+                            var resized = workspaceRepository.resizeHomePlacement(
+                                placement = livePlacement,
+                                formFactor = formFactor,
+                                grid = activeGrid,
+                                newSpanCols = targetCols,
+                                newSpanRows = targetRows
+                            )
+                            if (!resized && !isVertical) {
+                                val maxCol = (activeGrid.columns - targetCols).coerceAtLeast(0)
+                                for (candidateCol in maxCol downTo 0) {
+                                    if (candidateCol == livePlacement.column) continue
+                                    if (workspaceRepository.resizeHomePlacementBounds(
+                                            placement = livePlacement,
+                                            formFactor = formFactor,
+                                            grid = activeGrid,
+                                            newColumn = candidateCol,
+                                            newRow = livePlacement.row,
+                                            newSpanCols = targetCols,
+                                            newSpanRows = targetRows
+                                        )
+                                    ) {
+                                        resized = true
+                                        break
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
                 onPickPhotoSliderFolder = {
                     pendingPhotoSliderPlacementId = livePlacement.id
                     photoSliderFolderLauncher.launch(null)
@@ -2494,9 +2622,94 @@ fun HomeShellScreen(
         }
 
         quickHoldOverlay?.let { hold ->
-            val livePlacement = placements.firstOrNull { it.id == hold.placement.id } ?: hold.placement
+            if (hold is QuickHoldTarget.DrawerAppTarget) {
+                val app = hold.app
+                val title = overrides[app.appKey]?.customLabel ?: app.label
+                PlacementQuickActionOverlay(
+                    title = title,
+                    subtitle = if (hold.isFingerStillDown) null else "App options",
+                    anchorBoundsInWindow = hold.anchorBounds,
+                    rootBoundsInWindow = rootOverlayBounds,
+                    isFingerStillDown = hold.isFingerStillDown,
+                    actions = buildList {
+                        add(
+                            QuickOverlayAction(
+                                icon = Icons.Outlined.Add,
+                                label = "Home",
+                                onClick = {
+                                    quickHoldOverlay = null
+                                    scope.launch {
+                                        val added = workspaceRepository.addAppToHome(
+                                            app = app,
+                                            formFactor = formFactor,
+                                            grid = activeGrid,
+                                            preferredPage = currentHomePage
+                                        )
+                                        snackbarHostState.showSnackbar(
+                                            if (added) "Added $title to Home"
+                                            else "No free home slot available"
+                                        )
+                                    }
+                                }
+                            )
+                        )
+                        add(
+                            QuickOverlayAction(
+                                icon = Icons.Outlined.Tune,
+                                label = "Options",
+                                onClick = {
+                                    quickHoldOverlay = null
+                                    selectedTarget = SelectedAppTarget(app, placement = null)
+                                }
+                            )
+                        )
+                        add(
+                            QuickOverlayAction(
+                                icon = Icons.Outlined.Info,
+                                label = "App Info",
+                                onClick = {
+                                    quickHoldOverlay = null
+                                    appsRepository.openAppInfo(app)
+                                }
+                            )
+                        )
+                        if (!app.isSystemApp) {
+                            add(
+                                QuickOverlayAction(
+                                    icon = Icons.Outlined.DeleteOutline,
+                                    label = "Uninstall",
+                                    destructive = true,
+                                    onClick = {
+                                        quickHoldOverlay = null
+                                        appsRepository.requestUninstall(app)
+                                    }
+                                )
+                            )
+                        } else {
+                            add(
+                                QuickOverlayAction(
+                                    icon = Icons.Outlined.VisibilityOff,
+                                    label = "Hide",
+                                    destructive = true,
+                                    onClick = {
+                                        quickHoldOverlay = null
+                                        scope.launch {
+                                            workspaceRepository.setAppHidden(app.appKey, true)
+                                            snackbarHostState.showSnackbar("Hidden $title from drawer")
+                                        }
+                                    }
+                                )
+                            )
+                        }
+                    },
+                    onDismiss = { quickHoldOverlay = null }
+                )
+            } else {
+            val holdPlacement = hold.placement ?: return@let
+            val livePlacement = placements.firstOrNull { it.id == holdPlacement.id } ?: holdPlacement
             val bounds = placementBoundsMap[livePlacement.id]
             when (hold) {
+                is QuickHoldTarget.DrawerAppTarget -> Unit
                 is QuickHoldTarget.AppTarget -> {
                     val title = resolvePlacementTitle(livePlacement, foldersMap, appsByKey, widgetHost)
                     PlacementQuickActionOverlay(
@@ -2710,6 +2923,7 @@ fun HomeShellScreen(
                     )
                 }
             }
+            }
         }
 
         editingScribblePlacementId?.let { scribbleId ->
@@ -2899,6 +3113,8 @@ private fun HomeGridPage(
     activeDragPlacementId: Long?,
     openFolderPlacementId: Long?,
     isDraggingApp: Boolean,
+    isDraggingWidget: Boolean = false,
+    pointerCell: Pair<Int, Int>? = null,
     holdArmed: Boolean = false,
     appliedSearchImeShiftPx: Float = 0f,
     highlightedTarget: DragDropTarget.HomeCell?,
@@ -2919,6 +3135,9 @@ private fun HomeGridPage(
     onToggleTorch: () -> Unit,
     onOpenSystemSettings: () -> Unit,
     onLockFromWidget: () -> Unit,
+    onOpenAccessibilitySettings: () -> Unit,
+    onEnterMinimalMode: () -> Unit,
+    isAccessibilityEnabled: Boolean,
     onEditScribble: (Long) -> Unit,
     onPickPhotoSliderFolder: (Long) -> Unit,
     onPickStackPhotoFolder: (Long) -> Unit,
@@ -3016,8 +3235,16 @@ private fun HomeGridPage(
             }
         }
 
+        val hoveringStackDropTarget = isDraggingWidget && pointerCell != null && pagePlacements.any { item ->
+            item.id != activeDragPlacementId &&
+                item.itemType == PlacementItemType.BUILTIN_WIDGET.name &&
+                item.builtinWidgetType == BuiltinWidgetType.WIDGET_STACK.name &&
+                pointerCell.first in item.column until (item.column + item.spanCols) &&
+                pointerCell.second in item.row until (item.row + item.spanRows)
+        }
+
         // Full-span preview highlight when dragging a multi-cell folder or widget
-        if (highlightedTarget != null && (highlightedTarget.spanCols > 1 || highlightedTarget.spanRows > 1)) {
+        if (highlightedTarget != null && !hoveringStackDropTarget && (highlightedTarget.spanCols > 1 || highlightedTarget.spanRows > 1)) {
             val validDrop = HomePlacementSolver.canPlaceWithSpan(
                 placements = pagePlacements,
                 grid = grid,
@@ -3248,8 +3475,10 @@ private fun HomeGridPage(
                                 BuiltinWidgetType.QUICK_ACTIONS -> QuickActionsWidgetCard(
                                     spanCols = spanCols,
                                     spanRows = spanRows,
+                                    config = QuickActionsWidgetConfig.parse(placement.widgetConfigJson),
                                     isTorchOn = isTorchOn,
                                     torchAvailable = torchAvailable,
+                                    isAccessibilityEnabled = isAccessibilityEnabled,
                                     isMoveSource = isMoveSource,
                                     transparentBackground = widgetAppearance.transparentBackground,
                                     onToggleTorch = {
@@ -3271,6 +3500,20 @@ private fun HomeGridPage(
                                             onSelectMoveTarget(placement.column, placement.row, placement)
                                         } else {
                                             onLockFromWidget()
+                                        }
+                                    },
+                                    onOpenAccessibilitySettings = {
+                                        if (inMoveMode) {
+                                            onSelectMoveTarget(placement.column, placement.row, placement)
+                                        } else {
+                                            onOpenAccessibilitySettings()
+                                        }
+                                    },
+                                    onEnterMinimalMode = {
+                                        if (inMoveMode) {
+                                            onSelectMoveTarget(placement.column, placement.row, placement)
+                                        } else {
+                                            onEnterMinimalMode()
                                         }
                                     },
                                     onLongPress = {},
@@ -3404,47 +3647,99 @@ private fun HomeGridPage(
                                     modifier = Modifier.fillMaxSize()
                                 )
 
-                                BuiltinWidgetType.WIDGET_STACK -> WidgetStackCard(
-                                    stackPlacementId = placement.id,
-                                    spanCols = spanCols,
-                                    spanRows = spanRows,
-                                    stackItems = widgetStackItemsMap[placement.id].orEmpty(),
-                                    widgetHost = widgetHost,
-                                    scribbleNotes = scribbleNotes,
-                                    isTorchOn = isTorchOn,
-                                    torchAvailable = torchAvailable,
-                                    wallpaperSourceLabel = wallpaperSourceLabel,
-                                    nextWallpaperPreview = nextWallpaperPreview,
-                                    isWallpaperBusy = isWallpaperBusy,
-                                    mediaSnapshot = mediaSnapshot,
-                                    usageState = usageState,
-                                    inMoveMode = inMoveMode,
-                                    isMoveSource = isMoveSource,
-                                    transparentBackground = widgetAppearance.transparentBackground,
-                                    onSelectMoveTarget = {
-                                        onSelectMoveTarget(placement.column, placement.row, placement)
-                                    },
-                                    onOpenAddWidgetToStack = { onOpenAddWidgetToStack(placement.id) },
-                                    onOpenSystemClock = onOpenSystemClock,
-                                    onToggleTorch = onToggleTorch,
-                                    onOpenSystemSettings = onOpenSystemSettings,
-                                    onLockFromWidget = onLockFromWidget,
-                                    onEditScribble = onEditScribble,
-                                    onPickPhotoSliderFolderForStackItem = onPickStackPhotoFolder,
-                                    onPersistPhotoSliderStackPosition = onPersistStackPhotoPosition,
-                                    onNextWallpaper = onNextWallpaper,
-                                    onRequestNotificationAccess = onRequestNotificationAccess,
-                                    onOpenMediaSessionApp = onOpenMediaSessionApp,
-                                    onTogglePlayPause = onTogglePlayPause,
-                                    onSkipPrevious = onSkipPrevious,
-                                    onSkipNext = onSkipNext,
-                                    onRequestUsageAccess = onRequestUsageAccess,
-                                    onRefreshUsage = onRefreshUsage,
-                                    onSearchSubmit = onSearchSubmit,
-                                    onSearchEditingChanged = onSearchEditingChanged,
-                                    appliedImeShiftPx = appliedSearchImeShiftPx,
-                                    modifier = Modifier.fillMaxSize()
-                                )
+                                BuiltinWidgetType.WIDGET_STACK -> {
+                                    val isStackDropTarget = isDraggingWidget &&
+                                        !isDraggingThis &&
+                                        pointerCell != null &&
+                                        pointerCell.first in placement.column until (placement.column + spanCols) &&
+                                        pointerCell.second in placement.row until (placement.row + spanRows)
+                                    val stackSwellScale by animateFloatAsState(
+                                        targetValue = if (isStackDropTarget) 1.04f else 1f,
+                                        animationSpec = spring(
+                                            dampingRatio = Spring.DampingRatioLowBouncy,
+                                            stiffness = Spring.StiffnessMediumLow
+                                        ),
+                                        label = "stackDropSwell"
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .graphicsLayer {
+                                                scaleX = stackSwellScale
+                                                scaleY = stackSwellScale
+                                            }
+                                    ) {
+                                        WidgetStackCard(
+                                            stackPlacementId = placement.id,
+                                            spanCols = spanCols,
+                                            spanRows = spanRows,
+                                            stackItems = widgetStackItemsMap[placement.id].orEmpty(),
+                                            widgetHost = widgetHost,
+                                            scribbleNotes = scribbleNotes,
+                                            isTorchOn = isTorchOn,
+                                            torchAvailable = torchAvailable,
+                                            isAccessibilityEnabled = isAccessibilityEnabled,
+                                            wallpaperSourceLabel = wallpaperSourceLabel,
+                                            nextWallpaperPreview = nextWallpaperPreview,
+                                            isWallpaperBusy = isWallpaperBusy,
+                                            mediaSnapshot = mediaSnapshot,
+                                            usageState = usageState,
+                                            inMoveMode = inMoveMode,
+                                            isMoveSource = isMoveSource,
+                                            transparentBackground = widgetAppearance.transparentBackground,
+                                            onSelectMoveTarget = {
+                                                onSelectMoveTarget(placement.column, placement.row, placement)
+                                            },
+                                            onOpenAddWidgetToStack = { onOpenAddWidgetToStack(placement.id) },
+                                            onOpenSystemClock = onOpenSystemClock,
+                                            onToggleTorch = onToggleTorch,
+                                            onOpenSystemSettings = onOpenSystemSettings,
+                                            onLockFromWidget = onLockFromWidget,
+                                            onOpenAccessibilitySettings = onOpenAccessibilitySettings,
+                                            onEnterMinimalMode = onEnterMinimalMode,
+                                            onEditScribble = onEditScribble,
+                                            onPickPhotoSliderFolderForStackItem = onPickStackPhotoFolder,
+                                            onPersistPhotoSliderStackPosition = onPersistStackPhotoPosition,
+                                            onNextWallpaper = onNextWallpaper,
+                                            onRequestNotificationAccess = onRequestNotificationAccess,
+                                            onOpenMediaSessionApp = onOpenMediaSessionApp,
+                                            onTogglePlayPause = onTogglePlayPause,
+                                            onSkipPrevious = onSkipPrevious,
+                                            onSkipNext = onSkipNext,
+                                            onRequestUsageAccess = onRequestUsageAccess,
+                                            onRefreshUsage = onRefreshUsage,
+                                            onSearchSubmit = onSearchSubmit,
+                                            onSearchEditingChanged = onSearchEditingChanged,
+                                            appliedImeShiftPx = appliedSearchImeShiftPx,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                        if (isStackDropTarget) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .padding(2.dp)
+                                                    .clip(RoundedCornerShape(24.dp))
+                                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
+                                                    .border(2.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(24.dp)),
+                                                contentAlignment = Alignment.BottomCenter
+                                            ) {
+                                                Surface(
+                                                    shape = RoundedCornerShape(999.dp),
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.padding(bottom = 8.dp)
+                                                ) {
+                                                    Text(
+                                                        text = "Add to stack",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onPrimary,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                         if (isResizingThis) {

@@ -21,7 +21,7 @@ data class ActivityCard(
     val action:PendingIntent?=null,val progress:Float?=null,val timerEnd:Long?=null,
     val timerStart:Long?=null,val media:Boolean=false,val icon:Bitmap?=null,
     val artwork:Bitmap?=null,val actions:List<CapsuleAction> = emptyList(),val playing:Boolean=false,
-    val mediaPosition:Long=0,val mediaDuration:Long=0,val mediaActions:Long=0,val activity:String?=null,val clockMetric:ClockMetric?=null
+    val mediaPosition:Long=0,val mediaDuration:Long=0,val mediaActions:Long=0,val activity:String?=null,val clockMetric:ClockMetric?=null,val pkg:String=""
 ) {
     val kind get()=activity ?: when { media->"music"; id=="charge"->"battery"; timerEnd!=null || timerStart!=null || id=="stopwatch"->"timer"; progress!=null || label.endsWith(" · Order")->"order"; id=="idle"->"idle"; else->"notification" }
 }

@@ -57,6 +57,8 @@ class CapsuleService: Service(), androidx.lifecycle.LifecycleOwner, androidx.sav
     private var lastMediaSeenAt = 0L
     private var wasPlaying = false
     private var watchRunning = false
+    private val stickyCollapsedIds = mutableSetOf<String>()
+    private var knownStickyKeys: Set<String>? = null
     private var headPressed = false
     private var mediaTitle = ""
     private var suppressed = true
@@ -107,7 +109,11 @@ class CapsuleService: Service(), androidx.lifecycle.LifecycleOwner, androidx.sav
             suppressed = !p.allowed
             val started = p.stopwatchRunning && !watchRunning
             watchRunning = p.stopwatchRunning
-            if(started) cards().firstOrNull { it.id=="stopwatch" }?.let { preview(it) }
+            if(p.stopwatchMs == null) stickyCollapsedIds.remove("stopwatch")
+            if(started) {
+                stickyCollapsedIds.remove("stopwatch")
+                cards().firstOrNull { it.id=="stopwatch" }?.let { preview(it) }
+            }
             redraw()
         } }
         scope.launch { CapsuleRuntime.events.collect { event ->
@@ -117,10 +123,25 @@ class CapsuleService: Service(), androidx.lifecycle.LifecycleOwner, androidx.sav
             if(!n.mediaSession && (n.activity!=null || n.timer || n.delivery || !n.ongoing)) preview(card(n))
         } }
         scope.launch { CapsuleRuntime.notices.collect { notices ->
+            stickyCollapsedIds.retainAll(notices.keys + "stopwatch")
+            val prefs = CapsuleRuntime.prefs(this@CapsuleService)
+            val blocked = prefs.getStringSet("blocked", emptySet()).orEmpty()
+            val currentSticky = notices.values.filter { it.pkg !in blocked && (it.activity in setOf("timer", "recording") || it.timer) }.map { it.key }.toSet()
+            val prevSticky = knownStickyKeys
+            knownStickyKeys = currentSticky
+            if(prevSticky != null) {
+                (currentSticky - prevSticky).forEach { newKey ->
+                    notices[newKey]?.let { preview(card(it)) }
+                }
+            }
             val current = transient
             if(current?.kind in setOf("notification","order","recording","call","timer") && current != null && current.id !in notices.keys) transient=null
             val waiting=queued
             if(waiting?.kind in setOf("notification","order","recording","call","timer") && waiting != null && waiting.id !in notices.keys) queued=null
+            val activeIds = cards().map { it.id }.toSet()
+            if(expanded && selectedId != null && selectedId !in activeIds) {
+                expanded = false; manual = false; selectedId = null
+            }
             redraw()
         } }
         scope.launch { CapsuleRuntime.appearance.collect { redraw() } }
@@ -169,24 +190,44 @@ class CapsuleService: Service(), androidx.lifecycle.LifecycleOwner, androidx.sav
     private fun allowed(): Boolean = !suppressed && CapsuleRuntime.policy.value.allowed &&
         CapsuleRuntime.enabled(this) && CapsuleRuntime.canRender(this) &&
         getSystemService(PowerManager::class.java).isInteractive && !getSystemService(KeyguardManager::class.java).isKeyguardLocked
+    private fun isStickyActivity(card: ActivityCard): Boolean = card.kind == "timer" || card.kind == "recording"
     private fun preview(card: ActivityCard) {
         if(!allowed() || immersive) return
         if(getSystemService(NotificationManager::class.java).currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL) return
+        if(isStickyActivity(card)) {
+            if(card.id in stickyCollapsedIds || headPressed) return
+            handler.removeCallbacks(collapse)
+            handler.removeCallbacks(drain)
+            queued = null
+            transient = null
+            selectedId = card.id
+            releaseVelocity = 0f
+            expanded = true
+            manual = true
+            redraw()
+            return
+        }
         if(manual || headPressed) return
         val now=SystemClock.uptimeMillis()
         // Keep one most-recent pending event; bursts cannot continually extend an open preview.
         if(now-lastPreviewAt < 5000) { queued=card; handler.removeCallbacks(drain); handler.postDelayed(drain,5000-(now-lastPreviewAt)); return }
-        lastPreviewAt=now; transient=card; releaseVelocity=0f; expanded=card.media || card.kind=="timer"
+        lastPreviewAt=now; transient=card; releaseVelocity=0f; expanded=card.media
         handler.removeCallbacks(collapse); handler.postDelayed(collapse,2000); redraw()
     }
     private fun card(n: CapsuleNotice): ActivityCard {
         val hide=CapsuleRuntime.prefs(this).getBoolean("private",false)
         val max=n.progressMax ?: 0
-        val clockLabel = n.clockMetric?.let { if(it.countdown) "Timer" else "Stopwatch" }
-        return ActivityCard(n.key,clockLabel ?: if(n.delivery) "${n.app} · Order" else n.app,if(hide) "New notification" else n.title,
+        val clockLabel = if(n.clockMetric != null && n.activity == "timer") { if(n.clockMetric.countdown) "Timer" else "Stopwatch" } else null
+        val label = when {
+            clockLabel != null -> clockLabel
+            n.activity == "recording" -> n.app.ifBlank { "Recorder" }
+            n.delivery -> "${n.app} · Order"
+            else -> n.app
+        }
+        return ActivityCard(n.key,label,if(hide) "New notification" else n.title,
             if(hide) "Content hidden" else n.text + (if(n.delivery && System.currentTimeMillis()-n.updatedAt>300_000) " · Updated ${(System.currentTimeMillis()-n.updatedAt)/60_000}m ago" else ""),n.action,
             if(max>0 && n.progress!=null) (n.progress.toFloat()/max).coerceIn(0f,1f) else null,
-            if(n.timer && n.countdown) n.whenMs else null,if(n.timer && !n.countdown) n.whenMs else null,icon=n.icon,actions=n.actions,activity=n.activity,clockMetric=n.clockMetric)
+            if(n.timer && n.countdown) n.whenMs else null,if(n.timer && !n.countdown) n.whenMs else null,icon=n.icon,actions=n.actions,activity=n.activity,clockMetric=n.clockMetric,pkg=n.pkg)
     }
     private fun cards(): List<ActivityCard> = buildList {
         val prefs=CapsuleRuntime.prefs(this@CapsuleService)
@@ -211,7 +252,7 @@ class CapsuleService: Service(), androidx.lifecycle.LifecycleOwner, androidx.sav
                 metadata?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: previous?.detail.takeIf { sameTrack }.orEmpty(),
                 c.sessionActivity,media=true,icon=appIcon(c.packageName),artwork=mediaArt ?: previous?.artwork.takeIf { sameTrack },
                 playing=state.state==PlaybackState.STATE_PLAYING || (state.state!=PlaybackState.STATE_PAUSED && previous?.playing==true),
-                mediaPosition=mediaPosition(c),mediaDuration=metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L,mediaActions=state.actions)
+                mediaPosition=mediaPosition(c),mediaDuration=metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L,mediaActions=state.actions,pkg=c.packageName)
             lastMedia=card
             lastMediaToken=c.sessionToken
             lastMediaSeenAt=now
@@ -277,8 +318,15 @@ class CapsuleService: Service(), androidx.lifecycle.LifecycleOwner, androidx.sav
             val bar=metrics.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.statusBars()).top
             camera.offset(0f,maxOf(0f,bar+4.dp()-camera.top))
         }
+        val manualX=CapsuleRuntime.offsetXdp(this).dp().toFloat()
+        val manualY=CapsuleRuntime.offsetYdp(this).dp().toFloat()
+        camera.offset(manualX,manualY)
+        if(camera.top < 0f) camera.offset(0f,-camera.top)
         val minMargin=8.dp()
-        val compactWidth=if(card.kind=="idle" && !nowRetracting()) (camera.width()+8.dp()).roundToInt() else maxOf(if(transient!=null || nowRetracting()) 212.dp() else 158.dp(),(camera.width()+112.dp()).toInt()).coerceAtMost(screen.width()-2*minMargin)
+        val widthScale=CapsuleRuntime.widthPercent(this)/100f
+        val baseCompact: Float = if(card.kind=="idle" && !nowRetracting()) (camera.width()+8.dp()) else maxOf(if(transient!=null || nowRetracting()) 212.dp() else 158.dp(),(camera.width()+112.dp()).toInt()).toFloat()
+        val minCompact=(camera.width()+8.dp()).roundToInt()
+        val compactWidth=(baseCompact*widthScale).roundToInt().coerceIn(minCompact,maxOf(minCompact,screen.width()-2*minMargin))
         val hitHeight=maxOf(48.dp(),camera.height().roundToInt()+8.dp())
         val left=(camera.centerX()-compactWidth/2).roundToInt().coerceIn(minMargin,maxOf(minMargin,screen.width()-compactWidth-minMargin))
         val top=(camera.centerY()-hitHeight/2).roundToInt().coerceAtLeast(0)
@@ -324,7 +372,7 @@ class CapsuleService: Service(), androidx.lifecycle.LifecycleOwner, androidx.sav
     @androidx.compose.runtime.Composable
     private fun Present(scene:CapsuleScene) {
         CapsuleContent(scene,onToggle={tapHead()},onCollapse={collapseManual()},onPrevious={switch(-1)},onNext={switch(1)},onOpen={selectedAction()},
-            onMedia={mediaControl(it)},onAction={openSource(it.intent)},onEngage={if(expanded){manual=true;handler.removeCallbacks(collapse); if(transient?.id==selectedId && cards().any { it.id==selectedId }) transient=null}},
+            onMedia={mediaControl(it)},onAction={openSource(it.intent)},onDismissNotice={dismissNotification(it)},onEngage={if(expanded){manual=true;handler.removeCallbacks(collapse); if(transient?.id==selectedId && cards().any { it.id==selectedId }) transient=null}},
             onProgress={currentProgress=it},onSettled={value -> if(!value && !expanded && dragProgress==null) positionHost(true)},
             onDragStart={startDrag(scene.largeHost)},onDrag={x,y -> drag(x,y)},onDragEnd={v,c -> endDrag(v,c)})
     }
@@ -448,7 +496,25 @@ class CapsuleService: Service(), androidx.lifecycle.LifecycleOwner, androidx.sav
         view?.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
         redraw()
     }
-    private fun collapseManual() { handler.removeCallbacks(collapse); transient=null; releaseVelocity=0f; expanded=false; manual=false; redraw() }
+    private fun collapseManual() {
+        if(isStickyActivity(sceneState.value.card)) stickyCollapsedIds.add(sceneState.value.card.id)
+        handler.removeCallbacks(collapse); transient=null; releaseVelocity=0f; expanded=false; manual=false; redraw()
+    }
+    private fun dismissNotification(id:String) {
+        if(transient?.id == id) transient = null
+        if(queued?.id == id) queued = null
+        CapsuleRuntime.dismissNotice?.invoke(id)
+        CapsuleRuntime.removed(id)
+        val remaining = cards()
+        if(remaining.isEmpty()) {
+            expanded = false; manual = false; selectedId = null
+        } else {
+            val next = remaining.getOrNull(index.coerceIn(0, remaining.lastIndex))
+            selectedId = next?.id
+        }
+        view?.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+        redraw()
+    }
     private fun switch(delta:Int) {
         if(!expanded) return
         val entries=cards()
@@ -479,15 +545,23 @@ class CapsuleService: Service(), androidx.lifecycle.LifecycleOwner, androidx.sav
             return
         }
         expanded=if(cancel) dragStart>.5f else if(abs(dragY)>48.dp()) dragY>0 else if(abs(speed)>android.view.ViewConfiguration.get(this).scaledMinimumFlingVelocity*2) speed>0 else dragStart>.5f
+        if(!expanded && isStickyActivity(sceneState.value.card)) stickyCollapsedIds.add(sceneState.value.card.id)
         manual=expanded; dragProgress=null; transient=null; releaseVelocity=(speed/180.dp()).coerceIn(-4f,4f); redraw()
     }
     private fun selectedAction() {
         if(!expanded) return
         val visible=sceneState.value.card
         val card=cards().firstOrNull { it.id==visible.id } ?: return
-        if(card.action!=null) {
+        if(card.id=="stopwatch") {
+            collapseManual()
+            CapsuleRuntime.onOpenStopwatch?.invoke()
+        } else if(card.action!=null) {
             collapseManual()
             openSource(card.action)
+        } else if(card.pkg.isNotBlank()) {
+            val launch=packageManager.getLaunchIntentForPackage(card.pkg) ?: return
+            collapseManual()
+            openSource(PendingIntent.getActivity(this,0,launch,PendingIntent.FLAG_IMMUTABLE))
         } else if(card.media) {
             val pkg=controller?.packageName ?: return
             val launch=packageManager.getLaunchIntentForPackage(pkg) ?: return
