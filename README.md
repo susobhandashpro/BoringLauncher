@@ -241,7 +241,7 @@ To run signed Release builds in GitHub Actions (either on-demand via **Actions â
 - `KEY_ALIAS`: Release key alias
 - `KEY_PASSWORD`: Release key password
 
-The workflow uses **JDK 21** + **Android SDK 37**, runs `testDebugUnitTest` + `:app:lintVitalRelease` + `:app:assembleRelease`, verifies zero `INTERNET`/location permissions via `aapt2` and validates the V2/V3 signature via `apksigner`, and uploads checksummed APKs (attaching them to a draft GitHub Release on `v*` tags or when requested).
+The workflow uses **JDK 21** + **Android SDK 37**, runs `testDebugUnitTest` + `:app:lintVitalRelease` + `:app:assembleRelease`, verifies zero `INTERNET`/location permissions via `aapt2` and validates the V2/V3 signature via `apksigner`, and attaches the standalone `.apk` + `.sha256` directly to a published **GitHub Release** on the repository's **Releases** page (as well as uploading an Actions artifact).
 
 ### Step 6: Install on Your Phone
 - **Via USB (`adb`):** Enable **Developer Options â†’ USB Debugging** on your Android phone, verify `adb devices`, and run:

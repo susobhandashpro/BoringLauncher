@@ -20,13 +20,18 @@ on:
         required: true
         default: true
         type: boolean
-      publish_draft_release:
-        description: "Create a draft GitHub Release with APK attached"
+      publish_release:
+        description: "Publish APK directly to the repository Releases section"
+        required: true
+        default: true
+        type: boolean
+      draft_release:
+        description: "Keep as Draft Release instead of publishing publicly"
         required: true
         default: false
         type: boolean
       release_tag:
-        description: "Git tag if publishing a draft release (e.g. v0.9.19-build38; leave blank to auto-derive)"
+        description: "Git tag for the release (e.g. v0.9.19-build38; leave blank to auto-derive)"
         required: false
         default: ""
         type: string
@@ -75,11 +80,18 @@ jobs:
           if [ -z "$RUN_TESTS" ]; then
             RUN_TESTS="true"
           fi
-          PUBLISH_RELEASE="${{ inputs.publish_draft_release }}"
+          PUBLISH_RELEASE="${{ inputs.publish_release }}"
+          DRAFT_RELEASE="${{ inputs.draft_release }}"
           if [ "${{ github.event_name }}" = "push" ]; then
             PUBLISH_RELEASE="true"
-          elif [ -z "$PUBLISH_RELEASE" ]; then
-            PUBLISH_RELEASE="false"
+            DRAFT_RELEASE="false"
+          else
+            if [ -z "$PUBLISH_RELEASE" ]; then
+              PUBLISH_RELEASE="true"
+            fi
+            if [ -z "$DRAFT_RELEASE" ]; then
+              DRAFT_RELEASE="false"
+            fi
           fi
 
           VERSION_NAME=$(grep -E 'versionName\s*=' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
@@ -95,6 +107,7 @@ jobs:
           echo "variant=$VARIANT" >> "$GITHUB_OUTPUT"
           echo "run_tests=$RUN_TESTS" >> "$GITHUB_OUTPUT"
           echo "publish_release=$PUBLISH_RELEASE" >> "$GITHUB_OUTPUT"
+          echo "draft_release=$DRAFT_RELEASE" >> "$GITHUB_OUTPUT"
           echo "name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
           echo "code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
@@ -221,12 +234,13 @@ jobs:
           path: dist/*
           retention-days: 30
 
-      - name: Create draft GitHub Release
+      - name: Publish GitHub Release (raw APK attached)
         if: steps.version.outputs.publish_release == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.version.outputs.tag }}
           name: BoringLauncher ${{ steps.version.outputs.tag }}
-          draft: true
+          draft: ${{ steps.version.outputs.draft_release == 'true' }}
+          make_latest: ${{ steps.version.outputs.draft_release != 'true' && 'true' || 'false' }}
           generate_release_notes: true
           files: dist/*
