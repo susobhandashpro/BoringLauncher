@@ -294,3 +294,40 @@ The workflow uses **JDK 21** + **Android SDK 37**, runs `testDebugUnitTest` + `:
 | **Build 38** | `v0.9.19` | **Camera Pill Quick Settings Tile, Payment-App Auto-Pause & CI Pipeline:** 1-tap `Camera Pill` QS tile (`CameraPillTileService`) + searchable **Auto-pause for payment apps** (auto-disables Accessibility before launching selected payment/banking apps from BoringLauncher and restores on Home resume), plus JDK 21 / Android SDK 37 GitHub Actions Release workflow (`65/65` unit tests, `lintVitalRelease`, signed Release installed on Pixel 8 User 0). |
 
 > For full artifact hashes, verification notes, and per-build file lists, see [docs/PHASE-LOG.md](./docs/PHASE-LOG.md).
+
+---
+
+## One-Time Setup for Biometric-Safe Lock & Camera Pill Controls (No Root)
+
+To enable **biometric-safe ephemeral double-tap lock**, the **1-tap `Camera Pill` Quick Settings tile**, and **Auto-pause for payment apps**, grant `WRITE_SECURE_SETTINGS` once. Both grants **persist across reboots and in-place updates** unless you uninstall the app, and you can turn **Wireless debugging / Developer options** back **OFF** right after.
+
+### Option 1 (Preferred — On Phone, No Computer): Shizuku + aShell
+1. Install **Shizuku** and **aShell** (from GitHub, F-Droid, or Play Store).
+2. Enable **Settings → System → Developer options → Wireless debugging**.
+3. Open **Shizuku → Start via Wireless debugging → Pairing**, tap **Pair device with pairing code**, enter the 6-digit code in the notification, and start Shizuku.
+4. Open **aShell** and run:
+   ```sh
+   pm grant --user 0 com.susobhandash.boringlauncher android.permission.WRITE_SECURE_SETTINGS
+   appops set --user 0 com.susobhandash.boringlauncher ACCESS_RESTRICTED_SETTINGS allow
+   ```
+5. Turn **Wireless debugging** and **Developer options** back **OFF** *(you can stop/uninstall Shizuku & aShell afterward)*.
+
+### Option 2 (On Phone, No Computer): Termux (`android-tools`) or LADB
+1. In **Termux**, run `pkg install android-tools` (or install **LADB**).
+2. Open **Developer options → Wireless debugging** in split-screen, tap **Pair device with pairing code**, and run:
+   ```sh
+   adb pair 127.0.0.1:<PAIRING_PORT>
+   adb connect 127.0.0.1:<DEBUG_PORT>
+   adb shell pm grant --user 0 com.susobhandash.boringlauncher android.permission.WRITE_SECURE_SETTINGS
+   adb shell appops set --user 0 com.susobhandash.boringlauncher ACCESS_RESTRICTED_SETTINGS allow
+   ```
+3. Turn **Wireless debugging** and **Developer options** back **OFF**.
+
+### Option 3 (Computer via USB): Standard `adb`
+Enable **USB debugging**, connect via USB, run the two commands, and turn **Developer options** back **OFF**:
+```powershell
+adb shell pm grant --user 0 com.susobhandash.boringlauncher android.permission.WRITE_SECURE_SETTINGS
+adb shell appops set --user 0 com.susobhandash.boringlauncher ACCESS_RESTRICTED_SETTINGS allow
+```
+
+*(Note: Android blocks apps from granting `WRITE_SECURE_SETTINGS` to themselves without ADB/Shizuku/root. Separately, `ACCESS_RESTRICTED_SETTINGS` can also be enabled in **Settings → Apps → BoringLauncher → ⋮ → Allow restricted settings**.)*
