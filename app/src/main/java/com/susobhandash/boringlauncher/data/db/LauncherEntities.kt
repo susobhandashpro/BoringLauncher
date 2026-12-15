@@ -57,6 +57,12 @@ enum class BuiltinWidgetType(
         defaultSpanCols = 2,
         defaultSpanRows = 2
     ),
+    LINK_NOTES(
+        displayName = "Link Notes",
+        description = "Drop browser shortcuts or share links to save visitable, copyable notes",
+        defaultSpanCols = 3,
+        defaultSpanRows = 2
+    ),
     PHOTO_SLIDER(
         displayName = "Photo Slider",
         description = "Resizable photo frame cycling a local folder with custom transitions",

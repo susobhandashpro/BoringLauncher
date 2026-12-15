@@ -104,7 +104,9 @@ data class LauncherPreferences(
     val autoMinimalRules: List<AutoMinimalRule> = emptyList(),
     val autoMinimalEnteredRuleId: String? = null,
     val autoMinimalPausedSignature: String? = null,
-    val hasAppLockPin: Boolean = false
+    val hasAppLockPin: Boolean = false,
+    val accessibilityAutoPauseEnabled: Boolean = true,
+    val accessibilityAutoPausePackages: Set<String> = emptySet()
 ) {
     fun gridFor(formFactor: DeviceFormFactor): GridSpec = when (formFactor) {
         DeviceFormFactor.PHONE -> phoneGrid
@@ -270,7 +272,14 @@ class LauncherPreferencesRepository(private val context: Context) {
             autoMinimalEnteredRuleId = prefs[KEY_AUTO_MINIMAL_ENTERED_RULE]?.takeIf { it.isNotBlank() },
             autoMinimalPausedSignature = prefs[KEY_AUTO_MINIMAL_PAUSED_SIG]?.takeIf { it.isNotBlank() },
             hasAppLockPin = !prefs[KEY_APP_LOCK_PIN_HASH].isNullOrBlank() &&
-                !prefs[KEY_APP_LOCK_PIN_SALT].isNullOrBlank()
+                !prefs[KEY_APP_LOCK_PIN_SALT].isNullOrBlank(),
+            accessibilityAutoPauseEnabled = prefs[KEY_ACCESSIBILITY_AUTO_PAUSE_ENABLED] ?: true,
+            accessibilityAutoPausePackages = prefs[KEY_ACCESSIBILITY_AUTO_PAUSE_PACKAGES]
+                ?.split(',')
+                ?.map { it.trim() }
+                ?.filter { it.isNotEmpty() }
+                ?.toSet()
+                ?: emptySet()
         )
     }
 
@@ -296,6 +305,23 @@ class LauncherPreferencesRepository(private val context: Context) {
     suspend fun setSwipeDownNotifications(enabled: Boolean) {
         context.launcherDataStore.edit { prefs ->
             prefs[KEY_SWIPE_DOWN_NOTIFS] = enabled
+        }
+    }
+
+    suspend fun setAccessibilityAutoPauseEnabled(enabled: Boolean) {
+        context.launcherDataStore.edit { prefs ->
+            prefs[KEY_ACCESSIBILITY_AUTO_PAUSE_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setAccessibilityAutoPausePackages(packages: Set<String>) {
+        context.launcherDataStore.edit { prefs ->
+            val sanitized = packages.map { it.trim() }.filter { it.isNotEmpty() }.toSortedSet()
+            if (sanitized.isEmpty()) {
+                prefs.remove(KEY_ACCESSIBILITY_AUTO_PAUSE_PACKAGES)
+            } else {
+                prefs[KEY_ACCESSIBILITY_AUTO_PAUSE_PACKAGES] = sanitized.joinToString(",")
+            }
         }
     }
 
@@ -899,6 +925,16 @@ class LauncherPreferencesRepository(private val context: Context) {
             }
             prefs[KEY_AUTO_MINIMAL_ENABLED] = restored.autoMinimalRulesEnabled
             prefs[KEY_AUTO_MINIMAL_RULES_JSON] = AutoMinimalRule.encodeList(restored.autoMinimalRules)
+            prefs[KEY_ACCESSIBILITY_AUTO_PAUSE_ENABLED] = restored.accessibilityAutoPauseEnabled
+            val sanitizedPausePkgs = restored.accessibilityAutoPausePackages
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .toSortedSet()
+            if (sanitizedPausePkgs.isEmpty()) {
+                prefs.remove(KEY_ACCESSIBILITY_AUTO_PAUSE_PACKAGES)
+            } else {
+                prefs[KEY_ACCESSIBILITY_AUTO_PAUSE_PACKAGES] = sanitizedPausePkgs.joinToString(",")
+            }
         }
     }
 
@@ -974,5 +1010,7 @@ class LauncherPreferencesRepository(private val context: Context) {
         private val KEY_AUTO_MINIMAL_RULES_JSON = stringPreferencesKey("auto_minimal_rules_json")
         private val KEY_AUTO_MINIMAL_ENTERED_RULE = stringPreferencesKey("auto_minimal_entered_rule")
         private val KEY_AUTO_MINIMAL_PAUSED_SIG = stringPreferencesKey("auto_minimal_paused_sig")
+        private val KEY_ACCESSIBILITY_AUTO_PAUSE_ENABLED = booleanPreferencesKey("accessibility_auto_pause_enabled")
+        private val KEY_ACCESSIBILITY_AUTO_PAUSE_PACKAGES = stringPreferencesKey("accessibility_auto_pause_packages")
     }
 }

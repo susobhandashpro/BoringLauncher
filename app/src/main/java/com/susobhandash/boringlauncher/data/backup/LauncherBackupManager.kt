@@ -475,6 +475,8 @@ class LauncherBackupManager(
         })
         put("autoMinimalRulesEnabled", prefs.autoMinimalRulesEnabled)
         put("autoMinimalRulesJson", AutoMinimalRule.encodeList(prefs.autoMinimalRules))
+        put("accessibilityAutoPauseEnabled", prefs.accessibilityAutoPauseEnabled)
+        put("accessibilityAutoPausePackages", JSONArray(prefs.accessibilityAutoPausePackages.sorted()))
     }
 
     private fun encodeGrid(grid: GridSpec): JSONObject = JSONObject().apply {
@@ -562,6 +564,18 @@ class LauncherBackupManager(
             appTimeLimits = minimalAppLimits
         )
 
+        val autoPauseArr = obj.optJSONArray("accessibilityAutoPausePackages")
+        val autoPausePackages = if (autoPauseArr != null) {
+            buildSet {
+                for (i in 0 until autoPauseArr.length()) {
+                    val pkg = autoPauseArr.optString(i).trim()
+                    if (pkg.isNotEmpty() && pkg != "null") add(pkg)
+                }
+            }
+        } else {
+            emptySet()
+        }
+
         return LauncherPreferences(
             reducedEffects = obj.optBoolean("reducedEffects", defaultPrefs.reducedEffects),
             compactDrawerLabels = obj.optBoolean("compactDrawerLabels", defaultPrefs.compactDrawerLabels),
@@ -631,7 +645,9 @@ class LauncherBackupManager(
             launcherMode = obj.optEnum("launcherMode", defaultPrefs.launcherMode),
             minimal = minimal,
             autoMinimalRulesEnabled = obj.optBoolean("autoMinimalRulesEnabled", false),
-            autoMinimalRules = AutoMinimalRule.decodeList(obj.optStringOrNull("autoMinimalRulesJson"))
+            autoMinimalRules = AutoMinimalRule.decodeList(obj.optStringOrNull("autoMinimalRulesJson")),
+            accessibilityAutoPauseEnabled = obj.optBoolean("accessibilityAutoPauseEnabled", true),
+            accessibilityAutoPausePackages = autoPausePackages
         )
     }
 

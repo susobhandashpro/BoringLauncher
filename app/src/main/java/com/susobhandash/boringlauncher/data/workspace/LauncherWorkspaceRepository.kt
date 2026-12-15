@@ -6,6 +6,8 @@ import com.susobhandash.boringlauncher.core.model.FolderShapePreset
 import com.susobhandash.boringlauncher.core.model.GridSpec
 import com.susobhandash.boringlauncher.core.model.HomePlacementSolver
 import com.susobhandash.boringlauncher.core.model.InstalledApp
+import com.susobhandash.boringlauncher.core.model.LinkNoteItem
+import com.susobhandash.boringlauncher.core.model.LinkNotesCodec
 import com.susobhandash.boringlauncher.data.db.AppCategoryEntity
 import com.susobhandash.boringlauncher.data.db.AppOverrideEntity
 import com.susobhandash.boringlauncher.data.db.BuiltinWidgetType
@@ -602,6 +604,84 @@ class LauncherWorkspaceRepository(private val dao: LauncherDao) {
                 content = content,
                 updatedAtEpochMs = System.currentTimeMillis()
             )
+        )
+    }
+
+    fun observeLinkNotes(): Flow<List<LinkNoteItem>> {
+        return observeScribbleNotesMap().map { notesMap ->
+            LinkNotesCodec.parse(notesMap[LinkNotesCodec.LINK_NOTES_PLACEMENT_ID]?.content)
+        }
+    }
+
+    suspend fun saveLinkNote(
+        title: String,
+        url: String?,
+        packageName: String? = null,
+        shortcutId: String? = null,
+        userSerial: Long = 0L,
+        sourceLabel: String? = null,
+        note: String? = null
+    ) {
+        val currentRaw = dao.getAllScribbleNotes()
+            .firstOrNull { it.placementId == LinkNotesCodec.LINK_NOTES_PLACEMENT_ID }
+            ?.content
+        val current = LinkNotesCodec.parse(currentRaw)
+        val updated = LinkNotesCodec.upsertLink(
+            existing = current,
+            title = title,
+            url = url,
+            packageName = packageName,
+            shortcutId = shortcutId,
+            userSerial = userSerial,
+            sourceLabel = sourceLabel,
+            note = note
+        )
+        saveScribbleNote(
+            placementId = LinkNotesCodec.LINK_NOTES_PLACEMENT_ID,
+            content = LinkNotesCodec.encode(updated)
+        )
+    }
+
+    suspend fun updateLinkNote(
+        id: String,
+        title: String,
+        url: String?,
+        note: String?
+    ) {
+        val currentRaw = dao.getAllScribbleNotes()
+            .firstOrNull { it.placementId == LinkNotesCodec.LINK_NOTES_PLACEMENT_ID }
+            ?.content
+        val updated = LinkNotesCodec.updateLink(
+            existing = LinkNotesCodec.parse(currentRaw),
+            id = id,
+            title = title,
+            url = url,
+            note = note
+        )
+        saveScribbleNote(
+            placementId = LinkNotesCodec.LINK_NOTES_PLACEMENT_ID,
+            content = LinkNotesCodec.encode(updated)
+        )
+    }
+
+    suspend fun deleteLinkNote(id: String) {
+        val currentRaw = dao.getAllScribbleNotes()
+            .firstOrNull { it.placementId == LinkNotesCodec.LINK_NOTES_PLACEMENT_ID }
+            ?.content
+        val updated = LinkNotesCodec.removeLink(
+            existing = LinkNotesCodec.parse(currentRaw),
+            id = id
+        )
+        saveScribbleNote(
+            placementId = LinkNotesCodec.LINK_NOTES_PLACEMENT_ID,
+            content = LinkNotesCodec.encode(updated)
+        )
+    }
+
+    suspend fun clearAllLinkNotes() {
+        saveScribbleNote(
+            placementId = LinkNotesCodec.LINK_NOTES_PLACEMENT_ID,
+            content = "[]"
         )
     }
 

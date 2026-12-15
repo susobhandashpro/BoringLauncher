@@ -9,13 +9,16 @@ import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
 import android.content.pm.LauncherActivityInfo
 import android.content.pm.LauncherApps
+import android.content.pm.PackageManager
 import android.content.pm.ShortcutInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Rect
 import android.graphics.drawable.BitmapDrawable
 import android.net.Uri
+import android.os.BaseBundle
 import android.os.Build
+import android.os.Bundle
 import android.os.Process
 import android.os.UserHandle
 import android.os.UserManager
@@ -30,6 +33,7 @@ import com.susobhandash.boringlauncher.core.model.AppKey
 import com.susobhandash.boringlauncher.core.model.AppShortcutItem
 import com.susobhandash.boringlauncher.core.model.IconShapePreset
 import com.susobhandash.boringlauncher.core.model.InstalledApp
+import com.susobhandash.boringlauncher.core.model.LinkNotesCodec
 import com.susobhandash.boringlauncher.data.db.AppCategoryEntity
 import com.susobhandash.boringlauncher.data.db.AppOverrideEntity
 import com.susobhandash.boringlauncher.data.db.LauncherDao
@@ -637,5 +641,100 @@ class InstalledAppsRepository(
         iconCache.keys
             .filter { it.contains(":$packageName/") }
             .forEach { iconCache.remove(it) }
+    }
+
+    fun resolveAppLabel(packageName: String): String {
+        return runCatching {
+            val info = context.packageManager.getApplicationInfo(
+                packageName,
+                PackageManager.ApplicationInfoFlags.of(0)
+            )
+            context.packageManager.getApplicationLabel(info).toString().trim()
+        }.getOrNull()?.takeIf { it.isNotEmpty() } ?: packageName
+    }
+
+    fun openWebUrl(url: String): Boolean {
+        val normalized = LinkNotesCodec.normalizeUrl(url) ?: return false
+        val uri = runCatching { Uri.parse(normalized) }.getOrNull() ?: return false
+        return runCatching {
+            val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            true
+        }.getOrDefault(false)
+    }
+
+    fun extractShortcutUrl(info: ShortcutInfo?, extraBundle: Bundle? = null): String? {
+        if (info == null && extraBundle == null) return null
+        val candidates = buildList<String?> {
+            val directIntent = runCatching { info?.intent }.getOrNull()
+            add(directIntent?.dataString)
+            add(runCatching { directIntent?.getStringExtra(Intent.EXTRA_TEXT) }.getOrNull())
+            collectBundleStrings(runCatching { info?.extras }.getOrNull(), this)
+            collectBundleStrings(extraBundle, this)
+            add(info?.longLabel?.toString())
+            add(info?.shortLabel?.toString())
+            add(info?.id)
+        }
+        return LinkNotesCodec.extractHttpUrl(*candidates.toTypedArray())
+    }
+
+    fun rememberPinnedShortcutUrl(
+        packageName: String,
+        shortcutId: String,
+        userSerial: Long,
+        url: String?
+    ) {
+        val clean = LinkNotesCodec.normalizeUrl(url) ?: return
+        val prefs = context.getSharedPreferences(SHORTCUT_URL_CACHE_PREFS, Context.MODE_PRIVATE)
+        prefs.edit().putString(shortcutCacheKey(packageName, shortcutId, userSerial), clean).apply()
+    }
+
+    suspend fun lookupPinnedShortcutUrl(
+        packageName: String,
+        shortcutId: String,
+        userSerial: Long
+    ): String? = withContext(Dispatchers.IO) {
+        val prefs = context.getSharedPreferences(SHORTCUT_URL_CACHE_PREFS, Context.MODE_PRIVATE)
+        val cached = prefs.getString(shortcutCacheKey(packageName, shortcutId, userSerial), null)
+        if (!cached.isNullOrBlank()) return@withContext cached
+
+        val service = launcherApps
+        val user = userManager?.getUserForSerialNumber(userSerial)
+        if (service != null && user != null) {
+            val query = LauncherApps.ShortcutQuery().apply {
+                setPackage(packageName)
+                setShortcutIds(listOf(shortcutId))
+                setQueryFlags(
+                    LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED or
+                        LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC or
+                        LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST
+                )
+            }
+            val info = runCatching { service.getShortcuts(query, user) }.getOrNull()?.firstOrNull()
+            val extracted = extractShortcutUrl(info)
+            if (!extracted.isNullOrBlank()) {
+                prefs.edit().putString(shortcutCacheKey(packageName, shortcutId, userSerial), extracted).apply()
+                return@withContext extracted
+            }
+        }
+        null
+    }
+
+    private fun collectBundleStrings(bundle: BaseBundle?, out: MutableList<String?>) {
+        if (bundle == null) return
+        for (key in bundle.keySet()) {
+            val value = runCatching { bundle.get(key) }.getOrNull()
+            when (value) {
+                is String -> out += value
+                is Uri -> out += value.toString()
+                is CharSequence -> out += value.toString()
+            }
+        }
+    }
+
+    companion object {
+        private const val SHORTCUT_URL_CACHE_PREFS = "shortcut_url_cache"
     }
 }

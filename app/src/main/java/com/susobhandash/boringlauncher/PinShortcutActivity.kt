@@ -1,8 +1,10 @@
 package com.susobhandash.boringlauncher
 
+import android.content.Intent
 import android.content.pm.LauncherApps
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.os.SystemClock
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -29,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -59,21 +62,21 @@ import kotlinx.coroutines.launch
 
 /**
  * Handles system Pin Shortcut confirmation requests (e.g., Chrome/Firefox "Add to Home screen").
+ * Uses isolated taskAffinity + singleTop without `noHistory` and a brief backdrop-click guard
+ * so closing browser sheets/IME transitions never auto-dismiss the first confirmation dialog.
  */
 class PinShortcutActivity : ComponentActivity() {
+
+    private var currentPinIntent by mutableStateOf<Intent?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        currentPinIntent = intent
 
         val launcherApps = getSystemService(LauncherApps::class.java)
-        val pinRequest = runCatching { launcherApps?.getPinItemRequest(intent) }.getOrNull()
-        val shortcutInfo = pinRequest?.shortcutInfo
-        if (pinRequest == null ||
-            !pinRequest.isValid ||
-            pinRequest.requestType != LauncherApps.PinItemRequest.REQUEST_TYPE_SHORTCUT ||
-            shortcutInfo == null
-        ) {
+        val initialRequest = resolveValidRequest(launcherApps, intent)
+        if (initialRequest == null) {
             finish()
             return
         }
@@ -81,26 +84,47 @@ class PinShortcutActivity : ComponentActivity() {
         val app = application as BoringApplication
         val appsRepository = app.installedAppsRepository
         val workspaceRepository = app.workspaceRepository
-        val userSerial = appsRepository.getUserSerial(shortcutInfo.userHandle)
-        val initialLabel = shortcutInfo.shortLabel?.toString()?.trim()?.takeIf { it.isNotEmpty() }
-            ?: shortcutInfo.longLabel?.toString()?.trim()?.takeIf { it.isNotEmpty() }
-            ?: shortcutInfo.`package`
-
-        val rawDrawable = runCatching {
-            val dpi = resources.displayMetrics.densityDpi
-            launcherApps?.getShortcutIconDrawable(shortcutInfo, dpi)
-                ?: launcherApps?.getShortcutBadgedIconDrawable(shortcutInfo, dpi)
-        }.getOrNull()
-
-        val hostAppLabel = runCatching {
-            val info = packageManager.getApplicationInfo(
-                shortcutInfo.`package`,
-                PackageManager.ApplicationInfoFlags.of(0)
-            )
-            packageManager.getApplicationLabel(info).toString().trim()
-        }.getOrNull()?.takeIf { it.isNotEmpty() } ?: shortcutInfo.`package`
 
         setContent {
+            val activeIntent = currentPinIntent ?: intent
+            val pinRequest = remember(activeIntent) {
+                resolveValidRequest(launcherApps, activeIntent)
+            }
+            val shortcutInfo = pinRequest?.shortcutInfo
+            if (pinRequest == null || shortcutInfo == null) {
+                finish()
+                return@setContent
+            }
+
+            val openedAtMs = remember(pinRequest) { SystemClock.elapsedRealtime() }
+            val userSerial = remember(shortcutInfo) {
+                appsRepository.getUserSerial(shortcutInfo.userHandle)
+            }
+            val initialLabel = remember(shortcutInfo) {
+                shortcutInfo.shortLabel?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: shortcutInfo.longLabel?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: shortcutInfo.`package`
+            }
+            val extractedUrl = remember(pinRequest, shortcutInfo) {
+                appsRepository.extractShortcutUrl(shortcutInfo, pinRequest.extras)
+            }
+            val rawDrawable = remember(shortcutInfo) {
+                runCatching {
+                    val dpi = resources.displayMetrics.densityDpi
+                    launcherApps?.getShortcutIconDrawable(shortcutInfo, dpi)
+                        ?: launcherApps?.getShortcutBadgedIconDrawable(shortcutInfo, dpi)
+                }.getOrNull()
+            }
+            val hostAppLabel = remember(shortcutInfo) {
+                runCatching {
+                    val info = packageManager.getApplicationInfo(
+                        shortcutInfo.`package`,
+                        PackageManager.ApplicationInfoFlags.of(0)
+                    )
+                    packageManager.getApplicationLabel(info).toString().trim()
+                }.getOrNull()?.takeIf { it.isNotEmpty() } ?: shortcutInfo.`package`
+            }
+
             val preferences by app.preferencesRepository.preferences.collectAsStateWithLifecycle(
                 initialValue = LauncherPreferences()
             )
@@ -113,8 +137,9 @@ class PinShortcutActivity : ComponentActivity() {
                     }.asImageBitmap()
                 }
             }
-            var labelDraft by remember { mutableStateOf(initialLabel) }
-            var saving by remember { mutableStateOf(false) }
+            var labelDraft by remember(shortcutInfo) { mutableStateOf(initialLabel) }
+            var alsoSaveToLinkNotes by remember(shortcutInfo) { mutableStateOf(false) }
+            var saving by remember(shortcutInfo) { mutableStateOf(false) }
 
             BackHandler(enabled = !saving) {
                 finish()
@@ -135,7 +160,11 @@ class PinShortcutActivity : ComponentActivity() {
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
-                            onClick = { if (!saving) finish() }
+                            onClick = {
+                                if (!saving && SystemClock.elapsedRealtime() - openedAtMs >= 450L) {
+                                    finish()
+                                }
+                            }
                         )
                         .padding(horizontal = 24.dp),
                     contentAlignment = Alignment.Center
@@ -207,6 +236,15 @@ class PinShortcutActivity : ComponentActivity() {
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
+                                    if (!extractedUrl.isNullOrBlank()) {
+                                        Text(
+                                            text = extractedUrl,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                 }
                             }
 
@@ -218,6 +256,29 @@ class PinShortcutActivity : ComponentActivity() {
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier.fillMaxWidth()
                             )
+
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable(enabled = !saving) {
+                                        alsoSaveToLinkNotes = !alsoSaveToLinkNotes
+                                    }
+                                    .padding(vertical = 2.dp)
+                            ) {
+                                Checkbox(
+                                    checked = alsoSaveToLinkNotes,
+                                    onCheckedChange = if (saving) null else { checked ->
+                                        alsoSaveToLinkNotes = checked
+                                    }
+                                )
+                                Text(
+                                    text = "Also save copy to Link Notes widget",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
 
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -242,6 +303,14 @@ class PinShortcutActivity : ComponentActivity() {
                                             )
                                             val grid = latestPrefs.gridFor(formFactor)
                                             appsRepository.cachePinnedShortcutIcon(shortcutInfo, userSerial)
+                                            if (!extractedUrl.isNullOrBlank()) {
+                                                appsRepository.rememberPinnedShortcutUrl(
+                                                    packageName = shortcutInfo.`package`,
+                                                    shortcutId = shortcutInfo.id,
+                                                    userSerial = userSerial,
+                                                    url = extractedUrl
+                                                )
+                                            }
                                             val placed = workspaceRepository.addPinnedShortcutToHome(
                                                 packageName = shortcutInfo.`package`,
                                                 shortcutId = shortcutInfo.id,
@@ -252,6 +321,16 @@ class PinShortcutActivity : ComponentActivity() {
                                                 preferredPage = 0
                                             )
                                             if (placed) {
+                                                if (alsoSaveToLinkNotes) {
+                                                    workspaceRepository.saveLinkNote(
+                                                        title = finalLabel,
+                                                        url = extractedUrl,
+                                                        packageName = shortcutInfo.`package`,
+                                                        shortcutId = shortcutInfo.id,
+                                                        userSerial = userSerial,
+                                                        sourceLabel = hostAppLabel
+                                                    )
+                                                }
                                                 runCatching { pinRequest.accept() }
                                                 Toast.makeText(
                                                     this@PinShortcutActivity,
@@ -277,6 +356,34 @@ class PinShortcutActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val launcherApps = getSystemService(LauncherApps::class.java)
+        if (resolveValidRequest(launcherApps, intent) != null) {
+            currentPinIntent = intent
+        }
+    }
+
+    private fun resolveValidRequest(
+        launcherApps: LauncherApps?,
+        sourceIntent: Intent?
+    ): LauncherApps.PinItemRequest? {
+        if (sourceIntent == null) return null
+        val pinRequest = runCatching { launcherApps?.getPinItemRequest(sourceIntent) }.getOrNull()
+        val shortcutInfo = pinRequest?.shortcutInfo
+        return if (
+            pinRequest != null &&
+            pinRequest.isValid &&
+            pinRequest.requestType == LauncherApps.PinItemRequest.REQUEST_TYPE_SHORTCUT &&
+            shortcutInfo != null
+        ) {
+            pinRequest
+        } else {
+            null
         }
     }
 }

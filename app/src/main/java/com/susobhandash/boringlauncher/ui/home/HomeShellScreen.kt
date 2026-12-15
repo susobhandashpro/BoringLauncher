@@ -141,6 +141,8 @@ import com.susobhandash.boringlauncher.core.model.GridSpec
 import com.susobhandash.boringlauncher.core.model.HomePlacementSolver
 import com.susobhandash.boringlauncher.core.model.IconShapePreset
 import com.susobhandash.boringlauncher.core.model.InstalledApp
+import com.susobhandash.boringlauncher.core.model.LinkNoteItem
+import com.susobhandash.boringlauncher.core.model.LinkNotesCodec
 import com.susobhandash.boringlauncher.core.model.SurfaceStyle
 import com.susobhandash.boringlauncher.core.model.WallpaperScheduleMode
 import com.susobhandash.boringlauncher.core.model.WallpaperTarget
@@ -193,6 +195,8 @@ import com.susobhandash.boringlauncher.ui.theme.tactilePressScale
 import com.susobhandash.boringlauncher.ui.widgets.ClockWidgetCard
 import com.susobhandash.boringlauncher.ui.widgets.ClockWidgetConfig
 import com.susobhandash.boringlauncher.ui.widgets.HostedAppWidgetCard
+import com.susobhandash.boringlauncher.ui.widgets.LinkNotesManagerDialog
+import com.susobhandash.boringlauncher.ui.widgets.LinkNotesWidgetCard
 import com.susobhandash.boringlauncher.ui.widgets.MediaPlayerWidgetCard
 import com.susobhandash.boringlauncher.ui.widgets.NextWallpaperWidgetCard
 import com.susobhandash.boringlauncher.ui.widgets.PhotoSliderConfig
@@ -348,6 +352,7 @@ fun HomeShellScreen(
     isDefaultHome: Boolean,
     isDeviceAdminActive: Boolean,
     isAccessibilityEnabled: Boolean,
+    hasWriteSecureSettings: Boolean = false,
     onSelectSurfaceStyle: (SurfaceStyle) -> Unit,
     onSetReducedEffects: (Boolean) -> Unit,
     onSetCompactDrawerLabels: (Boolean) -> Unit,
@@ -399,6 +404,8 @@ fun HomeShellScreen(
     onEnterMinimalMode: () -> Unit,
     onSetAutoMinimalEnabled: (Boolean) -> Unit,
     onUpdateAutoMinimalRules: (List<AutoMinimalRule>) -> Unit,
+    onSetAccessibilityAutoPauseEnabled: (Boolean) -> Unit = {},
+    onSetAccessibilityAutoPausePackages: (Set<String>) -> Unit = {},
     onLaunchApp: (InstalledApp) -> Unit,
     onLaunchPinnedShortcut: (String, String, Long) -> Unit,
     onLaunchAppShortcut: (AppShortcutItem) -> Unit,
@@ -439,6 +446,10 @@ fun HomeShellScreen(
         .collectAsStateWithLifecycle(initialValue = emptyMap())
     val scribbleNotes by workspaceRepository.observeScribbleNotesMap()
         .collectAsStateWithLifecycle(initialValue = emptyMap())
+    val linkNotesItems = remember(scribbleNotes[LinkNotesCodec.LINK_NOTES_PLACEMENT_ID]?.content) {
+        LinkNotesCodec.parse(scribbleNotes[LinkNotesCodec.LINK_NOTES_PLACEMENT_ID]?.content)
+    }
+    var showLinkNotesManager by remember { mutableStateOf(false) }
     val widgetStackItemsMap by workspaceRepository.observeWidgetStackItemsMap()
         .collectAsStateWithLifecycle(initialValue = emptyMap())
     val isTorchOn by torchController.isTorchOn.collectAsStateWithLifecycle()
@@ -749,6 +760,46 @@ fun HomeShellScreen(
         (it.itemType == PlacementItemType.BUILTIN_WIDGET.name && it.builtinWidgetType != BuiltinWidgetType.WIDGET_STACK.name) ||
             it.itemType == PlacementItemType.APP_WIDGET.name
     } == true
+    val isDraggingShortcut = (dragSession?.source as? DragSource.Placed)?.placement?.itemType == PlacementItemType.SHORTCUT.name
+
+    fun saveShortcutToLinkNotes(shortcutPlacement: HomePlacementEntity) {
+        scope.launch {
+            val title = shortcutPlacement.customLabel?.takeIf { it.isNotBlank() }
+                ?: appsRepository.resolveAppLabel(shortcutPlacement.packageName)
+            val sourceLabel = appsRepository.resolveAppLabel(shortcutPlacement.packageName)
+            val url = appsRepository.lookupPinnedShortcutUrl(
+                packageName = shortcutPlacement.packageName,
+                shortcutId = shortcutPlacement.activityName,
+                userSerial = shortcutPlacement.userSerial
+            )
+            workspaceRepository.saveLinkNote(
+                title = title,
+                url = url,
+                packageName = shortcutPlacement.packageName,
+                shortcutId = shortcutPlacement.activityName,
+                userSerial = shortcutPlacement.userSerial,
+                sourceLabel = sourceLabel
+            )
+            snackbarHostState.showSnackbar(
+                if (url != null) "Saved \"$title\" ($url) to Link Notes"
+                else "Saved \"$title\" to Link Notes (tap Edit or Share from browser to attach URL)"
+            )
+        }
+    }
+
+    fun openLinkNoteItem(item: LinkNoteItem) {
+        when {
+            !item.url.isNullOrBlank() -> {
+                if (!appsRepository.openWebUrl(item.url)) {
+                    scope.launch { snackbarHostState.showSnackbar("Could not open ${item.url}") }
+                }
+            }
+            item.hasShortcutReference -> {
+                onLaunchPinnedShortcut(item.packageName!!, item.shortcutId!!, item.userSerial)
+            }
+            else -> showLinkNotesManager = true
+        }
+    }
 
     fun edgeDirection(): Int {
         val session = dragSession ?: return 0
@@ -1017,6 +1068,21 @@ fun HomeShellScreen(
                                 target.row in item.row until (item.row + item.spanRows)
                         }
                         if (occupant?.id == moving.id) return
+
+                        if (moving.itemType == PlacementItemType.SHORTCUT.name && occupant != null) {
+                            val isDirectLinkNotes = occupant.itemType == PlacementItemType.BUILTIN_WIDGET.name &&
+                                occupant.builtinWidgetType == BuiltinWidgetType.LINK_NOTES.name
+                            val isStackWithLinkNotes = occupant.itemType == PlacementItemType.BUILTIN_WIDGET.name &&
+                                occupant.builtinWidgetType == BuiltinWidgetType.WIDGET_STACK.name &&
+                                widgetStackItemsMap[occupant.id].orEmpty().any {
+                                    it.itemType == PlacementItemType.BUILTIN_WIDGET.name &&
+                                        it.builtinWidgetType == BuiltinWidgetType.LINK_NOTES.name
+                                }
+                            if (isDirectLinkNotes || isStackWithLinkNotes) {
+                                saveShortcutToLinkNotes(moving)
+                                return
+                            }
+                        }
 
                         if (occupant != null &&
                             moving.isGroupableItem() &&
@@ -1457,6 +1523,7 @@ fun HomeShellScreen(
                         openFolderPlacementId = openFolderState?.placement?.id,
                         isDraggingApp = dragSession?.isGroupableLeaf == true,
                         isDraggingWidget = isDraggingWidget,
+                        isDraggingShortcut = isDraggingShortcut,
                         pointerCell = dragPointerTarget
                             ?.takeIf { it.pageIndex == pageIndex }
                             ?.let { it.column to it.row },
@@ -1507,6 +1574,8 @@ fun HomeShellScreen(
                             quickHoldOverlay = quickHoldOverlay?.withFingerDown(false)
                         },
                         onOpenSystemClock = { openSystemClock(context) },
+                        onOpenLinkNoteItem = ::openLinkNoteItem,
+                        onOpenLinkNotesManager = { showLinkNotesManager = true },
                         onToggleTorch = { torchController.toggle() },
                         onOpenSystemSettings = { openAndroidSettings(context) },
                         onLockFromWidget = { triggerLockFromWidget() },
@@ -2139,11 +2208,13 @@ fun HomeShellScreen(
                 formFactor = formFactor,
                 storedGrid = storedGrid,
                 preferences = preferences,
+                installedApps = apps,
                 iconPackManager = appsRepository.iconPackManager,
                 wallpaperEngine = wallpaperEngine,
                 isDefaultHome = isDefaultHome,
                 isDeviceAdminActive = isDeviceAdminActive,
                 isAccessibilityEnabled = isAccessibilityEnabled,
+                hasWriteSecureSettings = hasWriteSecureSettings,
                 onSelectSurfaceStyle = onSelectSurfaceStyle,
                 onSetReducedEffects = onSetReducedEffects,
                 onSetCompactDrawerLabels = onSetCompactDrawerLabels,
@@ -2208,6 +2279,8 @@ fun HomeShellScreen(
                 onEnterMinimalMode = onEnterMinimalMode,
                 onSetAutoMinimalEnabled = onSetAutoMinimalEnabled,
                 onUpdateAutoMinimalRules = onUpdateAutoMinimalRules,
+                onSetAccessibilityAutoPauseEnabled = onSetAccessibilityAutoPauseEnabled,
+                onSetAccessibilityAutoPausePackages = onSetAccessibilityAutoPausePackages,
                 onVerifyAppLockPin = onVerifyAppLockPin,
                 onSetAppLockPin = onSetAppLockPin,
                 onClearAppLockPin = onClearAppLockPin,
@@ -2539,6 +2612,7 @@ fun HomeShellScreen(
                     photoSliderFolderLauncher.launch(null)
                 },
                 onEditScribble = { editingScribblePlacementId = livePlacement.id },
+                onManageLinkNotes = { showLinkNotesManager = true },
                 onAddWidgetToStack = {
                     pendingWidgetStackTargetId = livePlacement.id
                     widgetPickerForShelf = false
@@ -2611,6 +2685,7 @@ fun HomeShellScreen(
                         workspaceRepository.updatePlacementLabel(livePlacement.id, newLabel)
                     }
                 },
+                onSaveToLinkNotes = { saveShortcutToLinkNotes(livePlacement) },
                 onOpenHostAppInfo = {
                     appsRepository.openPackageAppInfo(livePlacement.packageName)
                 },
@@ -2937,6 +3012,39 @@ fun HomeShellScreen(
             )
         }
 
+        if (showLinkNotesManager) {
+            LinkNotesManagerDialog(
+                items = linkNotesItems,
+                onOpenItem = ::openLinkNoteItem,
+                onAddOrUpdateLink = { existingId, title, url, note ->
+                    scope.launch {
+                        if (existingId == null) {
+                            workspaceRepository.saveLinkNote(
+                                title = title,
+                                url = url,
+                                sourceLabel = "Manual",
+                                note = note
+                            )
+                        } else {
+                            workspaceRepository.updateLinkNote(
+                                id = existingId,
+                                title = title,
+                                url = url,
+                                note = note
+                            )
+                        }
+                    }
+                },
+                onDeleteLink = { id ->
+                    scope.launch { workspaceRepository.deleteLinkNote(id) }
+                },
+                onClearAll = {
+                    scope.launch { workspaceRepository.clearAllLinkNotes() }
+                },
+                onDismiss = { showLinkNotesManager = false }
+            )
+        }
+
         pendingCollision?.let { collision ->
             val targetIsFolder = collision.target.itemType == PlacementItemType.FOLDER.name
             val targetFolderTitle = foldersMap[collision.target.folderId]?.title ?: "Folder"
@@ -3033,10 +3141,12 @@ fun HomeShellScreen(
         if (showDeviceAdminPrompt) {
             AlertDialog(
                 onDismissRequest = { showDeviceAdminPrompt = false },
-                title = { Text("Enable Device Admin Lock") },
+                title = { Text("Enable Screen Lock") },
                 text = {
                     Text(
-                        "Double-tap and Lock buttons use Android Device Admin instead of Accessibility permission so payment apps like GPay stay unblocked. Depending on your device policy, Device Admin lock may require your PIN or pattern on unlock."
+                        "Double-tap and Lock buttons support two GPay-safe options:\n\n" +
+                            "1. Biometric-Safe On-Demand Lock (recommended): grant WRITE_SECURE_SETTINGS once via ADB in Gestures & Permissions so fingerprint/face unlock keeps working.\n\n" +
+                            "2. Zero-ADB Device Admin Lock: works immediately without ADB, though Android may require your PIN/pattern on unlock."
                     )
                 },
                 confirmButton = {
@@ -3114,6 +3224,7 @@ private fun HomeGridPage(
     openFolderPlacementId: Long?,
     isDraggingApp: Boolean,
     isDraggingWidget: Boolean = false,
+    isDraggingShortcut: Boolean = false,
     pointerCell: Pair<Int, Int>? = null,
     holdArmed: Boolean = false,
     appliedSearchImeShiftPx: Float = 0f,
@@ -3132,6 +3243,8 @@ private fun HomeGridPage(
     onHoldStartShortcut: (HomePlacementEntity) -> Unit,
     onHoldEndWithoutDrag: () -> Unit,
     onOpenSystemClock: () -> Unit,
+    onOpenLinkNoteItem: (LinkNoteItem) -> Unit = {},
+    onOpenLinkNotesManager: () -> Unit = {},
     onToggleTorch: () -> Unit,
     onOpenSystemSettings: () -> Unit,
     onLockFromWidget: () -> Unit,
@@ -3536,6 +3649,38 @@ private fun HomeGridPage(
                                     modifier = Modifier.fillMaxSize()
                                 )
 
+                                BuiltinWidgetType.LINK_NOTES -> {
+                                    val isLinkDropTarget = isDraggingShortcut &&
+                                        !isDraggingThis &&
+                                        pointerCell != null &&
+                                        pointerCell.first in placement.column until (placement.column + spanCols) &&
+                                        pointerCell.second in placement.row until (placement.row + spanRows)
+                                    val linkItems = remember(scribbleNotes[LinkNotesCodec.LINK_NOTES_PLACEMENT_ID]?.content) {
+                                        LinkNotesCodec.parse(scribbleNotes[LinkNotesCodec.LINK_NOTES_PLACEMENT_ID]?.content)
+                                    }
+                                    LinkNotesWidgetCard(
+                                        items = linkItems,
+                                        isMoveSource = isMoveSource,
+                                        isDropTarget = isLinkDropTarget,
+                                        transparentBackground = widgetAppearance.transparentBackground,
+                                        onOpenItem = { item ->
+                                            if (inMoveMode) {
+                                                onSelectMoveTarget(placement.column, placement.row, placement)
+                                            } else {
+                                                onOpenLinkNoteItem(item)
+                                            }
+                                        },
+                                        onOpenManager = {
+                                            if (inMoveMode) {
+                                                onSelectMoveTarget(placement.column, placement.row, placement)
+                                            } else {
+                                                onOpenLinkNotesManager()
+                                            }
+                                        },
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+
                                 BuiltinWidgetType.PHOTO_SLIDER -> PhotoSliderWidgetCard(
                                     config = PhotoSliderConfig.parse(placement.widgetConfigJson),
                                     isMoveSource = isMoveSource,
@@ -3698,6 +3843,8 @@ private fun HomeGridPage(
                                             onOpenAccessibilitySettings = onOpenAccessibilitySettings,
                                             onEnterMinimalMode = onEnterMinimalMode,
                                             onEditScribble = onEditScribble,
+                                            onOpenLinkNoteItem = onOpenLinkNoteItem,
+                                            onOpenLinkNotesManager = onOpenLinkNotesManager,
                                             onPickPhotoSliderFolderForStackItem = onPickStackPhotoFolder,
                                             onPersistPhotoSliderStackPosition = onPersistStackPhotoPosition,
                                             onNextWallpaper = onNextWallpaper,

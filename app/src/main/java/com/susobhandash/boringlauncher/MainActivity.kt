@@ -132,6 +132,9 @@ class MainActivity : ComponentActivity() {
             var isAccessibilityEnabled by remember {
                 mutableStateOf(LauncherSystemActions.isAccessibilityEnabled(this@MainActivity))
             }
+            var hasWriteSecureSettings by remember {
+                mutableStateOf(LauncherSystemActions.hasWriteSecureSettings(this@MainActivity))
+            }
             var pendingRestoreUri by remember { mutableStateOf<Uri?>(null) }
 
             val exportBackupLauncher = rememberLauncherForActivityResult(
@@ -210,9 +213,12 @@ class MainActivity : ComponentActivity() {
 
             val triggerValue = resumeCheckTrigger.value
             LaunchedEffect(triggerValue) {
+                LauncherSystemActions.resumeAccessibilityIfPaused(this@MainActivity)
                 isDefaultHome = roleManager?.isRoleHeld(RoleManager.ROLE_HOME) == true
                 isDeviceAdminActive = LauncherSystemActions.isDeviceAdminActive(this@MainActivity)
                 isAccessibilityEnabled = LauncherSystemActions.isAccessibilityEnabled(this@MainActivity)
+                hasWriteSecureSettings = LauncherSystemActions.hasWriteSecureSettings(this@MainActivity)
+                com.susobhandash.boringlauncher.system.CameraPillTileService.requestTileSync(this@MainActivity)
                 mediaPlaybackController.refresh()
                 com.susobhandash.utilities.capsule.CapsuleRuntime.start(this@MainActivity)
                 scope.launch(Dispatchers.IO) { com.susobhandash.utilities.usage.UsageHistory(applicationContext).collect() }
@@ -434,7 +440,25 @@ class MainActivity : ComponentActivity() {
             val lockManager = (application as BoringApplication).appLockManager
             var pendingPinPrompt by remember { mutableStateOf<PendingPinPrompt?>(null) }
 
-            fun executePendingUnlockAction(action: PendingPinAction) {
+            suspend fun executePendingUnlockAction(action: PendingPinAction) {
+                val targetPkg = when (action) {
+                    is PendingPinAction.LaunchApp -> action.app.packageName
+                    is PendingPinAction.LaunchPinnedShortcut -> action.packageName
+                    is PendingPinAction.LaunchAppShortcut -> action.shortcut.packageName
+                    is PendingPinAction.LaunchNotification -> action.item.packageName
+                }
+                val shouldPause = com.susobhandash.boringlauncher.core.model.ScreenLockPlanner
+                    .shouldAutoPauseAccessibilityForLaunch(
+                        packageName = targetPkg,
+                        autoPauseEnabled = preferences.accessibilityAutoPauseEnabled,
+                        autoPausePackages = preferences.accessibilityAutoPausePackages,
+                        hasWriteSecureSettings = LauncherSystemActions.hasWriteSecureSettings(this@MainActivity),
+                        isAccessibilityActive = LauncherSystemActions.isAccessibilityEnabled(this@MainActivity)
+                    )
+                if (shouldPause && LauncherSystemActions.pauseAccessibilityForProtectedApp(this@MainActivity)) {
+                    isAccessibilityEnabled = false
+                    kotlinx.coroutines.delay(120L)
+                }
                 when (action) {
                     is PendingPinAction.LaunchApp -> {
                         if (!appsRepository.launchApp(action.app)) {
@@ -595,7 +619,7 @@ class MainActivity : ComponentActivity() {
                                 }
                                 val act = prompt.action
                                 pendingPinPrompt = null
-                                executePendingUnlockAction(act)
+                                scope.launch { executePendingUnlockAction(act) }
                             },
                             onDismiss = { pendingPinPrompt = null }
                         )
@@ -642,6 +666,7 @@ class MainActivity : ComponentActivity() {
                         isDefaultHome = isDefaultHome,
                         isDeviceAdminActive = isDeviceAdminActive,
                         isAccessibilityEnabled = isAccessibilityEnabled,
+                        hasWriteSecureSettings = hasWriteSecureSettings,
                         onSelectSurfaceStyle = { style ->
                             scope.launch { preferencesRepository.setSurfaceStyle(style) }
                         },
@@ -857,6 +882,12 @@ class MainActivity : ComponentActivity() {
                         onUpdateAutoMinimalRules = { rules ->
                             scope.launch { preferencesRepository.setAutoMinimalRules(rules) }
                         },
+                        onSetAccessibilityAutoPauseEnabled = { enabled ->
+                            scope.launch { preferencesRepository.setAccessibilityAutoPauseEnabled(enabled) }
+                        },
+                        onSetAccessibilityAutoPausePackages = { packages ->
+                            scope.launch { preferencesRepository.setAccessibilityAutoPausePackages(packages) }
+                        },
                         onLaunchApp = { appItem ->
                             requestGatedLaunch(appItem.packageName, appItem.label, PendingPinAction.LaunchApp(appItem))
                         },
@@ -897,7 +928,7 @@ class MainActivity : ComponentActivity() {
                                 }
                                 val act = prompt.action
                                 pendingPinPrompt = null
-                                executePendingUnlockAction(act)
+                                scope.launch { executePendingUnlockAction(act) }
                             },
                             onDismiss = { pendingPinPrompt = null }
                         )

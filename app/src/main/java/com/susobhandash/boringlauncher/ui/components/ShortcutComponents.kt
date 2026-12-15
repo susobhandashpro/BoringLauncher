@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FolderOpen
@@ -272,6 +273,7 @@ fun ShortcutActionSheet(
     onAddToFolder: ((FolderEntity) -> Unit)? = null,
     onCreateFolderFromShortcut: (() -> Unit)? = null,
     onRename: (String) -> Unit,
+    onSaveToLinkNotes: (() -> Unit)? = null,
     onOpenHostAppInfo: () -> Unit,
     onRemove: () -> Unit,
     onDismiss: () -> Unit
@@ -413,6 +415,17 @@ fun ShortcutActionSheet(
                             }
                         }
                     }
+                }
+
+                if (onSaveToLinkNotes != null) {
+                    ActionRow(
+                        icon = Icons.Outlined.Bookmarks,
+                        label = "Save to Link Notes",
+                        onClick = {
+                            onSaveToLinkNotes()
+                            onDismiss()
+                        }
+                    )
                 }
 
                 ActionRow(

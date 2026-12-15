@@ -6,7 +6,7 @@ A **100% offline, privacy-focused Android 14+ (API 34+) launcher** built in Kotl
 
 - **Package:** `com.susobhandash.boringlauncher`
 - **Minimum Android:** Android 14 (API 34) · **Target:** API 36 · **Compile:** API 37
-- **Current installed build:** `v0.9.17` — Build `36` (`58/58` unit tests across `17` suites, `lintVitalRelease`, and signed Release APK installed on Pixel 6a User 0; accepted baseline `v0.9.16` Build `35`)
+- **Latest release build:** `v0.9.19` — Build `38` (`65/65` unit tests across `18` suites, `lintVitalRelease`, and signed Release APK ready for Pixel 8 User 0; installed on Pixel 8 User 0: `v0.9.18` Build `37`; accepted baseline `v0.9.16` Build `35`)
 - **Privacy Stance:** Zero `INTERNET` permission, zero analytics/telemetry, zero location permissions.
 
 > Live handoff, tech stack details, and backlog: [PROJECT.md](./PROJECT.md) · [NEXT-BUILD-CHECKLIST.md](./docs/NEXT-BUILD-CHECKLIST.md) · [PHASE-LOG.md](./docs/PHASE-LOG.md)
@@ -74,6 +74,7 @@ All built-in widgets adapt to your active theme & typography and support `Transp
 - **Clock:** `10` Digital + `15` Analog faces (`Split Bar`, `Big Stack`, `Retro 7-Seg`, `Pop Sticker`, `Cyber HUD`, `Dayline`, `Bold Day`, `Soft Digits`, `Bubble Time`, `Handwritten`, `Swiss Dial`, `Pure Dot`, `Bauhaus Pop`, `Disco Gold`, `Aero Chrono`, `Bold Dial`, `Orbit Pop`, `Jelly Bloom`, `Memphis Pop`, `Cushion Chrono`, `Rams Dial`, `Chrono Rings`, `Eclipse Dial`, `Skeleton Pulse`, `Radar Sweep`).
 - **Quick Actions:** Configurable `1–4` action deck (Torch, Android Settings, Device Admin Lock, Accessibility Settings shortcut, Minimal Mode launcher) with dynamic width scaling.
 - **Scribble Pad:** Quick typed thoughts persisted locally in Room across reboots (synced with Minimal Scratchpad).
+- **Link Notes:** Hybrid bookmark/link note widget capturing dragged browser shortcuts and **Share → Save Link to BoringLauncher** (`ACTION_SEND`) URLs as visitable, copy-pasteable, exportable plain-text notes (included in JSON backup).
 - **Photo Slider:** Resizable local-folder photo frame (`Fade`, `Slide`, `Zoom Drift`, `0s Manual` or interval autoplay, `25%` Prev / `50%` Double-Tap Viewer / `25%` Next tap zones, persistent active position).
 - **Next Wallpaper:** Instant 1-tap wallpaper advance with live next-wallpaper preview, `Previous`, and `Favourites` grid.
 - **Media Player:** Offline `MediaSessionManager` now-playing bar (`Play`/`Pause`/`Previous`/`Next`).
@@ -105,7 +106,7 @@ BoringLauncher requests permissions **strictly opt-in** when you enable the corr
 | Default Home Role (`ROLE_HOME`) | Act as your device launcher & unlock Android 15+ Private Space access | Optional |
 | Notification Listener (`ShelfNotificationTracker`) | Notification card stack, Shelf previews, Media Player controls, Status Pill signals | Optional |
 | Device Admin (`BoringDeviceAdminReceiver`) | Minimal `<force-lock />` screen lock via double-tap / Lock buttons without Accessibility (keeps GPay unblocked) | Optional |
-| Accessibility Service (`BoringAccessibilityService`) | **Off by default.** Optional notification-shade swipe fallback or optional camera-area tap interaction for the Status Pill (`canRetrieveWindowContent="false"`, zero screen reading) | Optional |
+| Accessibility Service (`BoringAccessibilityService`) | **Off by default.** Optional biometric-safe on-demand ephemeral lock (requires one-time ADB `WRITE_SECURE_SETTINGS` grant; self-disables in ~120ms), optional camera-area tap interaction for the Status Pill (`Camera Pill` Quick Settings tile + payment-app auto-pause with `WRITE_SECURE_SETTINGS`), or optional notification-shade swipe fallback (`canRetrieveWindowContent="false"`, zero screen reading) | Optional |
 | Expand Status Bar (`EXPAND_STATUS_BAR`) | Attempt notification-shade expansion without Accessibility | Install-time |
 | Usage Access (`PACKAGE_USAGE_STATS`) | Screen-time summary, Usage Insights widget & outside-launcher App Lock monitoring | Optional |
 | Display Over Other Apps (`SYSTEM_ALERT_WINDOW`) | Outside-launcher App Lock PIN screen & Status Pill overlay | Optional |

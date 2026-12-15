@@ -100,6 +100,7 @@ fun WidgetActionSheet(
     onRemoveStackItem: (WidgetStackItemEntity) -> Unit = {},
     onPickStackPhotoFolder: (WidgetStackItemEntity) -> Unit = {},
     onEditStackScribble: (Long) -> Unit = {},
+    onManageLinkNotes: () -> Unit = {},
     onStartMove: () -> Unit,
     onRemove: () -> Unit,
     onDismiss: () -> Unit
@@ -110,6 +111,8 @@ fun WidgetActionSheet(
         placement.builtinWidgetType == BuiltinWidgetType.CLOCK.name
     val isScribble = placement.itemType == PlacementItemType.BUILTIN_WIDGET.name &&
         placement.builtinWidgetType == BuiltinWidgetType.SCRIBBLE_PAD.name
+    val isLinkNotes = placement.itemType == PlacementItemType.BUILTIN_WIDGET.name &&
+        placement.builtinWidgetType == BuiltinWidgetType.LINK_NOTES.name
     val isPhotoSlider = placement.itemType == PlacementItemType.BUILTIN_WIDGET.name &&
         placement.builtinWidgetType == BuiltinWidgetType.PHOTO_SLIDER.name
     val isScreenTime = placement.itemType == PlacementItemType.BUILTIN_WIDGET.name &&
@@ -162,14 +165,19 @@ fun WidgetActionSheet(
                         }
                     ),
                     QuickBarAction(
-                        icon = if (isScribble) Icons.Outlined.EditNote else Icons.Outlined.Tune,
-                        label = if (isScribble) "Edit" else "Size Grid",
+                        icon = if (isScribble || isLinkNotes) Icons.Outlined.EditNote else Icons.Outlined.Tune,
+                        label = if (isScribble || isLinkNotes) "Edit" else "Size Grid",
                         onClick = {
-                            if (isScribble) {
-                                onDismiss()
-                                onEditScribble()
-                            } else {
-                                showSizeSteppers = !showSizeSteppers
+                            when {
+                                isScribble -> {
+                                    onDismiss()
+                                    onEditScribble()
+                                }
+                                isLinkNotes -> {
+                                    onDismiss()
+                                    onManageLinkNotes()
+                                }
+                                else -> showSizeSteppers = !showSizeSteppers
                             }
                         }
                     ),

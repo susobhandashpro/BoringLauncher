@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccessTime
 import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.ExpandMore
@@ -207,6 +208,7 @@ fun WidgetPickerSheet(
                                     BuiltinWidgetType.SEARCH -> Icons.Outlined.Search
                                     BuiltinWidgetType.QUICK_ACTIONS -> Icons.Outlined.Bolt
                                     BuiltinWidgetType.SCRIBBLE_PAD -> Icons.Outlined.EditNote
+                                    BuiltinWidgetType.LINK_NOTES -> Icons.Outlined.Bookmarks
                                     BuiltinWidgetType.PHOTO_SLIDER -> Icons.Outlined.PhotoLibrary
                                     BuiltinWidgetType.NEXT_WALLPAPER -> Icons.Outlined.Wallpaper
                                     BuiltinWidgetType.MEDIA_PLAYER -> Icons.Outlined.MusicNote

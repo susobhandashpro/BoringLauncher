@@ -113,6 +113,7 @@ import com.susobhandash.boringlauncher.core.model.DockStylePreset
 import com.susobhandash.boringlauncher.core.model.FontFamilyPreset
 import com.susobhandash.boringlauncher.core.model.GridSpec
 import com.susobhandash.boringlauncher.core.model.IconShapePreset
+import com.susobhandash.boringlauncher.core.model.InstalledApp
 import com.susobhandash.boringlauncher.core.model.NeonAccentPreset
 import com.susobhandash.boringlauncher.core.model.SurfaceStyle
 import com.susobhandash.boringlauncher.core.model.WallpaperScheduleMode
@@ -165,11 +166,13 @@ fun LauncherSettingsSheet(
     formFactor: DeviceFormFactor,
     storedGrid: GridSpec,
     preferences: LauncherPreferences,
+    installedApps: List<InstalledApp> = emptyList(),
     iconPackManager: IconPackManager,
     wallpaperEngine: WallpaperEngine,
     isDefaultHome: Boolean,
     isDeviceAdminActive: Boolean,
     isAccessibilityEnabled: Boolean,
+    hasWriteSecureSettings: Boolean = false,
     onSelectSurfaceStyle: (SurfaceStyle) -> Unit,
     onSetReducedEffects: (Boolean) -> Unit,
     onSetCompactDrawerLabels: (Boolean) -> Unit,
@@ -218,6 +221,8 @@ fun LauncherSettingsSheet(
     onEnterMinimalMode: () -> Unit,
     onSetAutoMinimalEnabled: (Boolean) -> Unit,
     onUpdateAutoMinimalRules: (List<AutoMinimalRule>) -> Unit,
+    onSetAccessibilityAutoPauseEnabled: (Boolean) -> Unit = {},
+    onSetAccessibilityAutoPausePackages: (Set<String>) -> Unit = {},
     onVerifyAppLockPin: suspend (String) -> Boolean,
     onSetAppLockPin: suspend (String) -> Boolean,
     onClearAppLockPin: suspend () -> Unit,
@@ -1309,6 +1314,21 @@ fun LauncherSettingsSheet(
 
                 HorizontalDivider()
 
+                val lockBackend = com.susobhandash.boringlauncher.core.model.ScreenLockPlanner.resolveLockBackend(
+                    isDeviceAdminActive = isDeviceAdminActive,
+                    isAccessibilityActive = isAccessibilityEnabled,
+                    hasWriteSecureSettings = hasWriteSecureSettings
+                )
+                val lockSubtitle = when (lockBackend) {
+                    com.susobhandash.boringlauncher.core.model.ScreenLockBackend.EPHEMERAL_ACCESSIBILITY ->
+                        "Biometric-safe On-Demand lock ready (Accessibility stays OFF for GPay)"
+                    com.susobhandash.boringlauncher.core.model.ScreenLockBackend.ACCESSIBILITY ->
+                        "Using active Accessibility Service (biometric-safe)"
+                    com.susobhandash.boringlauncher.core.model.ScreenLockBackend.DEVICE_ADMIN ->
+                        "Uses Device Admin fallback (avoids Accessibility for GPay; requires PIN on unlock)"
+                    com.susobhandash.boringlauncher.core.model.ScreenLockBackend.NONE ->
+                        "Set up On-Demand ADB grant (biometric-safe) or Device Admin fallback below"
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1317,7 +1337,7 @@ fun LauncherSettingsSheet(
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Double-tap empty home to lock", style = MaterialTheme.typography.bodyMedium)
                         Text(
-                            "Uses Device Admin (avoids Accessibility for GPay; may require PIN on unlock)",
+                            lockSubtitle,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1394,11 +1414,68 @@ fun LauncherSettingsSheet(
                     )
                 }
 
-                if (isDeviceAdminActive) {
+                val clipboardManager = androidx.compose.ui.platform.LocalClipboardManager.current
+                val adbGrantCommands =
+                    "adb shell pm grant com.susobhandash.boringlauncher android.permission.WRITE_SECURE_SETTINGS\n" +
+                        "adb shell appops set com.susobhandash.boringlauncher ACCESS_RESTRICTED_SETTINGS allow"
+
+                if (hasWriteSecureSettings) {
                     Text(
-                        text = "Device Admin screen lock is active (no Accessibility required)",
+                        text = "Biometric-safe lock ready (On-Demand — Accessibility stays OFF for GPay/UPI)",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary
+                    )
+                } else {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "Biometric-safe On-Demand Lock (One-Time ADB)",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Grant WRITE_SECURE_SETTINGS once via ADB (no root; you can turn USB Debugging OFF afterward) so double-tap locks with fingerprint/face unlock while keeping GPay unblocked:",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = adbGrantCommands,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            OutlinedButton(
+                                onClick = {
+                                    haptics.tap()
+                                    clipboardManager.setText(androidx.compose.ui.text.AnnotatedString(adbGrantCommands))
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Copy ADB setup commands")
+                            }
+                        }
+                    }
+                }
+
+                if (isDeviceAdminActive) {
+                    Text(
+                        text = if (hasWriteSecureSettings) {
+                            "Device Admin lock is also active as fallback (optional)"
+                        } else {
+                            "Device Admin screen lock is active (zero-ADB fallback; requires PIN/pattern on unlock)"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (hasWriteSecureSettings) {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        }
                     )
                     OutlinedButton(
                         onClick = onDeactivateDeviceAdmin,
@@ -1411,7 +1488,13 @@ fun LauncherSettingsSheet(
                         onClick = onRequestDeviceAdmin,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Enable Device Admin Lock")
+                        Text(
+                            if (hasWriteSecureSettings) {
+                                "Enable Device Admin Fallback (Optional)"
+                            } else {
+                                "Enable Device Admin Lock (Zero-ADB Fallback)"
+                            }
+                        )
                     }
                 }
 
@@ -1588,7 +1671,16 @@ fun LauncherSettingsSheet(
                     expanded = expandedSection == SettingsSection.UTILITIES,
                     cardBorder = tokens.cardBorder,
                     onToggle = { toggleSection(SettingsSection.UTILITIES) }
-                ) { com.susobhandash.boringlauncher.ui.settings.UtilitySettings(onAddWidget=onOpenWidgetPicker) }
+                ) {
+                    com.susobhandash.boringlauncher.ui.settings.UtilitySettings(
+                        onAddWidget = onOpenWidgetPicker,
+                        installedApps = installedApps,
+                        autoPauseEnabled = preferences.accessibilityAutoPauseEnabled,
+                        autoPausePackages = preferences.accessibilityAutoPausePackages,
+                        onSetAutoPauseEnabled = onSetAccessibilityAutoPauseEnabled,
+                        onSetAutoPausePackages = onSetAccessibilityAutoPausePackages
+                    )
+                }
             }
 
             // Backup & Restore accordion

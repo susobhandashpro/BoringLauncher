@@ -40,6 +40,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.susobhandash.boringlauncher.core.model.LinkNoteItem
+import com.susobhandash.boringlauncher.core.model.LinkNotesCodec
 import com.susobhandash.boringlauncher.data.db.BuiltinWidgetType
 import com.susobhandash.boringlauncher.data.db.LauncherDao
 import com.susobhandash.boringlauncher.data.db.PlacementItemType
@@ -84,6 +86,8 @@ fun WidgetStackCard(
     onOpenAccessibilitySettings: () -> Unit = {},
     onEnterMinimalMode: () -> Unit = {},
     onEditScribble: (Long) -> Unit,
+    onOpenLinkNoteItem: (LinkNoteItem) -> Unit = {},
+    onOpenLinkNotesManager: () -> Unit = {},
     onPickPhotoSliderFolderForStackItem: (Long) -> Unit,
     onPersistPhotoSliderStackPosition: (Long, Int, String?) -> Unit = { _, _, _ -> },
     onNextWallpaper: () -> Unit,
@@ -277,6 +281,24 @@ fun WidgetStackCard(
                                             if (inMoveMode) onSelectMoveTarget() else onEditScribble(scribbleId)
                                         },
                                         onLongPress = {},
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+
+                                BuiltinWidgetType.LINK_NOTES -> {
+                                    val linkItems = remember(scribbleNotes[LinkNotesCodec.LINK_NOTES_PLACEMENT_ID]?.content) {
+                                        LinkNotesCodec.parse(scribbleNotes[LinkNotesCodec.LINK_NOTES_PLACEMENT_ID]?.content)
+                                    }
+                                    LinkNotesWidgetCard(
+                                        items = linkItems,
+                                        isMoveSource = false,
+                                        transparentBackground = transparentBackground,
+                                        onOpenItem = { linkItem ->
+                                            if (inMoveMode) onSelectMoveTarget() else onOpenLinkNoteItem(linkItem)
+                                        },
+                                        onOpenManager = {
+                                            if (inMoveMode) onSelectMoveTarget() else onOpenLinkNotesManager()
+                                        },
                                         modifier = Modifier.fillMaxSize()
                                     )
                                 }
