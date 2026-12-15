@@ -1,6 +1,9 @@
-name: On-Demand Release Build
+name: On-Demand & Tagged Release Build
 
 on:
+  push:
+    tags:
+      - "v*"
   workflow_dispatch:
     inputs:
       build_variant:
@@ -23,7 +26,7 @@ on:
         default: false
         type: boolean
       release_tag:
-        description: "Git tag if publishing a draft release (e.g. v0.4.0; leave blank to auto-derive from build.gradle.kts)"
+        description: "Git tag if publishing a draft release (e.g. v0.9.19-build38; leave blank to auto-derive)"
         required: false
         default: ""
         type: string
@@ -33,18 +36,23 @@ permissions:
 
 jobs:
   build:
-    name: Build BoringLauncher (${{ inputs.build_variant }})
+    name: Build BoringLauncher (${{ inputs.build_variant || 'release' }})
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17
+      - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "21"
+
+      - name: Set up Android SDK 37
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platforms;android-37 build-tools;37.0.0"
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -52,47 +60,112 @@ jobs:
       - name: Make Gradle wrapper executable
         run: chmod +x gradlew
 
-      - name: Extract app version metadata
+      - name: Resolve build inputs & version metadata
         id: version
         run: |
+          VARIANT="${{ inputs.build_variant }}"
+          if [ -z "$VARIANT" ]; then
+            VARIANT="release"
+          fi
+          RUN_TESTS="${{ inputs.run_tests }}"
+          if [ -z "$RUN_TESTS" ]; then
+            RUN_TESTS="true"
+          fi
+          PUBLISH_RELEASE="${{ inputs.publish_draft_release }}"
+          if [ "${{ github.event_name }}" = "push" ]; then
+            PUBLISH_RELEASE="true"
+          elif [ -z "$PUBLISH_RELEASE" ]; then
+            PUBLISH_RELEASE="false"
+          fi
+
           VERSION_NAME=$(grep -E 'versionName\s*=' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
           VERSION_CODE=$(grep -E 'versionCode\s*=' app/build.gradle.kts | head -n1 | sed -E 's/[^0-9]*([0-9]+).*/\1/')
           TAG="${{ inputs.release_tag }}"
+          if [ -z "$TAG" ] && [ "${{ github.event_name }}" = "push" ]; then
+            TAG="${{ github.ref_name }}"
+          fi
           if [ -z "$TAG" ]; then
             TAG="v${VERSION_NAME}-build${VERSION_CODE}"
           fi
+
+          echo "variant=$VARIANT" >> "$GITHUB_OUTPUT"
+          echo "run_tests=$RUN_TESTS" >> "$GITHUB_OUTPUT"
+          echo "publish_release=$PUBLISH_RELEASE" >> "$GITHUB_OUTPUT"
           echo "name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
           echo "code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
-      - name: Decode optional release signing keystore
+      - name: Decode release signing keystore (if configured)
         id: signing
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS_VAL: ${{ secrets.KEY_ALIAS }}
+          KEY_PASS_VAL: ${{ secrets.KEY_PASSWORD }}
         run: |
-          if [ -n "${{ secrets.KEYSTORE_BASE64 }}" ]; then
-            echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 --decode > "${{ runner.temp }}/release-keystore.jks"
+          if [ -n "$KEYSTORE_B64" ]; then
+            if [ -z "$KS_PASS" ] || [ -z "$KEY_ALIAS_VAL" ] || [ -z "$KEY_PASS_VAL" ]; then
+              echo "::error::KEYSTORE_BASE64 is set, but KEYSTORE_PASSWORD, KEY_ALIAS, or KEY_PASSWORD secret is missing."
+              exit 1
+            fi
+            printf '%s' "$KEYSTORE_B64" | tr -d '[:space:]' | base64 --decode > "${{ runner.temp }}/release-keystore.jks"
             echo "signed=true" >> "$GITHUB_OUTPUT"
             echo "keystore_path=${{ runner.temp }}/release-keystore.jks" >> "$GITHUB_OUTPUT"
           else
+            echo "::notice::KEYSTORE_BASE64 secret not set; Release build will output an unsigned APK."
             echo "signed=false" >> "$GITHUB_OUTPUT"
             echo "keystore_path=" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Run unit tests
-        if: inputs.run_tests
+        if: steps.version.outputs.run_tests == 'true'
         run: ./gradlew testDebugUnitTest --no-daemon --console=plain
 
       - name: Build Debug APK
-        if: inputs.build_variant == 'debug' || inputs.build_variant == 'both'
+        if: steps.version.outputs.variant == 'debug' || steps.version.outputs.variant == 'both'
         run: ./gradlew :app:assembleDebug --no-daemon --console=plain
 
-      - name: Build Release APK
-        if: inputs.build_variant == 'release' || inputs.build_variant == 'both'
+      - name: Run Release lint & assemble Release APK
+        if: steps.version.outputs.variant == 'release' || steps.version.outputs.variant == 'both'
         env:
           ANDROID_KEYSTORE_PATH: ${{ steps.signing.outputs.keystore_path }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: ./gradlew :app:assembleRelease --no-daemon --console=plain
+        run: ./gradlew :app:lintVitalRelease :app:assembleRelease --no-daemon --console=plain
+
+      - name: Verify APK metadata, offline privacy & signature
+        id: verify
+        run: |
+          BUILD_TOOLS_DIR="$ANDROID_HOME/build-tools/37.0.0"
+          if [ ! -d "$BUILD_TOOLS_DIR" ]; then
+            BUILD_TOOLS_DIR=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n1)
+          fi
+
+          verify_apk() {
+            local apk_path="$1"
+            local expect_signed="$2"
+            echo "Verifying $apk_path"
+            local badging
+            badging=$("$BUILD_TOOLS_DIR/aapt2" dump badging "$apk_path")
+            echo "$badging" | grep -E "package:|native-code:"
+            if echo "$badging" | grep -qE "android\.permission\.INTERNET|android\.permission\.ACCESS_FINE_LOCATION|android\.permission\.ACCESS_COARSE_LOCATION"; then
+              echo "::error::Forbidden network or location permission detected in $apk_path"
+              exit 1
+            fi
+            if [ "$expect_signed" = "true" ]; then
+              "$BUILD_TOOLS_DIR/apksigner" verify --print-certs "$apk_path"
+            fi
+          }
+
+          if [ -f app/build/outputs/apk/release/BoringLauncher.apk ]; then
+            verify_apk "app/build/outputs/apk/release/BoringLauncher.apk" "true"
+          elif [ -f app/build/outputs/apk/release/BoringLauncher-unsigned.apk ]; then
+            verify_apk "app/build/outputs/apk/release/BoringLauncher-unsigned.apk" "false"
+          fi
+          if [ -f app/build/outputs/apk/debug/app-debug.apk ]; then
+            verify_apk "app/build/outputs/apk/debug/app-debug.apk" "false"
+          fi
 
       - name: Package & checksum APKs
         id: package
@@ -127,9 +200,9 @@ jobs:
           {
             echo "### BoringLauncher Build Summary"
             echo "- **Version:** \`v${{ steps.version.outputs.name }}\` (Build \`${{ steps.version.outputs.code }}\`)"
-            echo "- **Variant:** \`${{ inputs.build_variant }}\`"
+            echo "- **Variant:** \`${{ steps.version.outputs.variant }}\`"
             echo "- **Release Signing:** \`${{ steps.signing.outputs.signed }}\`"
-            echo "- **Tests Run:** \`${{ inputs.run_tests }}\`"
+            echo "- **Tests Run:** \`${{ steps.version.outputs.run_tests }}\`"
             echo ""
             echo "#### Checksums"
             echo '```'
@@ -140,12 +213,12 @@ jobs:
       - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: BoringLauncher-${{ steps.version.outputs.tag }}-${{ inputs.build_variant }}
+          name: BoringLauncher-${{ steps.version.outputs.tag }}-${{ steps.version.outputs.variant }}
           path: dist/*
           retention-days: 30
 
       - name: Create draft GitHub Release
-        if: inputs.publish_draft_release
+        if: steps.version.outputs.publish_release == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.version.outputs.tag }}

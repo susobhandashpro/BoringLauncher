@@ -6,7 +6,7 @@ A **100% offline, privacy-focused Android 14+ (API 34+) launcher** built in Kotl
 
 - **Package:** `com.susobhandash.boringlauncher`
 - **Minimum Android:** Android 14 (API 34) · **Target:** API 36 · **Compile:** API 37
-- **Latest release build:** `v0.9.19` — Build `38` (`65/65` unit tests across `18` suites, `lintVitalRelease`, and signed Release APK ready for Pixel 8 User 0; installed on Pixel 8 User 0: `v0.9.18` Build `37`; accepted baseline `v0.9.16` Build `35`)
+- **Current installed build:** `v0.9.19` — Build `38` (`65/65` unit tests across `18` suites, `lintVitalRelease`, and signed Release APK installed on Pixel 8 User 0; accepted baseline `v0.9.16` Build `35`)
 - **Privacy Stance:** Zero `INTERNET` permission, zero analytics/telemetry, zero location permissions.
 
 > Live handoff, tech stack details, and backlog: [PROJECT.md](./PROJECT.md) · [NEXT-BUILD-CHECKLIST.md](./docs/NEXT-BUILD-CHECKLIST.md) · [PHASE-LOG.md](./docs/PHASE-LOG.md)
@@ -234,6 +234,15 @@ app/build/outputs/apk/release/BoringLauncher.apk
 ```
 *(If `keystore.properties` and env vars are omitted, Gradle builds `app/build/outputs/apk/release/BoringLauncher-unsigned.apk` instead, which Android will not install directly without signing.)*
 
+#### Automated GitHub Actions Release Build ([.github/workflows/release.yml](./.github/workflows/release.yml))
+To run signed Release builds in GitHub Actions (either on-demand via **Actions → Run workflow** or automatically on pushing a `v*` tag), add four repository secrets under **Settings → Secrets and variables → Actions**:
+- `KEYSTORE_BASE64`: Base64 string of your `.jks` keystore (`[Convert]::ToBase64String([IO.File]::ReadAllBytes("path\to\keystore.jks"))`)
+- `KEYSTORE_PASSWORD`: Keystore password
+- `KEY_ALIAS`: Release key alias
+- `KEY_PASSWORD`: Release key password
+
+The workflow uses **JDK 21** + **Android SDK 37**, runs `testDebugUnitTest` + `:app:lintVitalRelease` + `:app:assembleRelease`, verifies zero `INTERNET`/location permissions via `aapt2` and validates the V2/V3 signature via `apksigner`, and uploads checksummed APKs (attaching them to a draft GitHub Release on `v*` tags or when requested).
+
 ### Step 6: Install on Your Phone
 - **Via USB (`adb`):** Enable **Developer Options → USB Debugging** on your Android phone, verify `adb devices`, and run:
   ```bash
@@ -280,5 +289,8 @@ app/build/outputs/apk/release/BoringLauncher.apk
 | **Builds 19–20** | `v0.9.0`–`v0.9.1` | **Usage Intelligence & Status Pill Foundation:** Extracted independent `:utility:usage-intelligence` (90-day SQLite summaries) and `:utility:status-pill` (Regular-only cross-app capsule), added graphical **Usage Insights** widget (`Time`/`Opens`/`Rhythm`/`Trends`), and unified WindowMetrics capsule anchor/morph. |
 | **Builds 21–34** | `v0.9.2`–`v0.9.15` | **Camera-Aligned Status Pill & Stability:** Rebuilt cutout-path-aligned camera head + unconnected theme-synced detail panel with deliberate `460/360ms` motion, optional Accessibility camera-area interaction, swipeable multi-activity paging, album art & transport controls, Android 17 `MetricStyle` clock timer/stopwatch support, Usage Insights chart spacing, and flicker-free drawer transitions. |
 | **Build 35** | `v0.9.16` | **Rotary Inertia, Uninstall Fix, Usage Icons, Private Space & Paged Folders:** Added fidget-spinner inertia + touch-to-catch on Rotary Dial folders, fixed long-press app uninstall (`REQUEST_DELETE_PACKAGES` + `Intent.EXTRA_USER`), added mini app icons in Usage Insights `Time`/`Opens`, added Private Space to Drawer `Categories` & `Folders`, added theme-adaptive folder name pills, separated Home vs. Drawer icon sizing (`75%–125%`), and added swipe-paged folder previews with pagination dots and optional direct launch. |
+| **Build 36** | `v0.9.17` | **Quick Actions Config, Pill Position Sliders, Drawer Drag & Sticky Activities:** Configurable 1–4 Quick Actions, Accessibility quick-off button, manual Status Pill X/Y/width controls, immediate Drawer hold menus + drag-to-Home across all 3 modes, Widget Stack drag-to-add, sticky Timer/Stopwatch/Recorder expansion, tap-to-open, and notification dismiss (`58/58` unit tests, `lintVitalRelease`). |
+| **Build 37** | `v0.9.18` | **Biometric-Safe Ephemeral Lock, Shortcut Modal Fix & Link Notes Widget:** On-demand `WRITE_SECURE_SETTINGS` ephemeral Accessibility screen lock (~120 ms `disableSelf()` keeping GPay safe), `PinShortcutActivity` isolated taskAffinity/singleTop fix, and hybrid `Link Notes` widget (Home/Stack drag-drop shortcut capture + `Share → Save Link to BoringLauncher` + plain-text Copy All / Export, `63/63` unit tests). |
+| **Build 38** | `v0.9.19` | **Camera Pill Quick Settings Tile, Payment-App Auto-Pause & CI Pipeline:** 1-tap `Camera Pill` QS tile (`CameraPillTileService`) + searchable **Auto-pause for payment apps** (auto-disables Accessibility before launching selected payment/banking apps from BoringLauncher and restores on Home resume), plus JDK 21 / Android SDK 37 GitHub Actions Release workflow (`65/65` unit tests, `lintVitalRelease`, signed Release installed on Pixel 8 User 0). |
 
 > For full artifact hashes, verification notes, and per-build file lists, see [docs/PHASE-LOG.md](./docs/PHASE-LOG.md).
