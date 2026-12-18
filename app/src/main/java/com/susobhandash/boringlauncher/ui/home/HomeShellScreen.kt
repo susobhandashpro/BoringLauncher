@@ -198,6 +198,7 @@ import com.susobhandash.boringlauncher.ui.widgets.HostedAppWidgetCard
 import com.susobhandash.boringlauncher.ui.widgets.LinkNotesManagerDialog
 import com.susobhandash.boringlauncher.ui.widgets.LinkNotesWidgetCard
 import com.susobhandash.boringlauncher.ui.widgets.MediaPlayerWidgetCard
+import com.susobhandash.boringlauncher.ui.widgets.MediaPlayerWidgetConfig
 import com.susobhandash.boringlauncher.ui.widgets.NextWallpaperWidgetCard
 import com.susobhandash.boringlauncher.ui.widgets.PhotoSliderConfig
 import com.susobhandash.boringlauncher.ui.widgets.PhotoSliderWidgetCard
@@ -1393,7 +1394,7 @@ fun HomeShellScreen(
                 )
                 .padding(
                     horizontal = if (formFactor == DeviceFormFactor.TABLET) 28.dp else 16.dp,
-                    vertical = 10.dp
+                    vertical = 6.dp
                 ),
             verticalArrangement = Arrangement.SpaceBetween,
             horizontalAlignment = Alignment.CenterHorizontally
@@ -1402,7 +1403,7 @@ fun HomeShellScreen(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .padding(top = 6.dp, bottom = 2.dp)
+                    .padding(top = 4.dp, bottom = 2.dp)
                     .onGloballyPositioned { homeGridBounds = it.boundsInWindow() }
             ) {
                 HorizontalPager(
@@ -1625,10 +1626,22 @@ fun HomeShellScreen(
                         onRequestNotificationAccess = {
                             MinimalSystemActions.openNotificationAccessSettings(context)
                         },
-                        onOpenMediaSessionApp = { mediaPlaybackController.openSessionApp() },
-                        onTogglePlayPause = { mediaPlaybackController.togglePlayPause() },
-                        onSkipPrevious = { mediaPlaybackController.skipPrevious() },
-                        onSkipNext = { mediaPlaybackController.skipNext() },
+                        onOpenMediaSessionApp = { preferredPkg ->
+                            if (!mediaPlaybackController.openSessionApp(preferredPkg)) {
+                                scope.launch {
+                                    snackbarHostState.showSnackbar("Hold widget to select a music player")
+                                }
+                            }
+                        },
+                        onTogglePlayPause = { preferredPkg ->
+                            mediaPlaybackController.togglePlayPause(preferredPkg)
+                        },
+                        onSkipPrevious = { preferredPkg ->
+                            mediaPlaybackController.skipPrevious(preferredPkg)
+                        },
+                        onSkipNext = { preferredPkg ->
+                            mediaPlaybackController.skipNext(preferredPkg)
+                        },
                         onRequestUsageAccess = { usageStatsRepository.openUsageAccessSettings() },
                         onRefreshUsage = {
                             scope.launch {
@@ -1763,105 +1776,114 @@ fun HomeShellScreen(
                         )
                     }
                 }
-            }
 
-            val pageControlsAlpha by animateFloatAsState(
-                targetValue = if (showBottomPageControls) 1f else 0f,
-                animationSpec = if (quietEffects) {
-                    tween(durationMillis = 0)
-                } else {
-                    tween(durationMillis = if (showBottomPageControls) 160 else 280)
-                },
-                label = "bottomPageControlsAlpha"
-            )
-            val controlsInteractive = showBottomPageControls || pageControlsAlpha > 0.05f
+                val pageControlsAlpha by animateFloatAsState(
+                    targetValue = if (showBottomPageControls) 1f else 0f,
+                    animationSpec = if (quietEffects) {
+                        tween(durationMillis = 0)
+                    } else {
+                        tween(durationMillis = if (showBottomPageControls) 160 else 280)
+                    },
+                    label = "bottomPageControlsAlpha"
+                )
+                val controlsInteractive = showBottomPageControls || pageControlsAlpha > 0.05f
 
-            Box(
-                modifier = Modifier
-                    .height(48.dp)
-                    .graphicsLayer { alpha = pageControlsAlpha },
-                contentAlignment = Alignment.Center
-            ) {
-                if (controlsInteractive) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier.height(48.dp),
-                            contentAlignment = Alignment.Center
+                // Float page indicators & drawer trigger compactly above the dock without reserving grid height
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 2.dp)
+                        .height(34.dp)
+                        .graphicsLayer { alpha = pageControlsAlpha },
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (controlsInteractive) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Box(
-                                modifier = Modifier
-                                    .height(48.dp)
-                                    .combinedClickable(
-                                        enabled = showBottomPageControls,
-                                        onClick = { showHomePageMenu = true },
-                                        onLongClick = { showHomePageMenu = true }
-                                    )
-                                    .semantics { contentDescription = "Home pages and page options" },
+                                modifier = Modifier.height(34.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                PageIndicatorRow(
-                                    pageCount = activeGrid.pageCount,
-                                    currentPage = if (isOnShelf) -1 else currentHomePage,
-                                    showShelfIndicator = hasShelf,
-                                    shelfActive = isOnShelf
-                                )
-                            }
-                            DropdownMenu(expanded = showHomePageMenu, onDismissRequest = { showHomePageMenu = false }) {
-                                DropdownMenuItem(text = { Text("Add home page") }, enabled = storedGrid.pageCount < 8,
-                                    onClick = {
-                                        showHomePageMenu = false
-                                        val nextCount = (storedGrid.pageCount + 1).coerceAtMost(8)
-                                        onUpdateGrid(formFactor, storedGrid.copy(pageCount = nextCount))
-                                        scope.launch {
-                                            snapshotFlow { pagerState.pageCount }.first { it >= nextCount + shelfOffset }
-                                            pagerState.animateScrollToPage(shelfOffset + nextCount - 1)
-                                        }
-                                    })
-                                DropdownMenuItem(text = { Text("Launcher settings") }, onClick = {
-                                    showHomePageMenu = false; showSettings = true
-                                })
-                            }
-                        }
-                        val drawerPillInteraction = remember { MutableInteractionSource() }
-                        val drawerPillShape = rememberExpressivePressShape(
-                            interactionSource = drawerPillInteraction,
-                            restingCorner = 16.dp,
-                            pressedCorner = 9.dp,
-                            flatCorner = 10.dp
-                        )
-                        Box(Modifier.size(48.dp).clickable(
-                            enabled = showBottomPageControls,
-                            interactionSource = drawerPillInteraction,
-                            indication = null,
-                            onClick = { haptics.tap(); openDrawer() }
-                        ), contentAlignment = Alignment.Center) {
-                            Surface(
-                                shape = drawerPillShape,
-                                color = tokens.badgeContainer,
-                                border = BorderStroke(1.dp, tokens.cardBorder),
-                                modifier = Modifier
-                                    .tactilePressScale(drawerPillInteraction, pressedScale = 0.90f)
-                                    .neonGlowBorder(drawerPillShape, glowRadius = 8.dp, strokeWidth = 1.2.dp)
-                                    .clip(drawerPillShape)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.KeyboardArrowUp,
-                                    contentDescription = "Open app drawer",
-                                    tint = tokens.badgeContent,
+                                Box(
                                     modifier = Modifier
-                                        .padding(horizontal = 10.dp, vertical = 5.dp)
-                                        .size(18.dp)
-                                )
+                                        .height(34.dp)
+                                        .combinedClickable(
+                                            enabled = showBottomPageControls,
+                                            onClick = { showHomePageMenu = true },
+                                            onLongClick = { showHomePageMenu = true }
+                                        )
+                                        .semantics { contentDescription = "Home pages and page options" },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    PageIndicatorRow(
+                                        pageCount = activeGrid.pageCount,
+                                        currentPage = if (isOnShelf) -1 else currentHomePage,
+                                        showShelfIndicator = hasShelf,
+                                        shelfActive = isOnShelf
+                                    )
+                                }
+                                DropdownMenu(expanded = showHomePageMenu, onDismissRequest = { showHomePageMenu = false }) {
+                                    DropdownMenuItem(text = { Text("Add home page") }, enabled = storedGrid.pageCount < 8,
+                                        onClick = {
+                                            showHomePageMenu = false
+                                            val nextCount = (storedGrid.pageCount + 1).coerceAtMost(8)
+                                            onUpdateGrid(formFactor, storedGrid.copy(pageCount = nextCount))
+                                            scope.launch {
+                                                snapshotFlow { pagerState.pageCount }.first { it >= nextCount + shelfOffset }
+                                                pagerState.animateScrollToPage(shelfOffset + nextCount - 1)
+                                            }
+                                        })
+                                    DropdownMenuItem(text = { Text("Launcher settings") }, onClick = {
+                                        showHomePageMenu = false; showSettings = true
+                                    })
+                                }
+                            }
+                            val drawerPillInteraction = remember { MutableInteractionSource() }
+                            val drawerPillShape = rememberExpressivePressShape(
+                                interactionSource = drawerPillInteraction,
+                                restingCorner = 14.dp,
+                                pressedCorner = 9.dp,
+                                flatCorner = 10.dp
+                            )
+                            Box(
+                                Modifier
+                                    .widthIn(min = 44.dp)
+                                    .height(34.dp)
+                                    .clickable(
+                                        enabled = showBottomPageControls,
+                                        interactionSource = drawerPillInteraction,
+                                        indication = null,
+                                        onClick = { haptics.tap(); openDrawer() }
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Surface(
+                                    shape = drawerPillShape,
+                                    color = tokens.badgeContainer,
+                                    border = BorderStroke(1.dp, tokens.cardBorder),
+                                    modifier = Modifier
+                                        .tactilePressScale(drawerPillInteraction, pressedScale = 0.90f)
+                                        .neonGlowBorder(drawerPillShape, glowRadius = 8.dp, strokeWidth = 1.2.dp)
+                                        .clip(drawerPillShape)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.KeyboardArrowUp,
+                                        contentDescription = "Open app drawer",
+                                        tint = tokens.badgeContent,
+                                        modifier = Modifier
+                                            .padding(horizontal = 9.dp, vertical = 4.dp)
+                                            .size(17.dp)
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(if (preferences.dockEnabled) 8.dp else 4.dp))
+            Spacer(modifier = Modifier.height(if (preferences.dockEnabled) 6.dp else 2.dp))
 
             if (preferences.dockEnabled) {
                 AdaptiveDockBar(
@@ -2526,6 +2548,7 @@ fun HomeShellScreen(
                 title = title,
                 stackItems = stackChildren,
                 widgetHost = widgetHost,
+                installedApps = apps,
                 onStartEdgeResize = { resizingPlacementId = livePlacement.id },
                 onResize = { newCols, newRows ->
                     scope.launch {
@@ -2605,6 +2628,16 @@ fun HomeShellScreen(
                                 }
                             }
                         }
+                    }
+                },
+                onUpdateMediaPlayerConfig = { newConfig ->
+                    scope.launch {
+                        workspaceRepository.updateWidgetConfig(livePlacement.id, newConfig.toJson())
+                    }
+                },
+                onUpdateStackMediaPlayerConfig = { child, newConfig ->
+                    scope.launch {
+                        workspaceRepository.updateWidgetStackItemConfig(child.id, newConfig.toJson())
                     }
                 },
                 onPickPhotoSliderFolder = {
@@ -3259,10 +3292,10 @@ private fun HomeGridPage(
     onOpenAddWidgetToStack: (Long) -> Unit,
     onNextWallpaper: () -> Unit,
     onRequestNotificationAccess: () -> Unit,
-    onOpenMediaSessionApp: () -> Unit,
-    onTogglePlayPause: () -> Unit,
-    onSkipPrevious: () -> Unit,
-    onSkipNext: () -> Unit,
+    onOpenMediaSessionApp: (String?) -> Unit,
+    onTogglePlayPause: (String?) -> Unit,
+    onSkipPrevious: (String?) -> Unit,
+    onSkipNext: (String?) -> Unit,
     onRequestUsageAccess: () -> Unit,
     onRefreshUsage: () -> Unit,
     onSearchSubmit: (String, com.susobhandash.boringlauncher.ui.widgets.SearchEnginePreset) -> Unit,
@@ -3534,7 +3567,7 @@ private fun HomeGridPage(
                                 onEndDrag(Offset(rawX, rawY))
                             },
                             onDragCancel = onCancelDrag,
-                            modifier = Modifier.fillMaxSize()
+                            modifier = Modifier.fillMaxSize().padding(2.dp)
                         )
                         if (isResizingThis) {
                             EdgeResizeOverlay(
@@ -3568,7 +3601,7 @@ private fun HomeGridPage(
                             onDragMove = onMoveDrag,
                             onDragEnd = onEndDrag,
                             onDragCancel = onCancelDrag,
-                            modifier = Modifier.fillMaxSize()
+                            modifier = Modifier.fillMaxSize().padding(2.dp)
                         ) {
                             when (widgetType) {
                                 BuiltinWidgetType.CLOCK -> ClockWidgetCard(
@@ -3714,47 +3747,52 @@ private fun HomeGridPage(
                                     modifier = Modifier.fillMaxSize()
                                 )
 
-                                BuiltinWidgetType.MEDIA_PLAYER -> MediaPlayerWidgetCard(
-                                    snapshot = mediaSnapshot,
-                                    isMoveSource = isMoveSource,
-                                    transparentBackground = widgetAppearance.transparentBackground,
-                                    onRequestNotificationAccess = {
-                                        if (inMoveMode) {
-                                            onSelectMoveTarget(placement.column, placement.row, placement)
-                                        } else {
-                                            onRequestNotificationAccess()
-                                        }
-                                    },
-                                    onOpenSessionApp = {
-                                        if (inMoveMode) {
-                                            onSelectMoveTarget(placement.column, placement.row, placement)
-                                        } else {
-                                            onOpenMediaSessionApp()
-                                        }
-                                    },
-                                    onTogglePlayPause = {
-                                        if (inMoveMode) {
-                                            onSelectMoveTarget(placement.column, placement.row, placement)
-                                        } else {
-                                            onTogglePlayPause()
-                                        }
-                                    },
-                                    onSkipPrevious = {
-                                        if (inMoveMode) {
-                                            onSelectMoveTarget(placement.column, placement.row, placement)
-                                        } else {
-                                            onSkipPrevious()
-                                        }
-                                    },
-                                    onSkipNext = {
-                                        if (inMoveMode) {
-                                            onSelectMoveTarget(placement.column, placement.row, placement)
-                                        } else {
-                                            onSkipNext()
-                                        }
-                                    },
-                                    modifier = Modifier.fillMaxSize()
-                                )
+                                BuiltinWidgetType.MEDIA_PLAYER -> {
+                                    val mediaConfig = MediaPlayerWidgetConfig.parse(placement.widgetConfigJson)
+                                    val targetPkg = mediaConfig.preferredPlayerPackage
+                                    MediaPlayerWidgetCard(
+                                        snapshot = mediaSnapshot,
+                                        config = mediaConfig,
+                                        isMoveSource = isMoveSource,
+                                        transparentBackground = widgetAppearance.transparentBackground,
+                                        onRequestNotificationAccess = {
+                                            if (inMoveMode) {
+                                                onSelectMoveTarget(placement.column, placement.row, placement)
+                                            } else {
+                                                onRequestNotificationAccess()
+                                            }
+                                        },
+                                        onOpenSessionApp = {
+                                            if (inMoveMode) {
+                                                onSelectMoveTarget(placement.column, placement.row, placement)
+                                            } else {
+                                                onOpenMediaSessionApp(targetPkg)
+                                            }
+                                        },
+                                        onTogglePlayPause = {
+                                            if (inMoveMode) {
+                                                onSelectMoveTarget(placement.column, placement.row, placement)
+                                            } else {
+                                                onTogglePlayPause(targetPkg)
+                                            }
+                                        },
+                                        onSkipPrevious = {
+                                            if (inMoveMode) {
+                                                onSelectMoveTarget(placement.column, placement.row, placement)
+                                            } else {
+                                                onSkipPrevious(targetPkg)
+                                            }
+                                        },
+                                        onSkipNext = {
+                                            if (inMoveMode) {
+                                                onSelectMoveTarget(placement.column, placement.row, placement)
+                                            } else {
+                                                onSkipNext(targetPkg)
+                                            }
+                                        },
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
 
                                 BuiltinWidgetType.USAGE_INSIGHTS -> com.susobhandash.boringlauncher.ui.widgets.UsageInsightsWidgetCard(isMoveSource=isMoveSource, enabled=!inMoveMode, modifier=Modifier.fillMaxSize())
                                 BuiltinWidgetType.SCREEN_TIME -> ScreenTimeWidgetCard(
@@ -4009,8 +4047,13 @@ private fun PageIndicatorRow(
         color = Color.Transparent,
         border = null
     ) {
+        val inactiveDotColor = if (style == SurfaceStyle.FROSTED) {
+            tokens.badgeContent.copy(alpha = 0.40f)
+        } else {
+            tokens.contentOnOverlay.copy(alpha = 0.46f)
+        }
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -4027,7 +4070,7 @@ private fun PageIndicatorRow(
                         .clip(CircleShape)
                         .background(
                             if (shelfActive) MaterialTheme.colorScheme.primary
-                            else tokens.badgeContent.copy(alpha = 0.40f)
+                            else inactiveDotColor
                         )
                 )
             }
@@ -4064,8 +4107,8 @@ private fun PageIndicatorRow(
                         .background(
                             when {
                                 active && (isExpressive || isNeon) -> MaterialTheme.colorScheme.primary
-                                active -> tokens.badgeContent
-                                else -> tokens.badgeContent.copy(alpha = 0.36f)
+                                active -> tokens.contentOnOverlay
+                                else -> inactiveDotColor
                             }
                         )
                 )
@@ -4138,7 +4181,10 @@ private fun AdaptiveDockBar(
             badgeContent = MaterialTheme.colorScheme.onPrimaryContainer
         )
         dockFrostedState != null -> dockFrostedState.tokens
-        else -> baseTokens
+        else -> baseTokens.copy(
+            contentOnOverlay = baseTokens.dockContent,
+            mutedOnOverlay = baseTokens.dockContent.copy(alpha = 0.78f)
+        )
     }
     val tokens = dockTokens
     val brushes = rememberSurfaceBrushes(dockTokens)

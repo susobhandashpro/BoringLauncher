@@ -424,7 +424,7 @@ fun LeftShelfPage(
                                 Icon(
                                     imageVector = Icons.Outlined.EventAvailable,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
+                                    tint = cardTokens.badgeContent,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Text(
@@ -482,7 +482,7 @@ fun LeftShelfPage(
                                         Text(
                                             text = timeTag,
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = cardTokens.mutedOnOverlay
+                                            color = cardTokens.badgeContent.copy(alpha = 0.78f)
                                         )
                                     }
                                 }
@@ -603,7 +603,7 @@ fun LeftShelfPage(
                                             Text(
                                                 text = notif.text,
                                                 style = MaterialTheme.typography.bodySmall,
-                                                color = cardTokens.mutedOnOverlay,
+                                                color = cardTokens.badgeContent.copy(alpha = 0.78f),
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
@@ -774,7 +774,7 @@ fun LeftShelfPage(
                                 Text(
                                     text = "${storageSummary.first}/${storageSummary.second} GB free",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = cardTokens.mutedOnOverlay,
+                                    color = cardTokens.badgeContent.copy(alpha = 0.78f),
                                     maxLines = 1,
                                     softWrap = false,
                                     overflow = TextOverflow.Ellipsis
@@ -862,7 +862,7 @@ fun LeftShelfPage(
                                 Text(
                                     text = "RAM ${ramSummary.usedPercent}%",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = cardTokens.mutedOnOverlay,
+                                    color = cardTokens.badgeContent.copy(alpha = 0.78f),
                                     maxLines = 1,
                                     softWrap = false,
                                     overflow = TextOverflow.Ellipsis
@@ -1064,14 +1064,14 @@ fun LeftShelfPage(
                         Icon(
                             imageVector = Icons.Outlined.Widgets,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = tokens.badgeContent,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "Add Widget to Shelf",
                             style = MaterialTheme.typography.labelLarge,
-                            color = tokens.contentOnOverlay,
+                            color = tokens.badgeContent,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
@@ -1185,7 +1185,7 @@ private fun ShelfControlChip(
                 imageVector = icon,
                 contentDescription = label,
                 tint = when {
-                    !enabled -> tokens.mutedOnOverlay.copy(alpha = 0.4f)
+                    !enabled -> tokens.badgeContent.copy(alpha = 0.4f)
                     active -> activeColor
                     else -> tokens.badgeContent
                 },
@@ -1194,7 +1194,7 @@ private fun ShelfControlChip(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
-                color = if (enabled) tokens.badgeContent else tokens.mutedOnOverlay.copy(alpha = 0.4f),
+                color = if (enabled) tokens.badgeContent else tokens.badgeContent.copy(alpha = 0.4f),
                 maxLines = 1
             )
         }

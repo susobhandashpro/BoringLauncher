@@ -244,7 +244,7 @@ fun FolderTile(
         enableRotaryDirectLaunch &&
         (onLaunchMemberApp != null || onLaunchMemberShortcut != null)
     val shapeSizeModifier = when {
-        (isSymmetricShape || isInteractiveRotary) && spanCols == spanRows ->
+        !isExpandedFootprint && isSymmetricShape && spanCols == spanRows ->
             Modifier.aspectRatio(1f, matchHeightConstraintsFirst = true)
         shapePreset == FolderShapePreset.PILL && !isExpandedFootprint ->
             Modifier.fillMaxWidth().fillMaxHeight(0.80f)
@@ -1028,7 +1028,7 @@ private fun RotaryDialFolderBody(
                             text = "$total",
                             style = MaterialTheme.typography.labelSmall,
                             fontSize = 10.sp,
-                            color = accent,
+                            color = tokens.badgeContent,
                             fontWeight = FontWeight.Bold
                         )
                     }

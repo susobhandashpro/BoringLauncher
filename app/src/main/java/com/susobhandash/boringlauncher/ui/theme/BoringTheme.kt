@@ -55,7 +55,8 @@ data class BoringSurfaceTokens(
     val badgeContainer: Color,
     val badgeContent: Color,
     val contentOnOverlay: Color,
-    val mutedOnOverlay: Color
+    val mutedOnOverlay: Color,
+    val dockContent: Color = contentOnOverlay
 )
 
 /**
@@ -428,12 +429,21 @@ fun BoringTheme(
                 colorScheme.secondaryContainer,
                 0.20f
             ).copy(alpha = 0.94f)
+            val dockTop = lerp(expressiveDock, colorScheme.primaryContainer, 0.48f)
+            val dockBottom = lerp(expressiveDock, colorScheme.tertiaryContainer, 0.36f)
+            val dockInk = contrastSafeInkForGradient(
+                backgrounds = listOf(expressiveDock, dockTop, dockBottom),
+                preferred = colorScheme.onPrimaryContainer,
+                fallback = colorScheme.onSurface
+            )
             val expressiveCard = lerp(
                 colorScheme.surfaceContainerHigh,
                 colorScheme.primaryContainer,
                 0.12f
             ).copy(alpha = 0.94f)
-            val cardInk = contrastSafeInk(expressiveCard, colorScheme.onPrimaryContainer, colorScheme.onSurface)
+            val cardInk = contrastSafeInk(expressiveCard, colorScheme.onSurface, colorScheme.onPrimaryContainer)
+            val badgeBg = colorScheme.tertiaryContainer.copy(alpha = 0.96f)
+            val badgeInk = contrastSafeInk(badgeBg, colorScheme.onTertiaryContainer, colorScheme.onSurface)
             BoringSurfaceTokens(
                 style = surfaceStyle,
                 dockContainer = expressiveDock,
@@ -441,10 +451,11 @@ fun BoringTheme(
                 cardContainer = expressiveCard,
                 cardBorder = lerp(colorScheme.tertiary, colorScheme.primary, 0.45f).copy(alpha = 0.24f),
                 slotOutline = colorScheme.primary.copy(alpha = 0.42f),
-                badgeContainer = colorScheme.tertiaryContainer.copy(alpha = 0.96f),
-                badgeContent = colorScheme.onTertiaryContainer,
+                badgeContainer = badgeBg,
+                badgeContent = badgeInk,
                 contentOnOverlay = cardInk,
-                mutedOnOverlay = cardInk.copy(alpha = 0.76f)
+                mutedOnOverlay = cardInk.copy(alpha = 0.78f),
+                dockContent = dockInk
             )
         }
 
@@ -575,15 +586,19 @@ private data class DerivedNeonPalette(
 )
 
 private fun contrastSafeInk(background: Color, preferred: Color, fallback: Color): Color {
-    val bg = background.compositeOver(Color(0xFF141416))
-    fun ratio(ink: Color): Float {
+    return contrastSafeInkForGradient(listOf(background), preferred, fallback)
+}
+
+private fun contrastSafeInkForGradient(backgrounds: List<Color>, preferred: Color, fallback: Color): Color {
+    val compositedBgs = backgrounds.map { it.compositeOver(Color(0xFF141416)) }
+    fun minRatio(ink: Color): Float = compositedBgs.minOf { bg ->
         val a = ink.compositeOver(bg).luminance()
         val b = bg.luminance()
-        return (maxOf(a, b) + 0.05f) / (minOf(a, b) + 0.05f)
+        (maxOf(a, b) + 0.05f) / (minOf(a, b) + 0.05f)
     }
     return listOf(preferred, fallback, Color(0xFF101116), Color(0xFFFAFAFD))
-        .firstOrNull { ratio(it) >= 4.5f }
-        ?: if (ratio(Color.White) > ratio(Color.Black)) Color.White else Color.Black
+        .firstOrNull { minRatio(it) >= 4.5f }
+        ?: if (minRatio(Color(0xFF101116)) >= minRatio(Color(0xFFFAFAFD))) Color(0xFF101116) else Color(0xFFFAFAFD)
 }
 
 private fun contrastInkFor(background: Color): Color =

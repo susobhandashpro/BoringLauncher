@@ -801,7 +801,11 @@ internal fun ExtendedAnalogFace(
                 val bezelTopLeft = Offset(c.x - bezelSize / 2f, c.y - bezelSize / 2f)
                 if (!transparentBackground) {
                     drawRoundRect(
-                        color = tokens.badgeContainer.copy(alpha = 0.72f),
+                        color = if (tokens.style == SurfaceStyle.FLUID_EXPRESSIVE) {
+                            tokens.cardContainer
+                        } else {
+                            tokens.badgeContainer.copy(alpha = 0.72f)
+                        },
                         topLeft = bezelTopLeft,
                         size = Size(bezelSize, bezelSize),
                         cornerRadius = CornerRadius(r * 0.56f)
@@ -869,7 +873,11 @@ internal fun ExtendedAnalogFace(
 
             ClockStyle.RAMS_MINIMAL -> {
                 // Braun / Dieter Rams industrial dial: crisp 60 ticks, stark hands, signature accent second needle
-                val dialBg = if (transparentBackground) Color.Transparent else tokens.badgeContainer.copy(alpha = 0.60f)
+                val dialBg = when {
+                    transparentBackground -> Color.Transparent
+                    tokens.style == SurfaceStyle.FLUID_EXPRESSIVE -> tokens.cardContainer
+                    else -> tokens.badgeContainer.copy(alpha = 0.60f)
+                }
                 if (dialBg != Color.Transparent) {
                     drawCircle(dialBg, r, c)
                 }

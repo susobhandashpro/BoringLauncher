@@ -381,7 +381,6 @@ fun PhotoSliderWidgetCard(
 
     Box(
         modifier = modifier
-            .padding(3.dp)
             .tactilePressScale(interactionSource, pressedScale = 0.97f)
             .clip(shape)
     ) {

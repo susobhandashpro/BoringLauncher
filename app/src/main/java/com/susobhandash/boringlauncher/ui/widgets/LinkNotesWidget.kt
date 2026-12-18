@@ -94,7 +94,6 @@ fun LinkNotesWidgetCard(
 
     BoxWithConstraints(
         modifier = modifier
-            .padding(3.dp)
             .tactilePressScale(interactionSource, pressedScale = 0.97f)
             .neonGlowBorder(shape, glowRadius = 12.dp, strokeWidth = 1.4.dp, enabled = !transparentBackground)
             .clip(shape)

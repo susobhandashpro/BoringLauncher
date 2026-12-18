@@ -1,11 +1,13 @@
 package com.susobhandash.boringlauncher.ui.widgets
 
+import android.content.pm.ApplicationInfo
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -16,10 +18,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -33,9 +37,11 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
+import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.OpenWith
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Remove
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -45,6 +51,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -56,12 +63,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.drawable.toBitmap
 import com.susobhandash.boringlauncher.core.model.GridSpec
+import com.susobhandash.boringlauncher.core.model.InstalledApp
 import com.susobhandash.boringlauncher.data.db.BuiltinWidgetType
 import com.susobhandash.boringlauncher.data.db.HomePlacementEntity
 import com.susobhandash.boringlauncher.data.db.LauncherDao
@@ -70,6 +81,10 @@ import com.susobhandash.boringlauncher.data.db.WidgetStackItemEntity
 import com.susobhandash.boringlauncher.data.widgets.LauncherWidgetHost
 import com.susobhandash.boringlauncher.ui.components.ActionSheetQuickBar
 import com.susobhandash.boringlauncher.ui.components.QuickBarAction
+import com.susobhandash.boringlauncher.ui.theme.BoringThemeTokens
+import com.susobhandash.boringlauncher.ui.theme.ThemedActionPill
+import com.susobhandash.boringlauncher.ui.theme.ThemedLauncherDialog
+import com.susobhandash.boringlauncher.ui.theme.launcherTextFieldColors
 import com.susobhandash.boringlauncher.ui.theme.rememberBoringHaptics
 import com.susobhandash.boringlauncher.ui.theme.tactilePressScale
 
@@ -85,6 +100,7 @@ fun WidgetActionSheet(
     title: String,
     stackItems: List<WidgetStackItemEntity> = emptyList(),
     widgetHost: LauncherWidgetHost? = null,
+    installedApps: List<InstalledApp> = emptyList(),
     onStartEdgeResize: () -> Unit,
     onResize: (newSpanCols: Int, newSpanRows: Int) -> Unit,
     onToggleTransparentBackground: (Boolean) -> Unit,
@@ -93,6 +109,8 @@ fun WidgetActionSheet(
     onUpdateScreenTimeConfig: (ScreenTimeWidgetConfig) -> Unit = {},
     onUpdateSearchConfig: (SearchWidgetConfig) -> Unit = {},
     onUpdateQuickActionsConfig: (QuickActionsWidgetConfig) -> Unit = {},
+    onUpdateMediaPlayerConfig: (MediaPlayerWidgetConfig) -> Unit = {},
+    onUpdateStackMediaPlayerConfig: (WidgetStackItemEntity, MediaPlayerWidgetConfig) -> Unit = { _, _ -> },
     onPickPhotoSliderFolder: () -> Unit,
     onEditScribble: () -> Unit,
     onAddWidgetToStack: () -> Unit = {},
@@ -121,11 +139,15 @@ fun WidgetActionSheet(
         placement.builtinWidgetType == BuiltinWidgetType.SEARCH.name
     val isQuickActions = placement.itemType == PlacementItemType.BUILTIN_WIDGET.name &&
         placement.builtinWidgetType == BuiltinWidgetType.QUICK_ACTIONS.name
+    val isMediaPlayer = placement.itemType == PlacementItemType.BUILTIN_WIDGET.name &&
+        placement.builtinWidgetType == BuiltinWidgetType.MEDIA_PLAYER.name
     val isWidgetStack = placement.itemType == PlacementItemType.BUILTIN_WIDGET.name &&
         placement.builtinWidgetType == BuiltinWidgetType.WIDGET_STACK.name
     val appearance = WidgetAppearanceConfig.parse(placement.widgetConfigJson)
 
     var showSizeSteppers by remember { mutableStateOf(false) }
+    var editingMediaStackItem by remember { mutableStateOf<WidgetStackItemEntity?>(null) }
+    var showMediaPlayerPicker by remember { mutableStateOf(false) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -548,6 +570,83 @@ fun WidgetActionSheet(
                 }
             }
 
+            if (isMediaPlayer) {
+                val mediaConfig = MediaPlayerWidgetConfig.parse(placement.widgetConfigJson)
+                val selectedPkg = mediaConfig.preferredPlayerPackage
+                val selectedLabel = remember(selectedPkg, installedApps) {
+                    selectedPkg?.let { pkg ->
+                        installedApps.firstOrNull { it.packageName == pkg }?.label
+                            ?: runCatching {
+                                val info = context.packageManager.getApplicationInfo(pkg, 0)
+                                context.packageManager.getApplicationLabel(info).toString()
+                            }.getOrNull()
+                            ?: pkg.substringAfterLast('.')
+                    }
+                }
+                HorizontalDivider()
+                Text(
+                    text = "Linked Music Player",
+                    style = MaterialTheme.typography.labelLarge
+                )
+                Text(
+                    text = "Shown when idle and opened when tapping outside playback buttons.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable {
+                            haptics.tap()
+                            editingMediaStackItem = null
+                            showMediaPlayerPicker = true
+                        }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.MusicNote,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(
+                                text = selectedLabel ?: "Auto (Active Session)",
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                fontWeight = FontWeight.Medium,
+                                style = MaterialTheme.typography.bodyLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = MaterialTheme.colorScheme.primary
+                        ) {
+                            Text(
+                                text = if (selectedPkg != null) "Change" else "Choose",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
             if (isWidgetStack) {
                 HorizontalDivider()
                 Row(
@@ -637,6 +736,20 @@ fun WidgetActionSheet(
                                                 modifier = Modifier.size(32.dp)
                                             ) {
                                                 Icon(Icons.Outlined.PhotoLibrary, "Pick photo folder", modifier = Modifier.size(18.dp))
+                                            }
+                                        }
+                                        if (child.itemType == PlacementItemType.BUILTIN_WIDGET.name &&
+                                            child.builtinWidgetType == BuiltinWidgetType.MEDIA_PLAYER.name
+                                        ) {
+                                            IconButton(
+                                                onClick = {
+                                                    haptics.tap()
+                                                    editingMediaStackItem = child
+                                                    showMediaPlayerPicker = true
+                                                },
+                                                modifier = Modifier.size(32.dp)
+                                            ) {
+                                                Icon(Icons.Outlined.MusicNote, "Choose music player", modifier = Modifier.size(18.dp))
                                             }
                                         }
                                         if (stackItems.size > 1) {
@@ -736,6 +849,197 @@ fun WidgetActionSheet(
             }
 
             Spacer(modifier = Modifier.height(8.dp))
+        }
+    }
+
+    if (showMediaPlayerPicker) {
+        val currentConfig = editingMediaStackItem?.let { MediaPlayerWidgetConfig.parse(it.widgetConfigJson) }
+            ?: MediaPlayerWidgetConfig.parse(placement.widgetConfigJson)
+        MediaPlayerAppPickerDialog(
+            installedApps = installedApps,
+            selectedPackage = currentConfig.preferredPlayerPackage,
+            onSelectPackage = { pkg ->
+                val updated = currentConfig.copy(preferredPlayerPackage = pkg)
+                val stackTarget = editingMediaStackItem
+                if (stackTarget != null) {
+                    onUpdateStackMediaPlayerConfig(stackTarget, updated)
+                } else {
+                    onUpdateMediaPlayerConfig(updated)
+                }
+                showMediaPlayerPicker = false
+                editingMediaStackItem = null
+            },
+            onDismiss = {
+                showMediaPlayerPicker = false
+                editingMediaStackItem = null
+            }
+        )
+    }
+}
+
+@Composable
+private fun MediaPlayerAppPickerDialog(
+    installedApps: List<InstalledApp>,
+    selectedPackage: String?,
+    onSelectPackage: (String?) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val tokens = BoringThemeTokens.surfaces
+    var query by remember { mutableStateOf("") }
+    val audioCandidates = remember(installedApps) {
+        val knownMediaHints = setOf(
+            "spotify", "music", "audio", "podcast", "youtube", "soundcloud",
+            "tidal", "deezer", "poweramp", "musicolet", "symfonium", "vlc",
+            "audible", "jiosaavn", "gaana", "wynk", "amazon.mp3", "apple.android.music"
+        )
+        installedApps
+            .distinctBy { it.packageName }
+            .sortedWith(
+                compareByDescending<InstalledApp> { it.packageName == selectedPackage }
+                    .thenByDescending { app ->
+                        val pkg = app.packageName.lowercase()
+                        val isAudioCat = runCatching {
+                            context.packageManager.getApplicationInfo(app.packageName, 0).category == ApplicationInfo.CATEGORY_AUDIO
+                        }.getOrDefault(false)
+                        isAudioCat || knownMediaHints.any { hint -> pkg.contains(hint) }
+                    }
+                    .thenBy { it.label.lowercase() }
+            )
+    }
+    val filtered = remember(audioCandidates, query) {
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) audioCandidates
+        else audioCandidates.filter { it.label.lowercase().contains(q) || it.packageName.lowercase().contains(q) }
+    }
+
+    ThemedLauncherDialog(
+        title = "Choose Music Player",
+        subtitle = "Music and audio apps appear first",
+        onDismiss = onDismiss
+    ) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            singleLine = true,
+            placeholder = { Text("Search installed apps") },
+            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+            colors = launcherTextFieldColors(),
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth()
+        )
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 320.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            item(key = "auto_session") {
+                val isSelected = selectedPackage == null
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else tokens.badgeContainer.copy(alpha = 0.72f),
+                    border = BorderStroke(
+                        width = if (isSelected) 1.5.dp else 1.dp,
+                        color = if (isSelected) MaterialTheme.colorScheme.primary else tokens.cardBorder
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { onSelectPackage(null) }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.MusicNote,
+                            contentDescription = null,
+                            tint = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else tokens.badgeContent,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Auto (Active Session)",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else tokens.badgeContent
+                            )
+                            Text(
+                                text = "Follow whichever media session is active",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (isSelected) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
+                                } else {
+                                    tokens.badgeContent.copy(alpha = 0.78f)
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+            items(filtered, key = { it.packageName }) { app ->
+                val isSelected = app.packageName == selectedPackage
+                val appIcon = remember(app.packageName) {
+                    runCatching {
+                        context.packageManager.getApplicationIcon(app.packageName)
+                            .toBitmap(width = 96, height = 96)
+                            .asImageBitmap()
+                    }.getOrNull()
+                }
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else tokens.badgeContainer.copy(alpha = 0.72f),
+                    border = BorderStroke(
+                        width = if (isSelected) 1.5.dp else 1.dp,
+                        color = if (isSelected) MaterialTheme.colorScheme.primary else tokens.cardBorder
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { onSelectPackage(app.packageName) }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        if (appIcon != null) {
+                            Image(
+                                bitmap = appIcon,
+                                contentDescription = app.label,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Outlined.MusicNote,
+                                contentDescription = null,
+                                tint = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else tokens.badgeContent,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                        Text(
+                            text = app.label,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else tokens.badgeContent,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End
+        ) {
+            ThemedActionPill(label = "Cancel", onClick = onDismiss)
         }
     }
 }

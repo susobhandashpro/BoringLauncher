@@ -1512,7 +1512,7 @@ fun AppDrawerOverlay(
                                                     category.name
                                                 ),
                                                 contentDescription = category.name,
-                                                tint = if (selected) MaterialTheme.colorScheme.onPrimary else tokens.contentOnOverlay,
+                                                tint = if (selected) MaterialTheme.colorScheme.onPrimary else tokens.dockContent,
                                                 modifier = Modifier.size(if (showCategoryLabels) 15.dp else 18.dp)
                                             )
                                             if (showCategoryLabels || selected) {
@@ -1522,7 +1522,7 @@ fun AppDrawerOverlay(
                                                     color = if (selected) {
                                                         MaterialTheme.colorScheme.onPrimary
                                                     } else {
-                                                        tokens.contentOnOverlay
+                                                        tokens.dockContent
                                                     },
                                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
                                                 )
@@ -1573,7 +1573,7 @@ fun AppDrawerOverlay(
                                                 Icon(
                                                     imageVector = CategoryGlyphs.resolve(null, null, "other"),
                                                     contentDescription = "Other",
-                                                    tint = if (otherSelected) MaterialTheme.colorScheme.onPrimary else tokens.contentOnOverlay,
+                                                    tint = if (otherSelected) MaterialTheme.colorScheme.onPrimary else tokens.dockContent,
                                                     modifier = Modifier.size(if (showCategoryLabels) 15.dp else 18.dp)
                                                 )
                                                 if (showCategoryLabels || otherSelected) {
@@ -1583,7 +1583,7 @@ fun AppDrawerOverlay(
                                                         color = if (otherSelected) {
                                                             MaterialTheme.colorScheme.onPrimary
                                                         } else {
-                                                            tokens.contentOnOverlay
+                                                            tokens.dockContent
                                                         }
                                                     )
                                                 }
@@ -1632,7 +1632,7 @@ fun AppDrawerOverlay(
                                                 Icon(
                                                     imageVector = if (isPrivateSpaceLocked) Icons.Outlined.Lock else Icons.Outlined.Shield,
                                                     contentDescription = "Private Space",
-                                                    tint = if (privateSelected) MaterialTheme.colorScheme.onPrimary else tokens.contentOnOverlay,
+                                                    tint = if (privateSelected) MaterialTheme.colorScheme.onPrimary else tokens.dockContent,
                                                     modifier = Modifier.size(if (showCategoryLabels) 15.dp else 18.dp)
                                                 )
                                                 if (showCategoryLabels || privateSelected) {
@@ -1642,7 +1642,7 @@ fun AppDrawerOverlay(
                                                         color = if (privateSelected) {
                                                             MaterialTheme.colorScheme.onPrimary
                                                         } else {
-                                                            tokens.contentOnOverlay
+                                                            tokens.dockContent
                                                         }
                                                     )
                                                 }
@@ -2323,7 +2323,7 @@ private fun ModePill(
         label = "modePillBg"
     )
     val fgColor by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.onPrimary else controls.onInactive,
+        targetValue = if (selected) MaterialTheme.colorScheme.onPrimary else tokens.badgeContent,
         animationSpec = if (isFlat) tween(90) else tween(200),
         label = "modePillFg"
     )
@@ -2438,7 +2438,7 @@ private fun PrivateSpaceDrawerSection(
     val tokens = BoringThemeTokens.surfaces
     Surface(
         shape = RoundedCornerShape(22.dp),
-        color = tokens.badgeContainer.copy(alpha = 0.72f),
+        color = tokens.badgeContainer.copy(alpha = 0.88f),
         border = BorderStroke(1.dp, tokens.cardBorder),
         modifier = Modifier
             .fillMaxWidth()
@@ -2463,7 +2463,7 @@ private fun PrivateSpaceDrawerSection(
                     Icon(
                         imageVector = Icons.Outlined.Shield,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = tokens.badgeContent,
                         modifier = Modifier.size(18.dp)
                     )
                     Column {
@@ -2480,7 +2480,7 @@ private fun PrivateSpaceDrawerSection(
                                 else -> "${apps.size} app${if (apps.size == 1) "" else "s"}"
                             },
                             style = MaterialTheme.typography.bodySmall,
-                            color = tokens.mutedOnOverlay
+                            color = tokens.badgeContent.copy(alpha = 0.82f)
                         )
                     }
                 }
@@ -2703,7 +2703,7 @@ private fun DrawerFoldersView(
                                 Text(
                                     text = option.displayName,
                                     style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                                    color = if (selected) MaterialTheme.colorScheme.onPrimary else controls.onInactive,
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimary else tokens.badgeContent,
                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                                 )
@@ -2976,7 +2976,7 @@ private fun DrawerCategoryFolderCard(
     )
     val containerColor = when {
         isFrostedOrNeon -> tokens.badgeContainer.copy(alpha = if (tokens.style == SurfaceStyle.FROSTED) 0.68f else 0.78f)
-        tokens.style == SurfaceStyle.FLUID_EXPRESSIVE -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.42f)
+        tokens.style == SurfaceStyle.FLUID_EXPRESSIVE -> MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.80f)
         else -> controls.inactive
     }
     val borderColor = if (isFrostedOrNeon) tokens.cardBorder else controls.border

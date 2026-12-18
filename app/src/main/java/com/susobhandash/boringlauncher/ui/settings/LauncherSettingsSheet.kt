@@ -1813,7 +1813,11 @@ private fun SettingsAccordionCard(
     Surface(
         shape = cardShape,
         color = if (isExpressive) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (expanded) 0.54f else 0.34f)
+            androidx.compose.ui.graphics.lerp(
+                MaterialTheme.colorScheme.surfaceContainerHigh,
+                MaterialTheme.colorScheme.primaryContainer,
+                if (expanded) 0.18f else 0.10f
+            )
         } else {
             MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (expanded) 0.72f else 0.44f)
         },

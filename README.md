@@ -6,7 +6,7 @@ A **100% offline, privacy-focused Android 14+ (API 34+) launcher** built in Kotl
 
 - **Package:** `com.susobhandash.boringlauncher`
 - **Minimum Android:** Android 14 (API 34) · **Target:** API 36 · **Compile:** API 37
-- **Current installed build:** `v0.9.19` — Build `38` (`65/65` unit tests across `18` suites, `lintVitalRelease`, and signed Release APK installed on Pixel 8 User 0; accepted baseline `v0.9.16` Build `35`)
+- **Current build:** `v0.9.20` — Build `39` (`67/67` unit tests across `19` suites, `lintVitalRelease`, and signed `:app:assembleRelease` passed; pushed for GitHub Actions APK build & owner Pixel 8 testing; accepted baseline `v0.9.16` Build `35`)
 - **Privacy Stance:** Zero `INTERNET` permission, zero analytics/telemetry, zero location permissions.
 
 > Live handoff, tech stack details, and backlog: [PROJECT.md](./PROJECT.md) · [NEXT-BUILD-CHECKLIST.md](./docs/NEXT-BUILD-CHECKLIST.md) · [PHASE-LOG.md](./docs/PHASE-LOG.md)
@@ -77,7 +77,7 @@ All built-in widgets adapt to your active theme & typography and support `Transp
 - **Link Notes:** Hybrid bookmark/link note widget capturing dragged browser shortcuts and **Share → Save Link to BoringLauncher** (`ACTION_SEND`) URLs as visitable, copy-pasteable, exportable plain-text notes (included in JSON backup).
 - **Photo Slider:** Resizable local-folder photo frame (`Fade`, `Slide`, `Zoom Drift`, `0s Manual` or interval autoplay, `25%` Prev / `50%` Double-Tap Viewer / `25%` Next tap zones, persistent active position).
 - **Next Wallpaper:** Instant 1-tap wallpaper advance with live next-wallpaper preview, `Previous`, and `Favourites` grid.
-- **Media Player:** Offline `MediaSessionManager` now-playing bar (`Play`/`Pause`/`Previous`/`Next`).
+- **Media Player:** Offline `MediaSessionManager` widget scaling from 1-row compact bar to 5-row hero card with live album art, user-selectable linked music player, tap-to-open player, and `Play`/`Pause`/`Previous`/`Next` controls.
 - **Screen-Time Budget:** Today's foreground usage across all apps vs. customizable `1h–5h` daily targets.
 - **Usage Insights (`:utility:usage-intelligence`):** Graphical Home/stack widget with **`Time`**, **`Opens`**, **`Rhythm`**, and **`Trends`** tabs across `Today` / `7d` / `30d` periods, mini app icons beside app names, and bounded 90-day local SQLite summaries.
 - **Widget Stack Container:** Resizable Home container (`HorizontalPager` + dots) holding an ordered stack of **both Built-in and 3rd-party Android widgets**, supporting drag-and-drop auto-add directly from Home.

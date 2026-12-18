@@ -336,13 +336,13 @@ fun CategoryOrganizerSheet(
                                     Icon(
                                         imageVector = Icons.Outlined.Edit,
                                         contentDescription = "Edit category",
-                                        tint = tokens.contentOnOverlay,
+                                        tint = tokens.badgeContent,
                                         modifier = Modifier.size(15.dp)
                                     )
                                     Text(
                                         text = "Edit",
                                         style = MaterialTheme.typography.labelLarge,
-                                        color = tokens.contentOnOverlay,
+                                        color = tokens.badgeContent,
                                         fontWeight = FontWeight.Medium
                                     )
                                 }

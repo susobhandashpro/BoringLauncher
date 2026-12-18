@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -63,6 +64,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -84,9 +86,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextAlign
+import androidx.core.graphics.drawable.toBitmap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -165,7 +170,6 @@ fun ClockWidgetCard(
         isMoveSource = isMoveSource,
         previewMode = false,
         modifier = modifier
-            .padding(3.dp)
             .tactilePressScale(interactionSource, pressedScale = 0.96f)
             .clickable(
                 interactionSource = interactionSource,
@@ -272,7 +276,6 @@ fun QuickActionsWidgetCard(
     } else {
         tokens.cardBorder.copy(alpha = 0.22f)
     }
-    val outerVerticalPad = if (!useVertical && maxHeight < 100.dp) 7.dp else 3.dp
     val torchActiveColor = if (tokens.contentOnOverlay.luminance() < 0.5f) {
         Color(0xFFD97706)
     } else {
@@ -281,7 +284,7 @@ fun QuickActionsWidgetCard(
 
     Box(
         modifier = Modifier
-            .padding(horizontal = 3.dp, vertical = outerVerticalPad)
+            .fillMaxSize()
             .neonGlowBorder(shape, glowRadius = 12.dp, strokeWidth = 1.4.dp, enabled = !effectiveTransparentBg)
             .clip(shape)
     ) {
@@ -539,7 +542,6 @@ fun ScribblePadWidgetCard(
 
     BoxWithConstraints(
         modifier = modifier
-            .padding(3.dp)
             .tactilePressScale(interactionSource, pressedScale = 0.97f)
             .neonGlowBorder(shape, glowRadius = 12.dp, strokeWidth = 1.4.dp, enabled = !transparentBackground)
             .clip(shape)
@@ -941,34 +943,85 @@ fun NextWallpaperWidgetCard(
     ) {
         val (ink, mutedInk) = resolveWidgetOverlayInk(BoringThemeTokens.surfaces, transparentBackground)
         val fontScale = LocalDensity.current.fontScale * (MaterialTheme.typography.bodyMedium.fontSize.value / 14f).coerceAtLeast(0.8f)
-        BoxWithConstraints(Modifier.fillMaxSize().padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
             val availableHeight = maxHeight
-            val compact = maxWidth / fontScale < 210.dp || maxHeight / fontScale < 64.dp
-            val showPreview = maxWidth / fontScale >= 135.dp
-            val tiny = maxWidth / fontScale < 95.dp
-            val showActions = maxWidth / fontScale >= 125.dp
-            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 10.dp)) {
-                if (showPreview) Box(Modifier.size(if (compact) 38.dp else 56.dp)
-                    .clip(RoundedCornerShape(if (compact) 11.dp else 15.dp))
-                    .background(ink.copy(alpha = 0.08f)), contentAlignment = Alignment.Center) {
+            val availableWidth = maxWidth
+            val verticalPad = if (availableHeight < 78.dp) 2.dp else 6.dp
+            val horizontalStart = if (availableWidth < 150.dp) 8.dp else 10.dp
+            val tiny = availableWidth / fontScale < 88.dp || availableHeight < 34.dp
+            val ultraNarrowTitle = availableWidth / fontScale < 125.dp
+            val compactRow = availableHeight < 76.dp
+            val showPreview = availableWidth / fontScale >= 118.dp
+            val showActions = availableWidth / fontScale >= 112.dp
+            val showSubtitle = !tiny && availableHeight >= 44.dp
+            val previewSize = (availableHeight - verticalPad * 2 - 6.dp).coerceIn(30.dp, 54.dp).let {
+                if (availableWidth / fontScale < 170.dp) it.coerceAtMost(38.dp) else it
+            }
+            val previewRadius = if (previewSize <= 40.dp) 10.dp else 15.dp
+            val controlsHeight = (availableHeight - verticalPad * 2).coerceIn(30.dp, 44.dp)
+            Row(
+                Modifier
+                    .fillMaxSize()
+                    .padding(start = horizontalStart, end = 4.dp, top = verticalPad, bottom = verticalPad),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(if (compactRow || availableWidth / fontScale < 180.dp) 7.dp else 10.dp)
+            ) {
+                if (showPreview) Box(
+                    Modifier
+                        .size(previewSize)
+                        .clip(RoundedCornerShape(previewRadius))
+                        .background(ink.copy(alpha = 0.08f)),
+                    contentAlignment = Alignment.Center
+                ) {
                     if (previewBitmap != null) Image(previewBitmap, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                    else Icon(Icons.Outlined.Wallpaper, null, tint = ink)
+                    else Icon(Icons.Outlined.Wallpaper, null, tint = ink, modifier = Modifier.size((previewSize * 0.55f).coerceAtLeast(18.dp)))
                 }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(
+                    Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(if (compactRow) 0.dp else 2.dp)
+                ) {
                     if (tiny) {
-                        if (busy) CircularProgressIndicator(Modifier.size(24.dp), color = ink, strokeWidth = 2.dp)
-                        else Icon(if (action.message != null) Icons.Outlined.Check else Icons.Outlined.Wallpaper,
-                            if (action.message != null) "Wallpaper applied" else "Next wallpaper", tint = ink)
-                    } else Text(if (busy) "Applying" else if (action.message != null) {
-                        if (compact) "Done" else "Applied"
-                    } else if (compact) "Next" else "Next Wallpaper",
-                        style = if (compact) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (!compact) Text(sourceLabel ?: "Choose source in Settings", style = MaterialTheme.typography.bodySmall,
-                        color = mutedInk, maxLines = if (availableHeight / fontScale >= 110.dp) 2 else 1, overflow = TextOverflow.Ellipsis)
+                        if (busy) CircularProgressIndicator(Modifier.size(22.dp), color = ink, strokeWidth = 2.dp)
+                        else Icon(
+                            if (action.message != null) Icons.Outlined.Check else Icons.Outlined.Wallpaper,
+                            if (action.message != null) "Wallpaper applied" else "Next wallpaper",
+                            tint = ink
+                        )
+                    } else {
+                        Text(
+                            text = if (busy) "Applying" else if (action.message != null) {
+                                if (ultraNarrowTitle) "Done" else "Applied"
+                            } else if (ultraNarrowTitle) {
+                                "Next"
+                            } else {
+                                "Next Wallpaper"
+                            },
+                            style = if (compactRow) {
+                                MaterialTheme.typography.labelLarge.copy(lineHeight = 16.sp)
+                            } else {
+                                MaterialTheme.typography.titleSmall
+                            },
+                            fontWeight = FontWeight.SemiBold,
+                            color = ink,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (showSubtitle) {
+                            Text(
+                                text = sourceLabel ?: "Choose source in Settings",
+                                style = if (compactRow) {
+                                    MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, lineHeight = 14.sp)
+                                } else {
+                                    MaterialTheme.typography.bodySmall
+                                },
+                                color = mutedInk,
+                                maxLines = if (availableHeight / fontScale >= 110.dp) 2 else 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
-                if (showActions) Box(Modifier.size(width = 34.dp, height = 44.dp), contentAlignment = Alignment.Center) {
+                if (showActions) Box(Modifier.size(width = 32.dp, height = controlsHeight), contentAlignment = Alignment.Center) {
                     WallpaperLibraryControls(
                         engine = engine,
                         compact = true,
@@ -981,9 +1034,152 @@ fun NextWallpaperWidgetCard(
     }
 }
 
+data class MediaPlayerWidgetConfig(
+    val preferredPlayerPackage: String? = null,
+    val transparentBackground: Boolean = false
+) {
+    fun toJson(): String {
+        val pkgPart = preferredPlayerPackage?.trim()?.takeIf { it.isNotEmpty() }?.let { pkg ->
+            val escaped = pkg.replace("\\", "\\\\").replace("\"", "\\\"")
+            """"preferredPkg":"$escaped","""
+        }.orEmpty()
+        return """{$pkgPart"transparentBg":$transparentBackground}"""
+    }
+
+    companion object {
+        private val PREFERRED_PKG_REGEX = Regex(""""preferredPkg"\s*:\s*"((?:\\.|[^"\\])*)"""")
+        private val TRANSPARENT_REGEX = Regex(""""transparentBg"\s*:\s*(true|false)""")
+
+        fun parse(raw: String?): MediaPlayerWidgetConfig {
+            if (raw.isNullOrBlank()) return MediaPlayerWidgetConfig()
+            val trimmed = raw.trim()
+            if (!trimmed.startsWith("{") || !trimmed.endsWith("}")) return MediaPlayerWidgetConfig()
+            val pkg = PREFERRED_PKG_REGEX.find(trimmed)?.groupValues?.get(1)
+                ?.replace("\\\"", "\"")
+                ?.replace("\\\\", "\\")
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+            val transparent = TRANSPARENT_REGEX.find(trimmed)?.groupValues?.get(1)?.toBooleanStrictOrNull() ?: false
+            return MediaPlayerWidgetConfig(
+                preferredPlayerPackage = pkg,
+                transparentBackground = transparent
+            )
+        }
+    }
+}
+
+internal data class ResolvedMediaDisplay(
+    val title: String,
+    val subtitle: String,
+    val playerLabel: String?,
+    val targetPackage: String?,
+    val isPlaying: Boolean,
+    val hasControllableSession: Boolean,
+    val artwork: ImageBitmap?
+)
+
+internal fun resolveDisplayedMediaState(
+    snapshot: MediaPlaybackSnapshot,
+    config: MediaPlayerWidgetConfig,
+    preferredAppLabel: String?
+): ResolvedMediaDisplay {
+    val preferredPkg = config.preferredPlayerPackage?.takeIf { it.isNotBlank() }
+    if (!snapshot.hasAccess) {
+        return ResolvedMediaDisplay(
+            title = preferredAppLabel ?: "Media Player",
+            subtitle = "Tap to allow notification access",
+            playerLabel = preferredAppLabel,
+            targetPackage = preferredPkg,
+            isPlaying = false,
+            hasControllableSession = false,
+            artwork = null
+        )
+    }
+
+    val sessions = snapshot.sessions
+    val playingSession = if (preferredPkg != null) {
+        sessions.firstOrNull { it.isPlaying && it.packageName == preferredPkg }
+            ?: sessions.firstOrNull { it.isPlaying }
+    } else {
+        sessions.firstOrNull { it.isPlaying }
+    }
+    if (playingSession != null) {
+        return ResolvedMediaDisplay(
+            title = playingSession.title,
+            subtitle = playingSession.artist,
+            playerLabel = playingSession.appLabel,
+            targetPackage = playingSession.packageName,
+            isPlaying = true,
+            hasControllableSession = true,
+            artwork = playingSession.artwork
+        )
+    }
+
+    if (preferredPkg != null) {
+        val preferredSession = sessions.firstOrNull { it.packageName == preferredPkg }
+        if (preferredSession != null) {
+            return ResolvedMediaDisplay(
+                title = preferredSession.title,
+                subtitle = preferredSession.artist,
+                playerLabel = preferredSession.appLabel,
+                targetPackage = preferredSession.packageName,
+                isPlaying = false,
+                hasControllableSession = true,
+                artwork = preferredSession.artwork
+            )
+        }
+        val label = preferredAppLabel ?: preferredPkg.substringAfterLast('.')
+        return ResolvedMediaDisplay(
+            title = label,
+            subtitle = "Tap to open $label",
+            playerLabel = label,
+            targetPackage = preferredPkg,
+            isPlaying = false,
+            hasControllableSession = false,
+            artwork = null
+        )
+    }
+
+    val fallbackSession = sessions.firstOrNull { it.title.isNotBlank() } ?: sessions.firstOrNull()
+    if (fallbackSession != null) {
+        return ResolvedMediaDisplay(
+            title = fallbackSession.title,
+            subtitle = fallbackSession.artist,
+            playerLabel = fallbackSession.appLabel,
+            targetPackage = fallbackSession.packageName,
+            isPlaying = fallbackSession.isPlaying,
+            hasControllableSession = true,
+            artwork = fallbackSession.artwork
+        )
+    }
+
+    if (snapshot.hasActiveSession) {
+        return ResolvedMediaDisplay(
+            title = snapshot.title.ifBlank { snapshot.appLabel.ifBlank { "Media Player" } },
+            subtitle = snapshot.artist.ifBlank { if (snapshot.isPlaying) "Playing" else "Paused" },
+            playerLabel = snapshot.appLabel.takeIf { it.isNotBlank() },
+            targetPackage = snapshot.packageName,
+            isPlaying = snapshot.isPlaying,
+            hasControllableSession = true,
+            artwork = snapshot.artwork
+        )
+    }
+
+    return ResolvedMediaDisplay(
+        title = "Nothing playing",
+        subtitle = "Hold to select a music player",
+        playerLabel = null,
+        targetPackage = null,
+        isPlaying = false,
+        hasControllableSession = false,
+        artwork = null
+    )
+}
+
 @Composable
 fun MediaPlayerWidgetCard(
     snapshot: MediaPlaybackSnapshot,
+    config: MediaPlayerWidgetConfig = MediaPlayerWidgetConfig(),
     isMoveSource: Boolean,
     transparentBackground: Boolean,
     onRequestNotificationAccess: () -> Unit,
@@ -993,62 +1189,360 @@ fun MediaPlayerWidgetCard(
     onSkipNext: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val haptics = rememberBoringHaptics()
-    ThemeWidgetSurface(transparentBackground = transparentBackground, isMoveSource = isMoveSource, modifier = modifier) {
+    val preferredPkg = config.preferredPlayerPackage?.takeIf { it.isNotBlank() }
+    val preferredAppLabel = remember(preferredPkg) {
+        preferredPkg?.let { pkg ->
+            runCatching {
+                val info = context.packageManager.getApplicationInfo(pkg, 0)
+                context.packageManager.getApplicationLabel(info).toString()
+            }.getOrNull()
+        }
+    }
+    val display = remember(snapshot, config, preferredAppLabel) {
+        resolveDisplayedMediaState(snapshot, config, preferredAppLabel)
+    }
+    val targetPkgForIcon = display.targetPackage ?: preferredPkg
+    val fallbackAppIcon = remember(targetPkgForIcon) {
+        targetPkgForIcon?.let { pkg ->
+            runCatching {
+                context.packageManager.getApplicationIcon(pkg)
+                    .toBitmap(width = 144, height = 144)
+                    .asImageBitmap()
+            }.getOrNull()
+        }
+    }
+    val interactionSource = remember { MutableInteractionSource() }
+    val shape = rememberExpressivePressShape(
+        interactionSource = interactionSource,
+        restingCorner = 24.dp,
+        pressedCorner = 16.dp,
+        flatCorner = 16.dp
+    )
+
+    ThemeWidgetSurface(
+        transparentBackground = transparentBackground,
+        isMoveSource = isMoveSource,
+        shape = shape,
+        modifier = modifier
+            .tactilePressScale(interactionSource, pressedScale = 0.98f)
+            .clickable(interactionSource = interactionSource, indication = null) {
+                haptics.tap()
+                if (!snapshot.hasAccess) onRequestNotificationAccess() else onOpenSessionApp()
+            }
+            .semantics {
+                contentDescription = "${display.title}. ${display.subtitle}"
+            }
+    ) {
         val (ink, mutedInk) = resolveWidgetOverlayInk(BoringThemeTokens.surfaces, transparentBackground)
+        val tokens = BoringThemeTokens.surfaces
         val fontScale = LocalDensity.current.fontScale * (MaterialTheme.typography.bodyMedium.fontSize.value / 14f).coerceAtLeast(0.8f)
-        BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
+        val playBg = if (transparentBackground) ink.copy(alpha = 0.16f) else tokens.badgeContainer
+        val playInk = if (transparentBackground) ink else tokens.badgeContent
+
+        @Composable
+        fun ArtworkBox(
+            artworkSize: Dp,
+            cornerRadius: Dp,
+            boxModifier: Modifier = Modifier
+        ) {
+            Box(
+                modifier = boxModifier
+                    .size(artworkSize)
+                    .clip(RoundedCornerShape(cornerRadius))
+                    .background(ink.copy(alpha = 0.08f))
+                    .border(0.75.dp, ink.copy(alpha = 0.14f), RoundedCornerShape(cornerRadius)),
+                contentAlignment = Alignment.Center
+            ) {
+                when {
+                    display.artwork != null -> Image(
+                        bitmap = display.artwork,
+                        contentDescription = display.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    fallbackAppIcon != null -> Image(
+                        bitmap = fallbackAppIcon,
+                        contentDescription = display.playerLabel ?: display.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize(0.68f)
+                            .clip(RoundedCornerShape((cornerRadius * 0.65f).coerceAtLeast(6.dp)))
+                    )
+                    else -> Icon(
+                        imageVector = Icons.Outlined.MusicNote,
+                        contentDescription = null,
+                        tint = ink.copy(alpha = 0.78f),
+                        modifier = Modifier.size((artworkSize * 0.48f).coerceIn(18.dp, 46.dp))
+                    )
+                }
+            }
+        }
+
+        @Composable
+        fun TransportRow(
+            compact: Boolean,
+            showSkip: Boolean,
+            playSize: Dp,
+            skipButtonSize: Dp,
+            spacing: Dp
+        ) {
+            val handlePlayTap: () -> Unit = {
+                haptics.tap()
+                if (!snapshot.hasAccess) {
+                    onRequestNotificationAccess()
+                } else if (display.hasControllableSession) {
+                    onTogglePlayPause()
+                } else {
+                    onOpenSessionApp()
+                }
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(spacing)
+            ) {
+                if (showSkip && display.hasControllableSession) {
+                    IconButton(
+                        onClick = { haptics.tap(); onSkipPrevious() },
+                        modifier = Modifier.size(skipButtonSize)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.SkipPrevious,
+                            contentDescription = "Previous track",
+                            tint = ink,
+                            modifier = Modifier.size(if (compact) 18.dp else 24.dp)
+                        )
+                    }
+                }
+                FilledTonalIconButton(
+                    onClick = handlePlayTap,
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                        containerColor = playBg,
+                        contentColor = playInk
+                    ),
+                    modifier = Modifier.size(playSize)
+                ) {
+                    Icon(
+                        imageVector = if (display.isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                        contentDescription = if (display.isPlaying) "Pause" else "Play",
+                        tint = playInk,
+                        modifier = Modifier.size(if (compact) 20.dp else 26.dp)
+                    )
+                }
+                if (showSkip && display.hasControllableSession) {
+                    IconButton(
+                        onClick = { haptics.tap(); onSkipNext() },
+                        modifier = Modifier.size(skipButtonSize)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.SkipNext,
+                            contentDescription = "Next track",
+                            tint = ink,
+                            modifier = Modifier.size(if (compact) 18.dp else 24.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val availableWidth = maxWidth
-            val effectiveWidth = maxWidth / fontScale
-            val effectiveHeight = maxHeight / fontScale
-            val horizontal = effectiveWidth >= 280.dp && effectiveHeight < 145.dp
-            val tiny = effectiveHeight < 70.dp || effectiveWidth < 130.dp
-            val title = when {
-                !snapshot.hasAccess -> "Media Player"
-                !snapshot.hasActiveSession -> "Nothing playing"
-                else -> snapshot.title.ifBlank { snapshot.appLabel }
-            }
-            val subtitle = when {
-                !snapshot.hasAccess -> "Tap to allow notification access"
-                !snapshot.hasActiveSession -> "Start audio in a media app"
-                else -> snapshot.artist.ifBlank { if (snapshot.isPlaying) "Playing" else "Paused" }
-            }
-            val metadata: @Composable (Modifier) -> Unit = { contentModifier ->
-                Column(contentModifier.clickable {
-                    haptics.tap()
-                    if (!snapshot.hasAccess) onRequestNotificationAccess() else if (snapshot.hasActiveSession) onOpenSessionApp()
-                }.padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(title, style = MaterialTheme.typography.titleSmall, color = ink, fontWeight = FontWeight.SemiBold,
-                        maxLines = if (!tiny && effectiveHeight >= 140.dp) 2 else 1, overflow = TextOverflow.Ellipsis)
-                    if (!tiny) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = mutedInk,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
-            }
-            val transport: @Composable () -> Unit = {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (!tiny && availableWidth >= 168.dp) IconButton(onClick = { haptics.tap(); onSkipPrevious() }) {
-                        Icon(Icons.Outlined.SkipPrevious, "Previous track", tint = ink)
-                    }
-                    FilledTonalIconButton(onClick = { haptics.tap(); onTogglePlayPause() }, modifier = Modifier.size(48.dp)) {
-                        Icon(if (snapshot.isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
-                            if (snapshot.isPlaying) "Pause" else "Play", tint = ink)
-                    }
-                    if (!tiny && availableWidth >= 168.dp) IconButton(onClick = { haptics.tap(); onSkipNext() }) {
-                        Icon(Icons.Outlined.SkipNext, "Next track", tint = ink)
+            val availableHeight = maxHeight
+            val isTiny = availableWidth / fontScale < 120.dp && availableHeight < 92.dp
+            val isSingleRow = availableHeight < 94.dp
+            val isLargeHero = availableHeight >= 180.dp && availableWidth >= 170.dp
+
+            when {
+                isTiny -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(6.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        TransportRow(
+                            compact = true,
+                            showSkip = false,
+                            playSize = 40.dp,
+                            skipButtonSize = 30.dp,
+                            spacing = 0.dp
+                        )
                     }
                 }
-            }
-            if (horizontal || tiny && effectiveHeight < 70.dp) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    metadata(Modifier.weight(1f))
-                    if (snapshot.hasActiveSession && snapshot.hasAccess) transport()
+
+                isSingleRow -> {
+                    val vPad = if (availableHeight < 70.dp) 4.dp else 6.dp
+                    val artSize = (availableHeight - vPad * 2 - 2.dp).coerceIn(34.dp, 50.dp)
+                    val showSkipButtons = availableWidth >= 215.dp
+                    val showSubtitle = availableHeight >= 46.dp
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 10.dp, vertical = vPad),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(9.dp)
+                    ) {
+                        ArtworkBox(
+                            artworkSize = artSize,
+                            cornerRadius = if (artSize <= 40.dp) 10.dp else 12.dp
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(1.dp)
+                        ) {
+                            Text(
+                                text = display.title,
+                                style = MaterialTheme.typography.labelLarge.copy(lineHeight = 16.sp),
+                                color = ink,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (showSubtitle) {
+                                Text(
+                                    text = display.subtitle,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, lineHeight = 14.sp),
+                                    color = mutedInk,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        TransportRow(
+                            compact = true,
+                            showSkip = showSkipButtons,
+                            playSize = if (availableHeight < 64.dp) 34.dp else 38.dp,
+                            skipButtonSize = 30.dp,
+                            spacing = 2.dp
+                        )
+                    }
                 }
-            } else {
-                Column(Modifier.widthIn(max = 360.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(if (effectiveHeight >= 160.dp) 20.dp else 8.dp)) {
-                    metadata(Modifier.fillMaxWidth())
-                    if (snapshot.hasActiveSession && snapshot.hasAccess) transport()
+
+                isLargeHero -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        if (!display.playerLabel.isNullOrBlank()) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.MusicNote,
+                                    contentDescription = null,
+                                    tint = mutedInk,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Text(
+                                    text = display.playerLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = mutedInk,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            BoxWithConstraints(contentAlignment = Alignment.Center) {
+                                val heroArtSize = minOf(maxWidth, maxHeight).coerceIn(56.dp, 180.dp)
+                                ArtworkBox(
+                                    artworkSize = heroArtSize,
+                                    cornerRadius = (heroArtSize * 0.14f).coerceIn(14.dp, 24.dp)
+                                )
+                            }
+                        }
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Text(
+                                text = display.title,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = ink,
+                                fontWeight = FontWeight.SemiBold,
+                                textAlign = TextAlign.Center,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = display.subtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = mutedInk,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        TransportRow(
+                            compact = false,
+                            showSkip = availableWidth >= 168.dp,
+                            playSize = 50.dp,
+                            skipButtonSize = 42.dp,
+                            spacing = 14.dp
+                        )
+                    }
+                }
+
+                else -> {
+                    val artSize = (availableHeight * 0.44f).coerceIn(44.dp, 68.dp)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.SpaceBetween,
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            ArtworkBox(
+                                artworkSize = artSize,
+                                cornerRadius = 14.dp
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Text(
+                                    text = display.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = ink,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = display.subtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = mutedInk,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        TransportRow(
+                            compact = false,
+                            showSkip = availableWidth >= 168.dp,
+                            playSize = 44.dp,
+                            skipButtonSize = 38.dp,
+                            spacing = 10.dp
+                        )
+                    }
                 }
             }
         }
@@ -1582,7 +2076,6 @@ fun SearchWidgetCard(
         isMoveSource = isMoveSource,
         shape = shape,
         modifier = modifier
-            .padding(horizontal = 3.dp, vertical = 5.dp)
             .onGloballyPositioned { coords ->
                 val bounds = coords.boundsInWindow()
                 val unshifted = if (appliedImeShiftPx != 0f) {

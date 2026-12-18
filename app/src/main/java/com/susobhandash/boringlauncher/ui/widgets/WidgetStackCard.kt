@@ -92,10 +92,10 @@ fun WidgetStackCard(
     onPersistPhotoSliderStackPosition: (Long, Int, String?) -> Unit = { _, _, _ -> },
     onNextWallpaper: () -> Unit,
     onRequestNotificationAccess: () -> Unit,
-    onOpenMediaSessionApp: () -> Unit,
-    onTogglePlayPause: () -> Unit,
-    onSkipPrevious: () -> Unit,
-    onSkipNext: () -> Unit,
+    onOpenMediaSessionApp: (String?) -> Unit,
+    onTogglePlayPause: (String?) -> Unit,
+    onSkipPrevious: (String?) -> Unit,
+    onSkipNext: (String?) -> Unit,
     onRequestUsageAccess: () -> Unit,
     onRefreshUsage: () -> Unit,
     onSearchSubmit: (String, SearchEnginePreset) -> Unit = { _, _ -> },
@@ -332,27 +332,32 @@ fun WidgetStackCard(
                                     modifier = Modifier.fillMaxSize()
                                 )
 
-                                BuiltinWidgetType.MEDIA_PLAYER -> MediaPlayerWidgetCard(
-                                    snapshot = mediaSnapshot,
-                                    isMoveSource = false,
-                                    transparentBackground = transparentBackground,
-                                    onRequestNotificationAccess = {
-                                        if (inMoveMode) onSelectMoveTarget() else onRequestNotificationAccess()
-                                    },
-                                    onOpenSessionApp = {
-                                        if (inMoveMode) onSelectMoveTarget() else onOpenMediaSessionApp()
-                                    },
-                                    onTogglePlayPause = {
-                                        if (inMoveMode) onSelectMoveTarget() else onTogglePlayPause()
-                                    },
-                                    onSkipPrevious = {
-                                        if (inMoveMode) onSelectMoveTarget() else onSkipPrevious()
-                                    },
-                                    onSkipNext = {
-                                        if (inMoveMode) onSelectMoveTarget() else onSkipNext()
-                                    },
-                                    modifier = Modifier.fillMaxSize()
-                                )
+                                BuiltinWidgetType.MEDIA_PLAYER -> {
+                                    val mediaConfig = MediaPlayerWidgetConfig.parse(childConfigJson)
+                                    val targetPkg = mediaConfig.preferredPlayerPackage
+                                    MediaPlayerWidgetCard(
+                                        snapshot = mediaSnapshot,
+                                        config = mediaConfig,
+                                        isMoveSource = false,
+                                        transparentBackground = transparentBackground,
+                                        onRequestNotificationAccess = {
+                                            if (inMoveMode) onSelectMoveTarget() else onRequestNotificationAccess()
+                                        },
+                                        onOpenSessionApp = {
+                                            if (inMoveMode) onSelectMoveTarget() else onOpenMediaSessionApp(targetPkg)
+                                        },
+                                        onTogglePlayPause = {
+                                            if (inMoveMode) onSelectMoveTarget() else onTogglePlayPause(targetPkg)
+                                        },
+                                        onSkipPrevious = {
+                                            if (inMoveMode) onSelectMoveTarget() else onSkipPrevious(targetPkg)
+                                        },
+                                        onSkipNext = {
+                                            if (inMoveMode) onSelectMoveTarget() else onSkipNext(targetPkg)
+                                        },
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
 
                                 BuiltinWidgetType.USAGE_INSIGHTS -> UsageInsightsWidgetCard(isMoveSource=false, enabled=!inMoveMode, modifier=Modifier.fillMaxSize())
                                 BuiltinWidgetType.SCREEN_TIME, BuiltinWidgetType.WIDGET_STACK -> ScreenTimeWidgetCard(

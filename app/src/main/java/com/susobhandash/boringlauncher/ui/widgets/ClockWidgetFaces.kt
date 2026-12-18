@@ -42,6 +42,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.susobhandash.boringlauncher.ui.theme.BoringThemeTokens
+import com.susobhandash.boringlauncher.core.model.SurfaceStyle
 import com.susobhandash.boringlauncher.ui.theme.FrostedGlassBackdropLayer
 import com.susobhandash.boringlauncher.ui.theme.ProvideFrostedSurfaceContrast
 import com.susobhandash.boringlauncher.ui.theme.rememberFrostedLayerState
@@ -791,7 +792,11 @@ private fun AnalogClassicSwissFace(
 
             if (!transparentBackground) {
                 drawCircle(
-                    color = tokens.badgeContainer.copy(alpha = 0.55f),
+                    color = if (tokens.style == SurfaceStyle.FLUID_EXPRESSIVE) {
+                        tokens.cardContainer
+                    } else {
+                        tokens.badgeContainer.copy(alpha = 0.55f)
+                    },
                     radius = radius - 1.dp.toPx(),
                     center = center
                 )
@@ -848,13 +853,13 @@ private fun AnalogClassicSwissFace(
         if (!previewMode) {
             Surface(
                 shape = RoundedCornerShape(8.dp),
-                color = tokens.badgeContainer.copy(alpha = 0.8f),
+                color = tokens.badgeContainer.copy(alpha = 0.88f),
                 modifier = Modifier.align(Alignment.BottomEnd)
             ) {
                 Text(
                     text = dateText,
                     style = MaterialTheme.typography.labelSmall,
-                    color = tokens.mutedOnOverlay,
+                    color = tokens.badgeContent,
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                 )
             }
