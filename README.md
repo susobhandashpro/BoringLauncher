@@ -159,7 +159,7 @@ If something went wrong, include the steps to reproduce it and what you expected
 
 ## Build Your Own Signed Release APK
 
-> **GitHub Actions status:** The workflow at [`.github/workflows/release.yml`](./.github/workflows/release.yml) is **not configured yet** to run automated/signed public releases, though it will be configured soon. In the meantime, anyone can clone the repository, generate their own signing keystore, and build a GPay-safe signed Release APK locally in a few minutes.
+> **GitHub Actions status:** Automated signed Release APK builds are **configured and active** via [`.github/workflows/release.yml`](./.github/workflows/release.yml) (triggered on `v*` tag pushes or manual **Actions → Run workflow**), attaching the signed `BoringLauncher.apk` and `.sha256` directly to GitHub Releases. You can also clone the repository and build/sign locally with your own keystore below.
 
 ### Prerequisites (What to Install)
 1. **Git** — to clone the repository.
