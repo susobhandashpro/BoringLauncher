@@ -6,7 +6,7 @@ A **100% offline, privacy-focused Android 14+ (API 34+) launcher** built in Kotl
 
 - **Package:** `com.susobhandash.boringlauncher`
 - **Minimum Android:** Android 14 (API 34) · **Target:** API 36 · **Compile:** API 37
-- **Current build:** `v0.9.20` — Build `39` (`67/67` unit tests across `19` suites, `lintVitalRelease`, and signed `:app:assembleRelease` passed; pushed for GitHub Actions APK build & owner Pixel 8 testing; accepted baseline `v0.9.16` Build `35`)
+- **Current build:** `v0.9.24` — Build `43` on `feat/status-pill-island-redesign` (`67/67` unit tests across `19` suites, `lintVitalRelease`, and signed `:app:assembleRelease` passed; installed on Pixel 6a `user 0` awaiting owner approval before push/merge to `main`; accepted baseline `v0.9.16` Build `35`)
 - **Privacy Stance:** Zero `INTERNET` permission, zero analytics/telemetry, zero location permissions.
 
 > Live handoff, tech stack details, and backlog: [PROJECT.md](./PROJECT.md) · [NEXT-BUILD-CHECKLIST.md](./docs/NEXT-BUILD-CHECKLIST.md) · [PHASE-LOG.md](./docs/PHASE-LOG.md)
@@ -82,10 +82,11 @@ All built-in widgets adapt to your active theme & typography and support `Transp
 - **Usage Insights (`:utility:usage-intelligence`):** Graphical Home/stack widget with **`Time`**, **`Opens`**, **`Rhythm`**, and **`Trends`** tabs across `Today` / `7d` / `30d` periods, mini app icons beside app names, and bounded 90-day local SQLite summaries.
 - **Widget Stack Container:** Resizable Home container (`HorizontalPager` + dots) holding an ordered stack of **both Built-in and 3rd-party Android widgets**, supporting drag-and-drop auto-add directly from Home.
 
-### 3. Camera-Aware Live Status Pill (`:utility:status-pill`)
-- **Regular-mode-only live capsule:** Automatically disappears completely in Minimal Mode and active Focus sessions (including when another app is foreground).
-- Displays compact camera-cutout-aligned activity previews (with optional manual X/Y offset & width controls) and an expandable panel with launcher typography, Frosted/theme materials, album artwork, media transport controls, charging status, persistent Timer/Stopwatch/Recorder cards (staying expanded until manually collapsed/dismissed with tap-to-open), notifications with action & direct-dismiss buttons, and local order-tracking updates (`Zomato`, `Swiggy`, `Instamart`, `Blinkit` via exposed local notifications).
-- Supports tap-to-expand, horizontal swipe between simultaneous active pages, outside-tap dismissal, and upward swipe collapse.
+### 3. Camera-Aware Unified Status Pill (`:utility:status-pill`)
+- **Regular-mode-only Dynamic-Island capsule:** Automatically disappears completely in Minimal Mode and active Focus sessions (including when another app is foreground).
+- **Circle when idle, compact pill when ongoing, full-width sleek card when expanded:** Stays a tight black circle when idle (optional activity ring), keeps a sleek horizontal pill around the camera while music, timer, stopwatch, recorder, call, delivery, or charging is active, peeks horizontally for ~2s on ordinary alerts, and expands into **one almost-full-width concentric-corner card** around the camera (no dead forehead, no `< >` arrows, no bottom dots) with **Unified black** or **Active theme** (including Frosted backdrop) styling.
+- **Android 16+ Live Updates (`ProgressStyle`):** Reads `Notification.ProgressStyle` (`segments`, `points`, moving `trackerIcon`, `largeIcon`, `shortCriticalText`, `FLAG_PROMOTED_ONGOING`) for Blinkit, Swiggy, Zomato, Instamart, Uber, and any supported provider alongside media artwork/controls, waveform Timer/Stopwatch/Recorder cards, charging status, and notifications with action & direct-dismiss buttons.
+- Supports tap-to-expand, horizontal swipe paging, outside-tap dismissal, and upward swipe collapse.
 
 ### 4. Minimal & Focus Mode, Smart Auto-Rules & Portable Backup
 - **4-Screen Matte Minimal Shell (AMOLED Dark & Eggshell Light):**

@@ -68,7 +68,11 @@ class ShelfNotificationTracker : NotificationListenerService() {
         publishSnapshot()
         sbn?.let {
             val ranking=android.service.notification.NotificationListenerService.Ranking()
-            val alert=runCatching { currentRanking.getRanking(it.key,ranking) && ranking.matchesInterruptionFilter() && ranking.importance in NotificationManager.IMPORTANCE_LOW until NotificationManager.IMPORTANCE_HIGH }.getOrDefault(false)
+            val alert = runCatching {
+                currentRanking.getRanking(it.key, ranking) &&
+                    ranking.matchesInterruptionFilter() &&
+                    ranking.importance >= NotificationManager.IMPORTANCE_LOW
+            }.getOrDefault(false)
             com.susobhandash.utilities.capsule.CapsuleRuntime.posted(this, it, alert)
         }
     }
