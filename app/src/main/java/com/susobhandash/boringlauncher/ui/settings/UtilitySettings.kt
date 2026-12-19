@@ -31,6 +31,7 @@ import com.susobhandash.boringlauncher.system.LauncherSystemActions
 import com.susobhandash.boringlauncher.ui.theme.ThemedActionPill
 import com.susobhandash.boringlauncher.ui.theme.ThemedLauncherDialog
 import com.susobhandash.utilities.capsule.CapsuleRuntime
+import com.susobhandash.utilities.capsule.PillExpandedStyle
 import com.susobhandash.utilities.usage.UsageHistory
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -66,6 +67,8 @@ fun UtilitySettings(
     var offsetX by remember { mutableIntStateOf(CapsuleRuntime.offsetXdp(context)) }
     var offsetY by remember { mutableIntStateOf(CapsuleRuntime.offsetYdp(context)) }
     var widthPct by remember { mutableIntStateOf(CapsuleRuntime.widthPercent(context)) }
+    var expandedStyle by remember { mutableStateOf(CapsuleRuntime.expandedStyle(context)) }
+    var showActivityRing by remember { mutableStateOf(CapsuleRuntime.showActivityRing(context)) }
     var privacy by remember { mutableStateOf(prefs.getBoolean("private", false)) }
     var notifications by remember { mutableStateOf(prefs.getBoolean("notifications", true)) }
     var blocked by remember { mutableStateOf(prefs.getStringSet("blocked", emptySet()).orEmpty().toSet()) }
@@ -80,6 +83,8 @@ fun UtilitySettings(
                 hasWriteSecure = LauncherSystemActions.hasWriteSecureSettings(context)
                 systemAccessibilityOn = LauncherSystemActions.isAccessibilityEnabled(context)
                 cameraInteraction = prefs.getBoolean("accessibility_overlay", false)
+                expandedStyle = CapsuleRuntime.expandedStyle(context)
+                showActivityRing = CapsuleRuntime.showActivityRing(context)
                 CapsuleRuntime.start(context)
             }
         }
@@ -366,9 +371,49 @@ fun UtilitySettings(
         )
     }
 
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Expanded pill style", fontWeight = FontWeight.SemiBold)
+        Text(
+            "Choose whether the expanded camera pill stays pure black or matches your active launcher theme.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            SegmentedButton(
+                selected = expandedStyle == PillExpandedStyle.BLACK,
+                onClick = {
+                    expandedStyle = PillExpandedStyle.BLACK
+                    CapsuleRuntime.setExpandedStyle(context, PillExpandedStyle.BLACK)
+                },
+                shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)
+            ) {
+                Text("Unified black")
+            }
+            SegmentedButton(
+                selected = expandedStyle == PillExpandedStyle.THEME,
+                onClick = {
+                    expandedStyle = PillExpandedStyle.THEME
+                    CapsuleRuntime.setExpandedStyle(context, PillExpandedStyle.THEME)
+                },
+                shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)
+            ) {
+                Text("Active theme")
+            }
+        }
+    }
+
+    Toggle(
+        "Show activity ring",
+        "Subtle colored arc around the camera circle while delivery, timer, music, or charging is active.",
+        showActivityRing
+    ) { value ->
+        showActivityRing = value
+        CapsuleRuntime.setShowActivityRing(context, value)
+    }
+
     Toggle(
         "Notification previews",
-        "New alerts expand for two seconds. DND is respected.",
+        "New alerts peek horizontally around the camera for two seconds, then return to a circle. DND is respected.",
         notifications
     ) {
         notifications = it
@@ -382,9 +427,9 @@ fun UtilitySettings(
         privacy = it
         prefs.edit().putBoolean("private", it).apply()
     }
-    Text("Tap to expand · swipe up to collapse · swipe sideways to switch activities", style = MaterialTheme.typography.bodySmall)
+    Text("Tap circle to expand · swipe sideways to switch · swipe up or tap outside to close", style = MaterialTheme.typography.bodySmall)
     Text(
-        "Delivery status and ETA appear only when Zomato, Swiggy, Instamart or Blinkit expose them in notifications. No account login or network access. Camera-aligned taps use the optional Accessibility mode; without Accessibility, the ordinary overlay defaults below the status bar for usable touch targets. If launching a payment app from Recents or notifications, toggle the Camera Pill Quick Settings tile OFF first.",
+        "Delivery and ride status, ETA, and progress bars read Android 16+ Live Updates (ProgressStyle) and notifications from Zomato, Swiggy, Instamart, Blinkit, or any supported app. No account login or network access. Camera-aligned taps use the optional Accessibility mode; without Accessibility, the ordinary overlay defaults below the status bar for usable touch targets. If launching a payment app from Recents or notifications, toggle the Camera Pill Quick Settings tile OFF first.",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )

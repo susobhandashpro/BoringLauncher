@@ -833,3 +833,54 @@ References inspected visually:
   - Added `dockContent` to `BoringSurfaceTokens` computed via `contrastSafeInkForGradient` across `Fluid Expressive` dock gradient stops, and verified `badgeContent` contrast against `badgeContainer`.
   - Fixed mismatched `controls.onInactive` / `tokens.contentOnOverlay` / `tokens.mutedOnOverlay` inks inside `DrawerTopHeader` (`ModePill`), Drawer bottom category bar (`Categories` / `Other` / `Private`), Drawer `Folders` `2×2`/`3×3` segmented toggle, `PrivateSpaceDrawerSection`, `CategoryOrganizerSheet` Edit pill, `FolderTile` Rotary Dial hub counter, `LeftShelfPage` badge containers, `ClockWidgetFaces` / `ReferenceClockFaces` dials/date badges, and `LauncherSettingsSheet` `SettingsAccordionCard`.
 - [ ] **Owner GitHub CI APK build & phone testing (Pixel 8, User 0):** Verify compact pager indicator placement above Dock, side-by-side widget/folder height alignment on Home 1, 1-row `Next Wallpaper` title + source readability and redesigned `Media Player` (1-row & 5-row album art, selectable Spotify linked app, tap-to-open) on Home 2, and `Fluid Expressive` Drawer tab/category/folder-hub contrast.
+
+---
+
+## Build 40 (`v0.9.21` / Build `40`) — Status Pill Dynamic-Island Redesign & Android 16 `ProgressStyle` Live Updates *(Branch: `feat/status-pill-island-redesign`, In Progress — 2026-12-19)*
+
+> **Agreed Owner Requirements:**
+> - Keep the status pill **circular around the camera cutout at rest** (never stays permanently elongated), with an optional subtle colored **activity ring / progress arc** hugging the circle when delivery/progress, timer/stopwatch, recording, charging, or music is active.
+> - On a new notification or meaningful live update, **briefly peek horizontally** around the camera (left: app icon, right: short critical text/ETA/glyph) for ~2 seconds, then smoothly retract back to the resting circle.
+> - On tap, expand **ONE single unified pill** seamlessly out of the camera cutout (no disconnected bottom overlay card) to show full details, with **horizontal swipe** (plus optional chevrons and pagination dots) to switch previous/next activities and notifications, **vertical swipe up / outside tap** to collapse back to the circle.
+> - User setting to choose expanded pill material: **Unified Black** (Dynamic Island style) or **Active Surface** (follows launcher theme, including prepared Frosted backdrop), plus toggle for **Show activity ring**.
+> - Full **Android 16+ (API 36+) `Notification.ProgressStyle` / Promoted Ongoing Live Updates** support so Blinkit, Swiggy, Zomato, Instamart, Uber, and any Live Update provider display `shortCriticalText`, `largeIcon`, colored `segments`, milestone `points`, and moving `trackerIcon` cleanly inside the expanded pill, the peek chip, and the resting circle progress arc.
+> - Fix `ShelfNotificationTracker` alert filter excluding `IMPORTANCE_HIGH` notifications (`until` -> `>=`).
+> - Do work on new branch `feat/status-pill-island-redesign`; do not push or merge to `main` until owner tests and approves.
+
+- [x] **1. Android 16 `ProgressStyle` / Live Updates extraction (`CapsuleVisuals.kt`, `CapsuleRuntime.kt`, `ShelfNotificationTracker.kt`):**
+  - Read `Notification.ProgressStyle` (`progress`, `progressMax`, `segments`, `points`, `trackerIcon`, `startIcon`, `endIcon`, `isProgressIndeterminate`), `Notification.shortCriticalText` / `"android.shortCriticalText"`, `FLAG_PROMOTED_ONGOING`, `hasPromotableCharacteristics()`, and `largeIcon` on API 36+, with fallback to classic `EXTRA_PROGRESS` / `EXTRA_PROGRESS_MAX`.
+  - Fixed `ShelfNotificationTracker` alert filter so `IMPORTANCE_HIGH` notifications trigger peek alerts (`ranking.importance >= NotificationManager.IMPORTANCE_LOW`).
+- [x] **2. Single unified Dynamic-Island capsule (`CapsuleService.kt`, `CapsuleContent.kt`):**
+  - Replaced the two-window (`view` + disconnected `panelView`) architecture with a single unified `WindowManager` window growing seamlessly from the camera circle into the horizontal peek and expanded card.
+  - Rendered circular resting state with optional activity ring / progress arc, horizontal peek (~2s), unified expanded card with smooth horizontal swipe paging + dots, custom `ProgressStyleBar` (colored segments, milestone points, moving tracker icon, large icon), and `Unified Black` vs `Active Theme` material modes.
+- [x] **3. Settings controls (`UtilitySettings.kt`):**
+  - Added expanded pill style selector (`Unified black` / `Active theme`) and `Show activity ring` toggle.
+- [x] **4. Version bump, unit tests & signed Release build (`app/build.gradle.kts`, `docs/`):**
+  - Bumped to `versionName = "0.9.21"`, `versionCode = 40`. `testDebugUnitTest` (**67/67 tests across 19 suites, 0 failures, 0 skipped**), `:app:lintVitalRelease`, and signed `:app:assembleRelease` (`app/build/outputs/apk/release/BoringLauncher.apk`, **55,216,170 bytes**, SHA-256 `50AAF147C2B8EBB5F07758C75AE4556918E0A6F9901EABD43C463F92D8AF8B73`) passed.
+- [ ] **Owner Pixel 8 testing:** Verify resting circle, optional progress ring, 2s horizontal peek, single unified tap-to-expand pill (Black & Active theme), horizontal swipe paging, Blinkit/Swiggy/Zomato `ProgressStyle` bar + tracker icon, and smooth close/outside-tap dismissal before pushing/merging to `main`.
+
+---
+
+## Build 41 (`v0.9.22` / Build `41`) — Honor / Dynamic-Island Proportions, Persistent Ongoing Pill & Micro-Polish *(Branch: `feat/status-pill-island-redesign`, Installed on Pixel 6a User 0 — 2026-12-19)*
+
+> **Owner Feedback Addressed (from live Build 40 Pixel 6a capture + Honor Magic Capsule & Recorder references):**
+> - Build 40 expanded card was `801×554 px` (`140 px` dead gutters on each side, huge wasted top forehead, `~249 dp` tall) with colliding `< >` arrows and unneeded bottom pagination dots; ongoing activities collapsed to a bare circle instead of keeping a compact horizontal pill around the camera.
+
+- [x] **1. Almost-full-width, compact-height unified expanded card (`CapsuleVisuals.kt`, `CapsuleService.kt`, `CapsuleContent.kt`):**
+  - Expanded card spans `screenWidth - 20.dp` (capped at `540.dp` for tablets/landscape) with concentric display corner rounding (`WindowInsets.getRoundedCorner`), hugging the camera cutout top (`camera.top - 9.dp`).
+  - Eliminated the wasted top forehead by clearing `camera.bottom` directly (`cameraClearTop`) instead of `safeTop`, placing album art (`86.dp`) high beside the camera lens and shrinking Music height from `249.dp` (`554 px`) to `140.dp` (`~325 px`).
+  - Removed `< >` chevrons and bottom pagination dots; added clean bottom `34×3.dp` swipe-up grab indicator, removed Material 3's stray end dot on the playback track (`drawStopIndicator = {}`), and tuned notification button spacing (`8.dp`).
+- [x] **2. Persistent compact horizontal pill for ongoing activities + Image 2 Timer/Recorder layout:**
+  - Added `PillMode.COMPACT_PILL`: music, timer, stopwatch, recorder, call, delivery/`ProgressStyle`, and charging keep a sleek `cameraHeight + 8.dp` pure OLED black pill around the camera cutout. Pure idle stays a circle; non-ongoing notifications peek horizontally for ~2s and retract back to the active pill or idle circle.
+  - Timer / Stopwatch / Recorder cards use live animated waveform + large tabular clock (`tnum`) + circular tonal Play/Pause and crisp white-ringed Stop/Lap buttons.
+- [x] **3. Verification & Pixel 6a User 0 install:**
+  - `testDebugUnitTest` (**67/67 tests across 19 suites, 0 failures, 0 skipped**), `:app:lintVitalRelease`, signed `:app:assembleRelease` (`55,232,554` bytes, SHA-256 `C6DD63D6A16826A3D6328645295A27C8C6BBF6C21D17D6CB5CF628D946384718`), and in-place install (`adb install --user 0 -r`, `Success`). Earlier live Build 41 captures confirmed compact pill (`303×98 px`), expanded Music card (`1036×311 px`), and horizontal swipe to Reddit notification card.
+- [x] **5. Uniform expanded card height & aligned headings (`v0.9.24` / Build `43`, `CapsuleService.kt`, `CapsuleContent.kt`, `app/build.gradle.kts`):**
+  - Locked expanded `panelHeight` to one consistent height (`140.dp + extraFont`, **`1036×325 px`** on Pixel 6a) across Music, Order/`ProgressStyle`, Timer/Stopwatch/Recorder/Call, and Notifications — eliminating `wm.updateViewLayout()` height jumps and bottom-edge flick during horizontal swipes.
+  - Aligned headings to one consistent top baseline (`maxOf(10.dp, cameraClearTop - 2.dp)`); moved notification body below the icon/title/action row with `maxLines = 2` ellipsis truncation.
+  - `testDebugUnitTest` (**67/67 tests across 19 suites, 0 failures, 0 skipped**), `:app:lintVitalRelease`, signed `:app:assembleRelease` (`55,232,554` bytes, SHA-256 `FDEA3604F131763694B144E42AFC0F82D8AEE2EA133D07A62C6AF367EBB6B991`), and Pixel 6a `user 0` install (`Success`) passed; 3 consecutive live expanded captures (Music + 2 Reddit notifications) confirmed locked `1036×325 px` height.
+- [ ] **Owner final acceptance:** Test final `v0.9.24` (Build `43`) on Pixel 6a / Pixel 8 (including Recorder / Blinkit / Swiggy / Zomato `ProgressStyle` cards and **Active theme** mode) before pushing/merging `feat/status-pill-island-redesign` to `main`.
+
+- [x] **4. Extend Image 2 waveform & white-ringed controls to Timer & Stopwatch (`v0.9.23` / Build `42`, `CapsuleContent.kt`, `app/build.gradle.kts`):**
+  - Enabled the live animated waveform (`RecordingWaveform`), large `27.sp` tabular clock (`tnum`), compact source icon beside the subtitle, and white-ringed accent second button (`ringLast = !isCall`) across **Timer**, **Stopwatch**, and **Recorder** (previously gated only to `recording`).
+  - Signed `:app:assembleRelease` (`55,232,554` bytes, SHA-256 `A608041250DEF43482BB3912B21BF6723F3578B60D4EFBBC53C321BA89E053E5`) installed on Pixel 6a `user 0` (`Success`); live screenshots confirmed **Stopwatch (`3:52`, Pause + white-ringed Reset)** and **Timer (`11:14`, Pause + white-ringed `+1 min`)**.
