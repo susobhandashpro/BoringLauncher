@@ -6,7 +6,7 @@ A **100% offline, privacy-focused Android 14+ (API 34+) launcher** built in Kotl
 
 - **Package:** `com.susobhandash.boringlauncher`
 - **Minimum Android:** Android 14 (API 34) · **Target:** API 36 · **Compile:** API 37
-- **Current build:** `v0.9.24` — Build `43` on `feat/status-pill-island-redesign` (`67/67` unit tests across `19` suites, `lintVitalRelease`, and signed `:app:assembleRelease` passed; installed on Pixel 6a `user 0` awaiting owner approval before push/merge to `main`; accepted baseline `v0.9.16` Build `35`)
+- **Current build:** `v0.9.24` — Build `43` (`67/67` unit tests across `19` suites, `lintVitalRelease`, and signed `:app:assembleRelease` passed; merged to `main` in `72fc307` and installed on Pixel 6a `user 0`; accepted baseline `v0.9.16` Build `35`)
 - **Privacy Stance:** Zero `INTERNET` permission, zero analytics/telemetry, zero location permissions.
 
 > Live handoff, tech stack details, and backlog: [PROJECT.md](./PROJECT.md) · [NEXT-BUILD-CHECKLIST.md](./docs/NEXT-BUILD-CHECKLIST.md) · [PHASE-LOG.md](./docs/PHASE-LOG.md)

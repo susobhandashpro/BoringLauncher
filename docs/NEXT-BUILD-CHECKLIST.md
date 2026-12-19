@@ -836,7 +836,7 @@ References inspected visually:
 
 ---
 
-## Build 40 (`v0.9.21` / Build `40`) — Status Pill Dynamic-Island Redesign & Android 16 `ProgressStyle` Live Updates *(Branch: `feat/status-pill-island-redesign`, In Progress — 2026-12-19)*
+## Build 40 (`v0.9.21` / Build `40`) — Status Pill Dynamic-Island Redesign & Android 16 `ProgressStyle` Live Updates *(Merged to `main` in `72fc307` via Build `43` — 2026-12-19)*
 
 > **Agreed Owner Requirements:**
 > - Keep the status pill **circular around the camera cutout at rest** (never stays permanently elongated), with an optional subtle colored **activity ring / progress arc** hugging the circle when delivery/progress, timer/stopwatch, recording, charging, or music is active.
@@ -845,7 +845,7 @@ References inspected visually:
 > - User setting to choose expanded pill material: **Unified Black** (Dynamic Island style) or **Active Surface** (follows launcher theme, including prepared Frosted backdrop), plus toggle for **Show activity ring**.
 > - Full **Android 16+ (API 36+) `Notification.ProgressStyle` / Promoted Ongoing Live Updates** support so Blinkit, Swiggy, Zomato, Instamart, Uber, and any Live Update provider display `shortCriticalText`, `largeIcon`, colored `segments`, milestone `points`, and moving `trackerIcon` cleanly inside the expanded pill, the peek chip, and the resting circle progress arc.
 > - Fix `ShelfNotificationTracker` alert filter excluding `IMPORTANCE_HIGH` notifications (`until` -> `>=`).
-> - Do work on new branch `feat/status-pill-island-redesign`; do not push or merge to `main` until owner tests and approves.
+> - Merged to `main` (`72fc307`) and pushed to `origin/main` in Build `43` (`v0.9.24`) after Pixel 6a owner review.
 
 - [x] **1. Android 16 `ProgressStyle` / Live Updates extraction (`CapsuleVisuals.kt`, `CapsuleRuntime.kt`, `ShelfNotificationTracker.kt`):**
   - Read `Notification.ProgressStyle` (`progress`, `progressMax`, `segments`, `points`, `trackerIcon`, `startIcon`, `endIcon`, `isProgressIndeterminate`), `Notification.shortCriticalText` / `"android.shortCriticalText"`, `FLAG_PROMOTED_ONGOING`, `hasPromotableCharacteristics()`, and `largeIcon` on API 36+, with fallback to classic `EXTRA_PROGRESS` / `EXTRA_PROGRESS_MAX`.
@@ -861,7 +861,7 @@ References inspected visually:
 
 ---
 
-## Build 41 (`v0.9.22` / Build `41`) — Honor / Dynamic-Island Proportions, Persistent Ongoing Pill & Micro-Polish *(Branch: `feat/status-pill-island-redesign`, Installed on Pixel 6a User 0 — 2026-12-19)*
+## Build 41 (`v0.9.22` / Build `41`) — Honor / Dynamic-Island Proportions, Persistent Ongoing Pill & Micro-Polish *(Merged to `main` in `72fc307` via Build `43` — 2026-12-19)*
 
 > **Owner Feedback Addressed (from live Build 40 Pixel 6a capture + Honor Magic Capsule & Recorder references):**
 > - Build 40 expanded card was `801×554 px` (`140 px` dead gutters on each side, huge wasted top forehead, `~249 dp` tall) with colliding `< >` arrows and unneeded bottom pagination dots; ongoing activities collapsed to a bare circle instead of keeping a compact horizontal pill around the camera.
@@ -879,7 +879,7 @@ References inspected visually:
   - Locked expanded `panelHeight` to one consistent height (`140.dp + extraFont`, **`1036×325 px`** on Pixel 6a) across Music, Order/`ProgressStyle`, Timer/Stopwatch/Recorder/Call, and Notifications — eliminating `wm.updateViewLayout()` height jumps and bottom-edge flick during horizontal swipes.
   - Aligned headings to one consistent top baseline (`maxOf(10.dp, cameraClearTop - 2.dp)`); moved notification body below the icon/title/action row with `maxLines = 2` ellipsis truncation.
   - `testDebugUnitTest` (**67/67 tests across 19 suites, 0 failures, 0 skipped**), `:app:lintVitalRelease`, signed `:app:assembleRelease` (`55,232,554` bytes, SHA-256 `FDEA3604F131763694B144E42AFC0F82D8AEE2EA133D07A62C6AF367EBB6B991`), and Pixel 6a `user 0` install (`Success`) passed; 3 consecutive live expanded captures (Music + 2 Reddit notifications) confirmed locked `1036×325 px` height.
-- [ ] **Owner final acceptance:** Test final `v0.9.24` (Build `43`) on Pixel 6a / Pixel 8 (including Recorder / Blinkit / Swiggy / Zomato `ProgressStyle` cards and **Active theme** mode) before pushing/merging `feat/status-pill-island-redesign` to `main`.
+- [x] **Owner merge approval & GitHub push:** Merged `feat/status-pill-island-redesign` (`b922ee0`) into `main` (`72fc307`) and pushed to `origin/main`. *(Real Recorder / Blinkit / Swiggy / Zomato `ProgressStyle` provider checks remain open for field testing.)*
 
 - [x] **4. Extend Image 2 waveform & white-ringed controls to Timer & Stopwatch (`v0.9.23` / Build `42`, `CapsuleContent.kt`, `app/build.gradle.kts`):**
   - Enabled the live animated waveform (`RecordingWaveform`), large `27.sp` tabular clock (`tnum`), compact source icon beside the subtitle, and white-ringed accent second button (`ringLast = !isCall`) across **Timer**, **Stopwatch**, and **Recorder** (previously gated only to `recording`).
