@@ -9,7 +9,12 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -22,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -51,19 +57,21 @@ private val IslandBorder = Color(0x24FFFFFF)
 internal fun CapsuleContent(
     scene: CapsuleScene,
     onTapCompact: () -> Unit,
+    onTapCompanion: (String) -> Unit,
+    onCompactSwipe: (Int) -> Unit,
     onCollapse: () -> Unit,
-    onPrevious: () -> Unit,
-    onNext: () -> Unit,
+    onPage: (String) -> Unit,
     onOpen: () -> Unit,
     onMedia: (Int) -> Unit,
+    onSeek: (ActivityCard, Long) -> Unit,
     onAction: (CapsuleAction) -> Unit,
     onDismissNotice: (String) -> Unit = {},
     onEngage: () -> Unit,
     onProgress: (Float) -> Unit,
     onSettled: (PillMode) -> Unit,
     onDragStart: () -> Unit,
-    onDrag: (Float, Float) -> Unit,
-    onDragEnd: (Float, Float, Boolean) -> Unit
+    onDrag: (Float) -> Unit,
+    onDragEnd: (Float, Boolean) -> Unit
 ) {
     val g = scene.geometry
     val density = LocalDensity.current
@@ -138,19 +146,18 @@ internal fun CapsuleContent(
     val wf = widthFactor.value.coerceIn(0f, 2f)
     SideEffect { onProgress(pExpand) }
 
+    val timed = if (scene.expanded) scene.card else scene.ongoingCard
+    val ticking = timed != null && (timed.timerStart != null || timed.timerEnd != null ||
+        timed.clockMetric?.let { it.pausedMs == null } == true)
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(scene.card.id, scene.ongoingCard?.id) {
-        while (true) {
+    LaunchedEffect(timed?.id, ticking) {
+        now = System.currentTimeMillis()
+        while (ticking) {
+            delay(1000 - now % 1000)
             now = System.currentTimeMillis()
-            delay(1000)
         }
     }
 
-    val cardCache = remember { LinkedHashMap<String, ActivityCard>() }
-    SideEffect {
-        cardCache[scene.card.id] = scene.card
-        if (cardCache.size > 8) cardCache.remove(cardCache.keys.first())
-    }
 
     // Exact screen-to-window coordinates anchored to physical camera cutout (zero jump across window resizes).
     val circleSize = g.circleSize.coerceAtLeast(1f)
@@ -187,7 +194,11 @@ internal fun CapsuleContent(
     val expandedSecondary = if (useTheme) a.secondary else IslandSecondary
 
     val bgColor = lerp(IslandBlack, expandedBg, pExpand)
-    val borderColor = lerp(Color(0x1CFFFFFF), expandedBorder, pExpand)
+    val borderColor = lerp(Color(0x24FFFFFF), expandedBorder, pExpand)
+    val rim = Brush.verticalGradient(listOf(
+        lerp(borderColor, Color.White.copy(alpha = 0.32f), 0.40f),
+        borderColor, borderColor.copy(alpha = borderColor.alpha * 0.55f)
+    ))
     val borderStroke = with(density) { (0.6f).dp }
     val shape = RoundedCornerShape(with(density) { cornerPx.toDp() })
 
@@ -197,6 +208,10 @@ internal fun CapsuleContent(
     val pillOffsetY = pillTopPx.roundToInt()
 
     val isExpandedInteractive = scene.expanded || pExpand > 0.35f
+    val movingArt = if (pExpand > 0f && pExpand < 1f && wf >= 0.99f &&
+        scene.card.media && scene.ongoingCard?.media == true && motionEnabled) {
+        scene.card.artwork ?: scene.card.icon
+    } else null
     val dragModifier = if (isExpandedInteractive) {
         Modifier
             .pointerInput(Unit) {
@@ -209,20 +224,20 @@ internal fun CapsuleContent(
             }
             .pointerInput(Unit) {
                 val tracker = VelocityTracker()
-                detectDragGestures(
+                detectVerticalDragGestures(
                     onDragStart = {
                         tracker.resetTracking()
                         onDragStart()
                     },
-                    onDragCancel = { onDragEnd(0f, 0f, true) },
+                    onDragCancel = { onDragEnd(0f, true) },
                     onDragEnd = {
                         val vel = tracker.calculateVelocity()
-                        onDragEnd(vel.x, vel.y, false)
+                        onDragEnd(vel.y, false)
                     }
                 ) { change, amount ->
                     tracker.addPosition(change.uptimeMillis, change.position)
                     change.consume()
-                    onDrag(amount.x, amount.y)
+                    onDrag(amount)
                 }
             }
     } else {
@@ -246,6 +261,10 @@ internal fun CapsuleContent(
                 )
             }
 
+            if (g.satelliteSide != 0 && g.hostWidth > g.compactWidth) {
+                CompanionIsland(scene, motionEnabled, pExpand, onTapCompanion)
+            }
+
             // Single unified morphing pill surface anchored around the physical camera cutout.
             Box(
                 modifier = Modifier
@@ -254,10 +273,27 @@ internal fun CapsuleContent(
                     .then(dragModifier)
                     .clip(shape)
                     .background(bgColor)
-                    .border(borderStroke, borderColor, shape)
+                    .border(borderStroke, rim, shape)
                     .then(
                         if (!isExpandedInteractive) {
-                            Modifier.clickable(
+                            Modifier.then(
+                                if (scene.mode == PillMode.COMPACT_PILL && scene.companions.isNotEmpty()) {
+                                    Modifier.pointerInput(Unit) {
+                                        var distance = 0f
+                                        detectHorizontalDragGestures(
+                                            onDragStart = { distance = 0f },
+                                            onDragEnd = {
+                                                if (abs(distance) >= 20.dp.toPx()) {
+                                                    onCompactSwipe(if (distance < 0) 1 else -1)
+                                                }
+                                            }
+                                        ) { change, dx ->
+                                            change.consume()
+                                            distance += dx
+                                        }
+                                    }
+                                } else Modifier
+                            ).clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null,
                                 onClick = onTapCompact
@@ -296,16 +332,28 @@ internal fun CapsuleContent(
                 val pillContentAlpha = ((wf - 0.32f) / 0.68f).coerceIn(0f, 1f) * (1f - pExpand * 2.8f).coerceIn(0f, 1f)
                 if (pillContentAlpha > 0.01f) {
                     val displayedCompact = if (scene.previewing) scene.card else scene.ongoingCard ?: scene.card
-                    CompactPillRow(
-                        card = displayedCompact,
-                        cameraWidth = with(density) { g.cameraWidth.toDp() },
-                        accent = resolveAccent(displayedCompact, a),
-                        typography = a.typography,
-                        reduced = scene.reduced,
-                        now = now,
-                        alpha = pillContentAlpha,
-                        isPeek = scene.previewing
-                    )
+                    AnimatedContent(
+                        targetState = displayedCompact,
+                        contentKey = { it.id },
+                        transitionSpec = {
+                            if (motionEnabled) (slideInVertically(tween(210)) { it / 3 } + fadeIn(tween(155)))
+                                .togetherWith(slideOutVertically(tween(180)) { -it / 3 } + fadeOut(tween(105)))
+                            else EnterTransition.None.togetherWith(ExitTransition.None)
+                        },
+                        label = "Compact activity"
+                    ) { item ->
+                        CompactPillRow(
+                            card = item,
+                            cameraWidth = with(density) { g.cameraWidth.toDp() },
+                            accent = resolveAccent(item, a),
+                            typography = a.typography,
+                            reduced = scene.reduced,
+                            now = now,
+                            alpha = pillContentAlpha,
+                            movingArt = movingArt != null,
+                            isPeek = scene.previewing
+                        )
+                    }
                 }
 
                 // 2) Almost-full-width, compact, Honor/Dynamic-Island EXPANDED content (NO wasted forehead, NO arrows, NO dots!).
@@ -317,38 +365,62 @@ internal fun CapsuleContent(
                             .fillMaxSize()
                             .graphicsLayer {
                                 alpha = bodyAlpha
-                                translationX = scene.swipeOffsetX
                             }
                     ) {
-                        AnimatedContent(
-                            targetState = scene.card.id,
-                            transitionSpec = {
-                                val ms = if (scene.reduced) 0 else 220
-                                val dir = if (scene.switchDirection >= 0) 1 else -1
-                                (slideInHorizontally(tween(ms, easing = FastOutSlowInEasing)) { it / 6 * dir } +
-                                    fadeIn(tween(ms)))
-                                    .togetherWith(
-                                        slideOutHorizontally(tween(ms, easing = FastOutSlowInEasing)) { -it / 6 * dir } +
-                                            fadeOut(tween((ms * 0.65f).roundToInt()))
-                                    )
-                            },
-                            label = "activity page"
-                        ) { id ->
-                            val displayed = if (id == scene.card.id) scene.card else cardCache[id] ?: scene.card
-                            CompositionLocalProvider(LocalContentColor provides expandedInk) {
-                                ExpandedCardBody(
-                                    card = displayed,
-                                    scene = scene,
-                                    cameraClearTop = cameraClearTopDp,
-                                    ink = expandedInk,
-                                    secondary = expandedSecondary,
-                                    accent = resolveAccent(displayed, a),
-                                    now = now,
-                                    onOpen = onOpen,
-                                    onMedia = onMedia,
-                                    onAction = onAction,
-                                    onDismissNotice = onDismissNotice
+                        // Three slots give circular paging without composing the entire notification list.
+                        // Recenter on the committed id, keeping the outer surface fixed.
+                        key(scene.card.id, scene.pages.size > 1) {
+                            val multiple = scene.pages.size > 1
+                            val center = if (multiple) 1 else 0
+                            val pager = rememberPagerState(initialPage = center) { if (multiple) 3 else 1 }
+                            val neighbours = remember(scene.pages.map { it.id }) {
+                                val ids = scene.pages.map { it.id }
+                                val i = ids.indexOf(scene.card.id).coerceAtLeast(0)
+                                if (multiple) listOf(ids[(i + ids.size - 1) % ids.size], scene.card.id, ids[(i + 1) % ids.size])
+                                else listOf(scene.card.id)
+                            }
+                            LaunchedEffect(pager.settledPage) {
+                                if (pager.settledPage != center) onPage(neighbours[pager.settledPage])
+                            }
+                            HorizontalPager(
+                                state = pager,
+                                modifier = Modifier.fillMaxSize(),
+                                userScrollEnabled = scene.expanded && multiple,
+                                flingBehavior = PagerDefaults.flingBehavior(
+                                    state = pager,
+                                    snapPositionalThreshold = 0.30f,
+                                    snapAnimationSpec = if (motionEnabled) spring(
+                                        dampingRatio = 0.94f, stiffness = 520f
+                                    ) else snap()
                                 )
+                            ) { page ->
+                                val displayed = scene.pages.firstOrNull { it.id == neighbours[page] } ?: scene.card
+                                CompositionLocalProvider(LocalContentColor provides expandedInk) {
+                                    ExpandedCardBody(
+                                        card = displayed,
+                                        artInMotion = movingArt != null,
+                                        scene = scene,
+                                        cameraClearTop = cameraClearTopDp,
+                                        ink = expandedInk,
+                                        secondary = expandedSecondary,
+                                        accent = resolveAccent(displayed, a),
+                                        now = now,
+                                        onOpen = onOpen,
+                                        onMedia = onMedia,
+                                        onSeek = onSeek,
+                                        onAction = onAction,
+                                        onDismissNotice = onDismissNotice
+                                    )
+                                }
+                            }
+                        }
+
+                        // Keep the physical lens black in light themes too, independent of page motion.
+                        if (scene.card.media && useTheme) {
+                            Canvas(Modifier.fillMaxSize()) {
+                                val lens = Offset(g.circleCenterX - g.panelLeft, g.circleCenterY - g.panelTop)
+                                val radius = maxOf(g.cameraWidth, g.cameraHeight) / 2f + 1.dp.toPx()
+                                drawCircle(IslandBlack, radius, lens)
                             }
                         }
 
@@ -363,7 +435,164 @@ internal fun CapsuleContent(
                         )
                     }
                 }
+                // Carry the same cover between the compact slot and the expanded player.
+                if (movingArt != null) {
+                    val side = (20f + 66f * pExpand).dp
+                    val inset = (9f + 5f * pExpand).dp
+                    val radius = (6f + 12f * pExpand).dp
+                    Image(
+                        movingArt.asImageBitmap(), null,
+                        Modifier.align(Alignment.CenterStart).offset(x = inset, y = (-1.5f * pExpand).dp)
+                            .size(side).clip(RoundedCornerShape(radius)),
+                        contentScale = ContentScale.Crop
+                    )
+                }
             }
+        }
+    }
+}
+
+@Composable
+private fun CompanionIsland(
+    scene: CapsuleScene,
+    motion: Boolean,
+    expansion: Float,
+    onTap: (String) -> Unit
+) {
+    val g = scene.geometry
+    val active = scene.mode == PillMode.COMPACT_PILL && scene.companions.isNotEmpty()
+    val interactions = remember { MutableInteractionSource() }
+    val pressed by interactions.collectIsPressedAsState()
+    val ids = scene.companions.map { it.id }
+    var slot by remember(ids) { mutableIntStateOf(0) }
+    LaunchedEffect(ids, active, pressed, motion) {
+        if (active && ids.size > 1 && !pressed && motion) {
+            while (true) {
+                delay(3500)
+                slot = (slot + 1) % ids.size
+            }
+        }
+    }
+    val current = scene.companions.getOrNull(slot)
+    var previous by remember { mutableStateOf<ActivityCard?>(null) }
+    SideEffect { if (current != null) previous = current }
+    val card = current ?: previous ?: return
+    val reveal = remember { Animatable(0f) }
+    LaunchedEffect(active, motion) {
+        val target = if (active) 1f else 0f
+        if (motion) reveal.animateTo(target, tween(if (active) 235 else 175, easing = FastOutSlowInEasing))
+        else reveal.snapTo(target)
+    }
+    val fraction = reveal.value * (1f - expansion).coerceIn(0f, 1f)
+    if (fraction <= 0f) return
+    val diameter = with(LocalDensity.current) { g.compactHeight.toDp() }
+    // Host bounds change immediately on expansion. Stay anchored to the lens throughout.
+    val gap = with(LocalDensity.current) { 5.dp.roundToPx() }
+    val x = g.compactLeft - g.hostLeft + if (g.satelliteSide > 0) {
+        g.compactWidth + gap
+    } else {
+        -g.compactHeight - gap
+    }
+    Box(
+        Modifier.offset { IntOffset(x, g.compactTop - g.hostTop) }
+            .size(diameter)
+            .graphicsLayer {
+                alpha = fraction
+                translationX = -g.satelliteSide * size.width * 0.85f * (1f - fraction)
+                scaleX = 0.72f + 0.28f * fraction
+                scaleY = scaleX
+            }
+            .clip(CircleShape)
+            .background(IslandBlack)
+            .border(0.6.dp, Color(0x1CFFFFFF), CircleShape)
+            .clickable(
+                enabled = active && expansion < 0.1f,
+                interactionSource = interactions,
+                indication = null,
+                onClickLabel = "Expand ${card.label}"
+            ) { onTap(card.id) },
+        contentAlignment = Alignment.Center
+    ) {
+        AnimatedContent(
+            targetState = card,
+            contentKey = { it.id },
+            transitionSpec = {
+                if (motion) (slideInVertically(tween(250)) { it } + fadeIn(tween(200)))
+                    .togetherWith(slideOutVertically(tween(250)) { -it } + fadeOut(tween(175)))
+                else EnterTransition.None.togetherWith(ExitTransition.None)
+            },
+            label = "Secondary activity"
+        ) { item ->
+            val accent = resolveAccent(item, scene.appearance)
+            if (item.kind == "timer") {
+                val countdown = item.clockMetric?.countdown ?: (item.timerEnd != null)
+                Icon(
+                    if (countdown) Icons.Rounded.HourglassEmpty else Icons.Rounded.Timer,
+                    item.label, Modifier.size(22.dp), tint = Color(0xFFFFB56B)
+                )
+            } else {
+                SourceImage(item, 24.dp, accent, preferArtwork = item.media, circle = !item.media)
+            }
+        }
+    }
+}
+
+@Composable
+private fun FinishGlyph(type: PillFinish, reduced: Boolean) {
+    val tint = when (type) {
+        PillFinish.TIMER, PillFinish.STOPPED -> Color(0xFFFFB56B)
+        PillFinish.CALL -> Color(0xFFFF8078)
+        PillFinish.AUDIO -> Color(0xFFA5CBFF)
+        else -> Color(0xFF61E9A4)
+    }
+    val progress = remember(type) { Animatable(if (reduced) 1f else 0f) }
+    LaunchedEffect(type, reduced) {
+        if (reduced) progress.snapTo(1f)
+        else progress.animateTo(1f, tween(840, easing = LinearEasing))
+    }
+    val p = progress.value
+    val pulse = sin(p * PI).toFloat()
+    Box(Modifier.size(25.dp).graphicsLayer {
+        scaleX = 1f + 0.12f * pulse
+        scaleY = scaleX
+    }, contentAlignment = Alignment.Center) {
+        when (type) {
+            PillFinish.TRANSFER, PillFinish.DELIVERY -> {
+                if (type == PillFinish.DELIVERY && p < 0.46f) {
+                    Icon(Icons.Rounded.LocalShipping, null, Modifier.size(16.dp).graphicsLayer {
+                        translationX = (p - 0.32f) * size.width
+                        alpha = (1f - p / 0.46f).coerceIn(0f, 1f)
+                    }, tint = tint)
+                }
+                Canvas(Modifier.size(20.dp)) {
+                    val sweep = (p * 2f).coerceAtMost(1f)
+                    drawArc(tint.copy(alpha = 1f - 0.68f * p), -90f, 360f * sweep, false,
+                        style = Stroke(1.7.dp.toPx(), cap = StrokeCap.Round))
+                    val a = Offset(size.width * 0.26f, size.height * 0.51f)
+                    val b = Offset(size.width * 0.44f, size.height * 0.68f)
+                    val c = Offset(size.width * 0.76f, size.height * 0.34f)
+                    val first = ((p - 0.42f) / 0.2f).coerceIn(0f, 1f)
+                    val second = ((p - 0.62f) / 0.32f).coerceIn(0f, 1f)
+                    if (first > 0) drawLine(tint, a, a + (b - a) * first, 2.dp.toPx(), StrokeCap.Round)
+                    if (second > 0) drawLine(tint, b, b + (c - b) * second, 2.dp.toPx(), StrokeCap.Round)
+                }
+            }
+            PillFinish.FULL -> ChargingGlyph(reduced, tint)
+            else -> Icon(
+                when (type) {
+                    PillFinish.AUDIO -> Icons.Rounded.Headphones
+                    PillFinish.CALL -> Icons.Rounded.CallEnd
+                    else -> Icons.Rounded.Timer
+                }, null,
+                Modifier.size(20.dp).graphicsLayer {
+                    rotationZ = when (type) {
+                        PillFinish.TIMER -> sin(p * 6f * PI).toFloat() * 14f * (1f - p)
+                        PillFinish.CALL -> -32f * (1f - p)
+                        else -> 0f
+                    }
+                    translationY = if (type == PillFinish.AUDIO) -size.height * 0.12f * pulse else 0f
+                }, tint = tint
+            )
         }
     }
 }
@@ -377,6 +606,7 @@ private fun CompactPillRow(
     reduced: Boolean,
     now: Long,
     alpha: Float,
+    movingArt: Boolean,
     isPeek: Boolean
 ) {
     val tintColor = card.progressStyle?.primaryColor?.let { Color(it) } ?: accent
@@ -392,8 +622,33 @@ private fun CompactPillRow(
             contentAlignment = Alignment.CenterStart
         ) {
             when {
+                card.finish != null -> FinishGlyph(card.finish, reduced || !ValueAnimator.areAnimatorsEnabled())
+                card.burstCount > 1 && isPeek -> Row(
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    SourceImage(card, 20.dp, tintColor, circle = true)
+                    AnimatedContent(
+                        targetState = card.burstCount,
+                        transitionSpec = {
+                            if (reduced) EnterTransition.None.togetherWith(ExitTransition.None)
+                            else (slideInVertically(tween(155)) { it } + fadeIn(tween(140)))
+                                .togetherWith(slideOutVertically(tween(155)) { -it } + fadeOut(tween(100)))
+                        }, label = "Alert count"
+                    ) { count ->
+                        Text(
+                            if (count > 99) "99+" else count.toString(),
+                            Modifier.clip(CircleShape).background(IslandInk.copy(alpha = 0.19f)).padding(horizontal = 5.dp),
+                            style = typography.labelSmall, color = IslandInk, fontWeight = FontWeight.Bold, maxLines = 1
+                        )
+                    }
+                }
                 card.kind == "battery" -> ChargingGlyph(reduced, tintColor)
+                card.liveInfo?.type == LiveType.NAVIGATION -> Icon(
+                    card.liveInfo.symbol(), "Navigation", Modifier.size(21.dp), tint = Color(0xFF91C7FF)
+                )
+                card.kind == "call" -> Icon(Icons.Rounded.Call, card.label, Modifier.size(19.dp), tint = Color(0xFF5ED7A2))
                 card.kind == "recording" -> RecordingDot(reduced)
+                card.media && movingArt -> Spacer(Modifier.size(20.dp))
                 card.kind == "music" -> SourceImage(card, 20.dp, tintColor, preferArtwork = true, circle = false)
                 else -> SourceImage(card, 20.dp, tintColor, circle = true)
             }
@@ -413,7 +668,7 @@ private fun CompactPillRow(
                     maxLines = 1
                 )
                 "call" -> Text(
-                    text = if (card.timerStart != null) timerValue(card, now) else "Call",
+                    text = if (card.incoming) "Incoming" else if (card.timerStart != null) timerValue(card, now) else "Call",
                     style = typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                     fontWeight = FontWeight.SemiBold,
                     color = Color(0xFF5ED7A2),
@@ -432,7 +687,7 @@ private fun CompactPillRow(
                 }
                 "battery" -> Text(
                     text = card.shortText ?: card.title,
-                    color = tintColor,
+                    color = if (tintColor.luminance() < 0.24f) lerp(tintColor, Color.White, 0.56f) else tintColor,
                     style = typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1
@@ -440,7 +695,7 @@ private fun CompactPillRow(
                 "camera" -> Text("Camera", color = IslandInk, style = typography.labelSmall, maxLines = 1)
                 "order" -> Text(
                     text = card.shortText ?: card.label,
-                    color = tintColor,
+                    color = if (tintColor.luminance() < 0.24f) lerp(tintColor, Color.White, 0.56f) else tintColor,
                     style = typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -461,9 +716,108 @@ private fun CompactPillRow(
     }
 }
 
+private fun LiveInfo.symbol() = when (type) {
+    LiveType.NAVIGATION -> when (turn) {
+        Maneuver.LEFT -> Icons.Rounded.TurnLeft
+        Maneuver.RIGHT -> Icons.Rounded.TurnRight
+        Maneuver.U_TURN -> Icons.Rounded.UTurnLeft
+        Maneuver.STRAIGHT -> Icons.Rounded.Straight
+        Maneuver.UNKNOWN -> Icons.Rounded.Navigation
+    }
+    LiveType.RIDE -> Icons.Rounded.DirectionsCar
+    LiveType.DELIVERY -> Icons.Rounded.LocalShipping
+    LiveType.TRANSFER -> Icons.Rounded.SwapVert
+    LiveType.AUDIO -> Icons.Rounded.Headphones
+    LiveType.CHARGE -> Icons.Rounded.BatteryChargingFull
+    LiveType.OTHER -> Icons.Rounded.Notifications
+}
+
+@Composable
+private fun LivePanel(
+    card: ActivityCard,
+    scene: CapsuleScene,
+    cameraClearTop: Dp,
+    ink: Color,
+    secondary: Color,
+    canOpen: Boolean,
+    onOpen: () -> Unit,
+    onAction: (CapsuleAction) -> Unit
+) {
+    val info = card.liveInfo ?: LiveInfo(LiveType.OTHER)
+    val a = scene.appearance
+    val base = when (info.type) {
+        LiveType.NAVIGATION, LiveType.AUDIO -> Color(0xFF85BFFF)
+        LiveType.DELIVERY, LiveType.CHARGE -> Color(0xFF67E5AB)
+        LiveType.RIDE -> Color(0xFFFFC579)
+        LiveType.TRANSFER -> Color(0xFFC2ADFF)
+        LiveType.OTHER -> a.accent
+    }
+    val tint = if (ink.luminance() < 0.4f) lerp(base, Color.Black, 0.54f) else base
+    val metric = info.metric
+    val source = card.label
+    val progress = card.progressStyle != null || card.effectiveProgress != null
+    val actions = when (info.type) {
+        LiveType.TRANSFER -> 2
+        LiveType.CHARGE, LiveType.AUDIO -> 0
+        else -> 1
+    }
+    Column(
+        Modifier.fillMaxSize()
+            .padding(start = 16.dp, end = 16.dp, top = cameraClearTop, bottom = 15.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(12.dp))
+                    .clickable(enabled = canOpen, onClick = onOpen),
+                horizontalArrangement = Arrangement.spacedBy(11.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(Modifier.size(42.dp).clip(CircleShape).background(tint.copy(alpha = 0.13f)),
+                    contentAlignment = Alignment.Center) {
+                    Icon(info.symbol(), info.type.label, Modifier.size(26.dp), tint = tint)
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        if (card.icon != null) SourceImage(card, 14.dp, tint, circle = true)
+                        Text(source, Modifier.weight(1f, fill = false), color = secondary,
+                            style = a.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (!metric.isNullOrBlank() && metric != card.title) {
+                            Text(metric, Modifier.widthIn(max = 90.dp), color = tint,
+                                style = a.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    val headline = if (card.title == metric && card.detail.isNotBlank()) card.detail else card.title
+                    Text(headline.ifBlank { info.type.label }, color = ink, fontWeight = FontWeight.SemiBold,
+                        style = a.typography.titleMedium.copy(fontSize = 16.sp, lineHeight = 20.sp),
+                        maxLines = if (card.detail.isBlank() || card.detail == headline) 2 else 1,
+                        overflow = TextOverflow.Ellipsis)
+                    if (card.detail.isNotBlank() && card.detail != headline) {
+                        Text(card.detail, color = secondary, style = a.typography.bodySmall.copy(lineHeight = 16.sp),
+                            maxLines = if (progress) 1 else 2, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+            if (actions > 0 && card.actions.isNotEmpty()) {
+                RealActions(card, onAction, tint, ink, maxCount = actions)
+            } else if (card.largeIcon != null) {
+                Image(card.largeIcon.asImageBitmap(), source,
+                    Modifier.size(42.dp).clip(RoundedCornerShape(11.dp)).clickable(enabled = canOpen, onClick = onOpen),
+                    contentScale = ContentScale.Fit)
+            }
+        }
+        if (progress) ProgressStyleBar(card.progressStyle, card.effectiveProgress, tint,
+            ink.copy(alpha = 0.17f), scene.reduced)
+    }
+}
+
 @Composable
 private fun ExpandedCardBody(
     card: ActivityCard,
+    artInMotion: Boolean,
     scene: CapsuleScene,
     cameraClearTop: Dp,
     ink: Color,
@@ -472,6 +826,7 @@ private fun ExpandedCardBody(
     now: Long,
     onOpen: () -> Unit,
     onMedia: (Int) -> Unit,
+    onSeek: (ActivityCard, Long) -> Unit,
     onAction: (CapsuleAction) -> Unit,
     onDismissNotice: (String) -> Unit
 ) {
@@ -483,9 +838,28 @@ private fun ExpandedCardBody(
         // 1) HONOR MAGIC CAPSULE MUSIC LAYOUT:
         //    Full-height album art tucked high on the LEFT beside the camera lens — ZERO dead top void!
         card.media -> {
+            val reduced = scene.reduced || !ValueAnimator.areAnimatorsEnabled()
+            val tint = albumTint(card.artwork, reduced)
+            val lightSurface = ink.luminance() < 0.4f
+            val highlight = if (lightSurface) lerp(tint, Color.Black, 0.57f) else lerp(tint, Color.White, 0.22f)
             Row(
                 modifier = Modifier
                     .fillMaxSize()
+                    .drawWithCache {
+                        val wash = Brush.radialGradient(
+                            colors = listOf(tint.copy(alpha = if (lightSurface) 0.17f else 0.29f), Color.Transparent),
+                            center = Offset(size.width * 0.19f, size.height * 1.15f),
+                            radius = size.width * 0.82f
+                        )
+                        val mask = Brush.verticalGradient(
+                            listOf(Color.Black, Color.Transparent),
+                            startY = cameraClearTop.toPx(), endY = size.height
+                        )
+                        onDrawBehind {
+                            drawRect(wash)
+                            if (!lightSurface) drawRect(mask)
+                        }
+                    }
                     .padding(start = 14.dp, end = 14.dp, top = 11.dp, bottom = 14.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -493,16 +867,22 @@ private fun ExpandedCardBody(
                 Box(
                     modifier = Modifier
                         .size(86.dp)
+                        .graphicsLayer { alpha = if (artInMotion) 0f else 1f }
                         .clip(RoundedCornerShape(18.dp))
                         .background(ink.copy(alpha = 0.08f))
                         .clickable(enabled = canOpen, onClick = onOpen),
                     contentAlignment = Alignment.Center
                 ) {
-                    val art = card.artwork ?: card.icon
-                    if (art != null) {
-                        Image(art.asImageBitmap(), card.label, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                    } else {
-                        Icon(Icons.Rounded.MusicNote, card.label, Modifier.size(34.dp), tint = effectiveAccent)
+                    Crossfade(
+                        targetState = card.artwork ?: card.icon,
+                        animationSpec = tween(if (reduced) 0 else 310),
+                        label = "Album artwork"
+                    ) { art ->
+                        if (art != null) {
+                            Image(art.asImageBitmap(), card.label, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                        } else {
+                            Icon(Icons.Rounded.MusicNote, card.label, Modifier.size(34.dp), tint = highlight)
+                        }
                     }
                 }
 
@@ -528,7 +908,7 @@ private fun ExpandedCardBody(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false).padding(end = 36.dp)
                         )
-                        PlaybackGlyph(card.playing, scene.reduced, effectiveAccent)
+                        PlaybackGlyph(card.playing, reduced, highlight)
                     }
 
                     // Track title & artist right beneath the camera line
@@ -557,40 +937,13 @@ private fun ExpandedCardBody(
                         }
                     }
 
-                    // Sleek thin progress track + crisp Honor-style monochrome transport controls on ONE tight strip!
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        val duration = card.mediaDuration
-                        val fraction = if (duration > 0) card.mediaPosition.toFloat() / duration else 0f
-                        val smooth by animateFloatAsState(
-                            targetValue = fraction,
-                            animationSpec = tween(if (scene.reduced) 0 else 850, easing = LinearEasing),
-                            label = "playback position"
-                        )
-                        if (duration > 0) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(7.dp)
-                            ) {
-                                Text(
-                                    text = clock(card.mediaPosition),
-                                    style = a.typography.labelSmall.copy(fontSize = 10.5.sp, fontFeatureSettings = "tnum"),
-                                    color = secondary
-                                )
-                                LinearProgressIndicator(
-                                    progress = { smooth.coerceIn(0f, 1f) },
-                                    modifier = Modifier.weight(1f).height(3.dp).clip(CircleShape),
-                                    color = ink.copy(alpha = 0.90f),
-                                    trackColor = ink.copy(alpha = 0.16f),
-                                    gapSize = 0.dp,
-                                    drawStopIndicator = {}
-                                )
-                                Text(
-                                    text = clock(duration),
-                                    style = a.typography.labelSmall.copy(fontSize = 10.5.sp, fontFeatureSettings = "tnum"),
-                                    color = secondary
-                                )
-                            }
+                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        key(card.mediaToken, card.trackId, card.title, card.mediaDuration) {
+                            MusicTimeline(
+                                card, highlight, secondary,
+                                a.typography.labelSmall.copy(fontSize = 10.5.sp, fontFeatureSettings = "tnum"),
+                                reduced, onSeek
+                            )
                         }
                         Row(
                             modifier = Modifier.fillMaxWidth().height(34.dp),
@@ -615,14 +968,24 @@ private fun ExpandedCardBody(
                                 modifier = Modifier
                                     .size(36.dp)
                                     .clip(CircleShape)
-                                    .background(ink.copy(alpha = 0.14f))
+                                    .background(highlight.copy(alpha = 0.19f))
                             ) {
-                                Icon(
-                                    if (card.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                    if (card.playing) "Pause" else "Play",
-                                    Modifier.size(23.dp),
-                                    tint = ink
-                                )
+                                AnimatedContent(
+                                    targetState = card.playing,
+                                    transitionSpec = {
+                                        if (reduced) EnterTransition.None.togetherWith(ExitTransition.None)
+                                        else (scaleIn(tween(175), initialScale = 0.68f) + fadeIn(tween(135)))
+                                            .togetherWith(scaleOut(tween(115), targetScale = 0.7f) + fadeOut(tween(95)))
+                                    },
+                                    label = "Playback control"
+                                ) { playing ->
+                                    Icon(
+                                        if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                        if (playing) "Pause" else "Play",
+                                        Modifier.size(23.dp),
+                                        tint = highlight
+                                    )
+                                }
                             }
                             IconButton(
                                 onClick = { onMedia(1) },
@@ -670,12 +1033,13 @@ private fun ExpandedCardBody(
                     if (isCall) {
                         SourceImage(card, 34.dp, accentColor, circle = true)
                     } else {
-                        RecordingWaveform(scene.reduced, accentColor)
+                        RecordingWaveform(scene.reduced || card.clockMetric?.pausedMs != null || (card.id == "stopwatch" && !card.playing), accentColor)
                     }
                     Column {
                         Text(
-                            text = timerValue(card, now),
-                            style = a.typography.headlineSmall.copy(fontSize = 27.sp, lineHeight = 30.sp, fontFeatureSettings = "tnum"),
+                            text = if (isCall) card.title.takeUnless { it == "New notification" } ?: "Call" else timerValue(card, now),
+                            style = a.typography.headlineSmall.copy(fontSize = if (isCall) 19.sp else 27.sp, lineHeight = 30.sp, fontFeatureSettings = "tnum"),
+                            overflow = TextOverflow.Ellipsis,
                             fontWeight = FontWeight.Medium,
                             color = ink,
                             maxLines = 1
@@ -688,6 +1052,8 @@ private fun ExpandedCardBody(
                                 SourceImage(card, 13.dp, accentColor, circle = true)
                             }
                             val sub = when {
+                                isCall && card.incoming -> "Incoming · ${card.label}"
+                                isCall && card.timerStart != null -> "${timerValue(card, now)} · ${card.label}"
                                 isRec && card.title.isNotBlank() -> card.title
                                 else -> card.label
                             }
@@ -722,67 +1088,8 @@ private fun ExpandedCardBody(
             }
         }
 
-        // 3) ANDROID 16 ProgressStyle / DELIVERY / LIVE UPDATE LAYOUT (uniform expanded height, consistent top heading baseline):
-        card.progressStyle != null || card.progress != null -> {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(start = 16.dp, end = 16.dp, top = maxOf(10.dp, cameraClearTop - 2.dp), bottom = 14.dp),
-                verticalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable(enabled = canOpen, onClick = onOpen),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        SourceImage(card, 38.dp, effectiveAccent, circle = true)
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = card.title.ifBlank { card.label },
-                                style = a.typography.titleMedium.copy(fontSize = 15.5.sp, lineHeight = 19.sp),
-                                fontWeight = FontWeight.SemiBold,
-                                color = ink,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            if (card.detail.isNotBlank()) {
-                                Text(
-                                    text = card.detail,
-                                    style = a.typography.bodySmall.copy(fontSize = 12.5.sp, lineHeight = 16.sp),
-                                    color = secondary,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
-                    if (card.largeIcon != null) {
-                        Image(
-                            bitmap = card.largeIcon.asImageBitmap(),
-                            contentDescription = card.label,
-                            modifier = Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)),
-                            contentScale = ContentScale.Fit
-                        )
-                    } else if (card.actions.isNotEmpty()) {
-                        RealActions(card, onAction, effectiveAccent, ink, maxCount = 1)
-                    }
-                }
-                ProgressStyleBar(
-                    progressStyle = card.progressStyle,
-                    fallbackFraction = card.progress,
-                    fallbackAccent = effectiveAccent,
-                    trackColor = ink.copy(alpha = 0.18f),
-                    reduced = scene.reduced
-                )
-            }
+        card.liveInfo != null || card.progressStyle != null || card.progress != null || card.kind == "order" -> {
+            LivePanel(card, scene, cameraClearTop, ink, secondary, canOpen, onOpen, onAction)
         }
 
         // 4) STANDARD NOTIFICATION / BATTERY / IDLE LAYOUT (uniform height, aligned top heading, full-width truncated body):
@@ -1001,6 +1308,10 @@ private fun ProgressStyleBar(
         progressStyle?.endIcon?.asImageBitmap()
     }
 
+    if (indeterminate && reduced) {
+        Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(trackColor))
+        return
+    }
     if (indeterminate) {
         LinearProgressIndicator(
             modifier = Modifier.fillMaxWidth().height(5.dp).clip(CircleShape),
@@ -1110,6 +1421,15 @@ private fun RealActions(
         val visible = card.actions.take(maxCount)
         visible.forEachIndexed { idx, action ->
             val isStop = action.title.contains("stop", true) || action.title.contains("cancel", true)
+            val callIcon = when {
+                card.kind != "call" -> null
+                action.title.contains("answer", true) || action.title.contains("accept", true) -> Icons.Rounded.Call
+                action.title.contains("decline", true) || action.title.contains("hang up", true) ||
+                    action.title.contains("end call", true) -> Icons.Rounded.CallEnd
+                action.title.contains("unmute", true) -> Icons.Rounded.Mic
+                action.title.contains("mute", true) -> Icons.Rounded.MicOff
+                else -> null
+            }
             val ringed = ringLast && idx == visible.lastIndex && visible.size >= 2
             IconButton(
                 onClick = { onAction(action) },
@@ -1121,7 +1441,13 @@ private fun RealActions(
                         else Modifier.background(ink.copy(alpha = 0.16f))
                     )
             ) {
-                if (ringed && isStop) {
+                if (callIcon != null) {
+                    Icon(callIcon, action.title, Modifier.size(21.dp), tint = when (callIcon) {
+                        Icons.Rounded.Call -> Color(0xFF4BC880)
+                        Icons.Rounded.CallEnd -> Color(0xFFFF635F)
+                        else -> ink
+                    })
+                } else if (ringed && isStop) {
                     Icon(Icons.Rounded.Stop, action.title, Modifier.size(21.dp), tint = accent)
                 } else if (action.icon != null) {
                     Image(
@@ -1210,15 +1536,19 @@ private fun ChargingGlyph(reduced: Boolean, colour: Color) {
 
 @Composable
 private fun PlaybackGlyph(playing: Boolean, reduced: Boolean, colour: Color) {
-    if (!playing || reduced) {
+    if (reduced || !ValueAnimator.areAnimatorsEnabled()) {
         Icon(if (playing) Icons.Rounded.GraphicEq else Icons.Rounded.Pause, if (playing) "Playing" else "Paused", Modifier.size(17.dp), tint = colour)
         return
     }
-    val transition = rememberInfiniteTransition(label = "playing indicator")
-    val phase by transition.animateFloat(0f, 6.283f, infiniteRepeatable(tween(1500, easing = LinearEasing)), label = "playback activity")
-    Canvas(Modifier.size(18.dp, 13.dp).semantics { contentDescription = "Playback active" }) {
+    val energy by animateFloatAsState(if (playing) 1f else 0f, tween(260), label = "Waveform energy")
+    val phase = if (playing || energy > 0f) {
+        rememberInfiniteTransition(label = "playing indicator").animateFloat(
+            0f, 6.283f, infiniteRepeatable(tween(1500, easing = LinearEasing)), label = "playback activity"
+        )
+    } else null
+    Canvas(Modifier.size(18.dp, 13.dp).semantics { contentDescription = if (playing) "Playing" else "Paused" }) {
         repeat(4) { i ->
-            val h = size.height * (0.28f + 0.68f * abs(sin(phase + i * 1.1f)))
+            val h = size.height * (0.22f + energy * (0.06f + 0.68f * abs(sin((phase?.value ?: 0f) + i * 1.1f))))
             val x = (i + 0.5f) * size.width / 4
             drawLine(colour, Offset(x, (size.height - h) / 2), Offset(x, (size.height + h) / 2), strokeWidth = size.width / 9.5f, cap = StrokeCap.Round)
         }
@@ -1234,7 +1564,7 @@ private fun resolveAccent(card: ActivityCard, a: CapsuleAppearance) = when (card
 }
 
 private fun lerp(a: Float, b: Float, t: Float): Float = a + (b - a) * t
-private fun clock(ms: Long): String { val s = (ms / 1000).coerceAtLeast(0); return "%d:%02d".format(s / 60, s % 60) }
+internal fun clock(ms: Long): String { val s = (ms / 1000).coerceAtLeast(0); return "%d:%02d".format(s / 60, s % 60) }
 private fun timerValue(card: ActivityCard, now: Long) = when {
     card.clockMetric != null -> clock(card.clockMetric.valueMs())
     card.timerEnd != null -> clock(card.timerEnd - now)

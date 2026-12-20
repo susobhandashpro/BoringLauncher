@@ -16,4 +16,5 @@ dependencies {
     implementation(libs.compose.animation)
     implementation(libs.material3)
     implementation(libs.material.icons)
+    testImplementation(libs.junit)
 }

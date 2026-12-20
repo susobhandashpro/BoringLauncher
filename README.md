@@ -6,7 +6,8 @@ A **100% offline, privacy-focused Android 14+ (API 34+) launcher** built in Kotl
 
 - **Package:** `com.susobhandash.boringlauncher`
 - **Minimum Android:** Android 14 (API 34) · **Target:** API 36 · **Compile:** API 37
-- **Current build:** `v0.9.24` — Build `43` (`67/67` unit tests across `19` suites, `lintVitalRelease`, and signed `:app:assembleRelease` passed; merged to `main` in `72fc307` and installed on Pixel 6a `user 0`; accepted baseline `v0.9.16` Build `35`)
+- **Branch build:** v0.9.29 (48) adds navigation, ride, delivery, transfer, charging and Bluetooth audio details, smoother artwork transitions and reduced idle polling. Installed on Pixel 8 for owner review. Details depend on what each app or audio device shares.
+- **Main baseline:** `v0.9.24` — Build `43` (`67/67` unit tests across `19` suites, `lintVitalRelease`, and signed `:app:assembleRelease` passed; merged to `main` in `72fc307` and installed on Pixel 6a `user 0`; accepted baseline `v0.9.16` Build `35`)
 - **Privacy Stance:** Zero `INTERNET` permission, zero analytics/telemetry, zero location permissions.
 
 > Live handoff, tech stack details, and backlog: [PROJECT.md](./PROJECT.md) · [NEXT-BUILD-CHECKLIST.md](./docs/NEXT-BUILD-CHECKLIST.md) · [PHASE-LOG.md](./docs/PHASE-LOG.md)

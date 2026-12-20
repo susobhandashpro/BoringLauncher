@@ -115,9 +115,12 @@ data class CapsuleNotice(
     val clockMetric: ClockMetric? = null,
     val shortText: String? = null,
     val progressStyle: CapsuleProgress? = null,
-    val promoted: Boolean = false
+    val promoted: Boolean = false,
+    val mayAlert: Boolean = false,
+    val navigation: Boolean = false,
+    val incoming: Boolean = false
 ) {
-    private val deliverySource
+    internal val deliverySource
         get() = pkg in setOf(
             "com.application.zomato",
             "in.swiggy.android",
@@ -132,6 +135,14 @@ data class CapsuleNotice(
             "com.rapido.passenger"
         )
 
+    val liveInfo by lazy {
+        if (mediaSession || activity in setOf("timer", "recording", "call")) null
+        else LiveContext.resolve(
+            pkg, "$title $text", shortText, navigation, deliverySource && (delivery || activity == "order"),
+            progressStyle != null, progressStyle?.fraction, ongoing, promoted
+        )
+    }
+
     val isLiveProgress: Boolean
         get() = progressStyle != null || promoted || (ongoing && (progressMax ?: 0) > 0)
 
@@ -145,8 +156,18 @@ data class CapsuleNotice(
                 ).containsMatchIn("$title $text")
             ))
 
+    val transferComplete: Boolean
+        get() = !deliverySource && !navigation && !mediaSession && (activity == null || activity == "order") &&
+            progressStyle?.fraction == 1f
+
+    val delivered: Boolean
+        get() = deliverySource && Regex(
+            """\b(order (?:has been |is )?delivered|successfully delivered|delivery completed)\b""",
+            RegexOption.IGNORE_CASE
+        ).containsMatchIn("$title $text")
+
     val terminalDelivery: Boolean
-        get() = delivery && Regex(
+        get() = deliverySource && Regex(
             "order (has been |is )?delivered|successfully delivered|delivery completed|order cancelled|order canceled",
             RegexOption.IGNORE_CASE
         ).containsMatchIn("$title $text")
@@ -154,7 +175,12 @@ data class CapsuleNotice(
     val signature: String get() = "$title|$text"
 }
 
-data class NoticeEvent(val notice: CapsuleNotice, val alert: Boolean)
+enum class PillFinish(val caption: String) {
+    TRANSFER("Done"), TIMER("Time’s up"), STOPPED("Stopped"), CALL("Ended"),
+    FULL("100%"), DELIVERY("Delivered"), AUDIO("Connected")
+}
+
+data class NoticeEvent(val notice: CapsuleNotice, val finish: PillFinish? = null)
 
 /** Host-supplied policy and Android adapters; no launcher class references. */
 object CapsuleRuntime {
@@ -228,9 +254,27 @@ object CapsuleRuntime {
     var listenerComponent: ComponentName? = null
     private val iconCache = android.util.LruCache<String, Bitmap>(32)
 
-    private fun sourceIcon(context: Context, pkg: String): Bitmap? =
+    // Trim transparent padding once per package. Keep aspect ratio and a small optical margin.
+    internal fun sourceIcon(context: Context, pkg: String): Bitmap? =
         iconCache.get(pkg) ?: runCatching {
-            context.packageManager.getApplicationIcon(pkg).toBitmap(64, 64).also { iconCache.put(pkg, it) }
+            context.packageManager.getApplicationIcon(pkg).toBitmap(64, 64).let { image ->
+                if (image.config == Bitmap.Config.HARDWARE) return@let image
+                val pixels = IntArray(64 * 64)
+                image.getPixels(pixels, 0, 64, 0, 0, 64, 64)
+                val bounds = android.graphics.Rect()
+                pixels.forEachIndexed { i, argb ->
+                    if ((argb ushr 24) >= 32) {
+                        val x = i % 64
+                        val y = i / 64
+                        bounds.union(x, y, x + 1, y + 1)
+                    }
+                }
+                val side = (maxOf(bounds.width(), bounds.height()) + 4).coerceIn(32, 64)
+                if (side == 64 || bounds.isEmpty) image else Bitmap.createBitmap(
+                    image, (bounds.centerX() - side / 2).coerceIn(0, 64 - side),
+                    (bounds.centerY() - side / 2).coerceIn(0, 64 - side), side, side
+                )
+            }.also { iconCache.put(pkg, it) }
         }.getOrNull()
 
     fun prefs(context: Context) = context.getSharedPreferences("status_pill", Context.MODE_PRIVATE)
@@ -253,7 +297,11 @@ object CapsuleRuntime {
         if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
         val e = n.extras ?: return
         val title = e.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
-        val text = (e.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: e.getCharSequence(Notification.EXTRA_TEXT))?.toString().orEmpty()
+        val body = (e.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: e.getCharSequence(Notification.EXTRA_TEXT))?.toString().orEmpty()
+        val text = if (n.category == Notification.CATEGORY_NAVIGATION) {
+            listOf(body, e.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString().orEmpty())
+                .filter { it.isNotBlank() }.distinct().joinToString(" · ")
+        } else body
         val chronometer = e.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false) && n.`when` > 0
 
         val app = runCatching {
@@ -290,6 +338,7 @@ object CapsuleRuntime {
         val isOngoing = (n.flags and Notification.FLAG_ONGOING_EVENT) != 0
 
         val activity = when {
+            n.category == Notification.CATEGORY_CALL -> "call"
             isOngoing && n.category != Notification.CATEGORY_TRANSPORT &&
                 Regex("\\b(recording|recorder|voice memo)\\b", RegexOption.IGNORE_CASE)
                     .containsMatchIn("$app $title $text ${n.channelId.orEmpty()} ${sbn.packageName}") -> "recording"
@@ -297,12 +346,11 @@ object CapsuleRuntime {
             n.category == Notification.CATEGORY_STOPWATCH -> "timer"
             isOngoing && (sbn.packageName == "com.google.android.deskclock" || sbn.packageName == "com.android.deskclock") &&
                 Regex("timer|stopwatch", RegexOption.IGNORE_CASE).containsMatchIn(n.channelId.orEmpty() + " " + title) -> "timer"
-            n.category == Notification.CATEGORY_CALL -> "call"
-            (progressStyle != null || promoted) && !mediaSession -> "order"
+            (progressStyle != null || promoted || (isOngoing && n.category == Notification.CATEGORY_NAVIGATION)) && !mediaSession -> "order"
             else -> null
         }
 
-        val resolvedShort = shortCriticalText ?: if (activity == "order" || isOngoing) {
+        val resolvedShort = shortCriticalText ?: if (n.category != Notification.CATEGORY_NAVIGATION && effectiveProgress == null && (activity == "order" || isOngoing)) {
             extractCompactEta(title, text)
         } else null
 
@@ -327,6 +375,9 @@ object CapsuleRuntime {
             shortText = resolvedShort?.take(16),
             progressStyle = effectiveProgress,
             promoted = promoted,
+            mayAlert = alert,
+            navigation = n.category == Notification.CATEGORY_NAVIGATION,
+            incoming = e.getInt(Notification.EXTRA_CALL_TYPE, 0) == Notification.CallStyle.CALL_TYPE_INCOMING,
             actions = n.actions.orEmpty()
                 .filter { it.actionIntent != null && it.remoteInputs.isNullOrEmpty() }
                 .take(3)
@@ -345,22 +396,43 @@ object CapsuleRuntime {
             .take(60)
             .associate { it.toPair() }
 
-        val isOrder = notice.delivery || notice.activity == "order"
-        val liveUpdate = (notice.activity != null && notice.activity != "order") || notice.timer
+        // Snapshot imports and muted providers must never replay past alerts.
+        if (!alert) return
+        val finish = when {
+            previous == null -> null
+            notice.delivered && !previous.delivered && previous.delivery -> PillFinish.DELIVERY
+            notice.transferComplete && !previous.transferComplete && previous.isLiveProgress &&
+                !Regex("""\b(failed|cancelled|canceled|error)\b""", RegexOption.IGNORE_CASE)
+                    .containsMatchIn("$title $text") -> PillFinish.TRANSFER
+            else -> null
+        }
+        if (finish != null) {
+            events.tryEmit(NoticeEvent(notice, finish))
+            return
+        }
+        if (notice.transferComplete || notice.terminalDelivery) return
         val changed = when {
-            liveUpdate -> previous == null || previous.activity != notice.activity || previous.whenMs != notice.whenMs
-            isOrder -> {
-                // Peek when a new order starts or its status text changes — not on every silent progress tick.
-                previous == null || previous.text != notice.text || (previous.terminalDelivery != notice.terminalDelivery)
-            }
+            notice.activity in setOf("call", "timer", "recording") || notice.timer ->
+                previous == null || previous.activity != notice.activity
+            notice.delivery || notice.activity == "order" ->
+                previous == null || (notice.deliverySource && previous.text != notice.text)
             else -> previous?.signature != notice.signature
         }
-        val shouldEmit = alert || (isOrder && previous == null && !notice.terminalDelivery)
-        if (shouldEmit && changed) events.tryEmit(NoticeEvent(notice, true))
+        if (changed) events.tryEmit(NoticeEvent(notice))
     }
 
-    fun removed(key: String) {
+    fun removed(key: String, appEnded: Boolean = false) {
+        val old = notices.value[key] ?: return
         notices.value = notices.value - key
+        if (!appEnded || !old.mayAlert) return
+        when {
+            old.activity == "call" && !old.incoming && old.ongoing ->
+                events.tryEmit(NoticeEvent(old, PillFinish.CALL))
+            old.clockMetric?.countdown == true || (old.timer && old.countdown) -> {
+                val remaining = old.clockMetric?.valueMs() ?: (old.whenMs - System.currentTimeMillis())
+                if (remaining >= -2500L) events.tryEmit(NoticeEvent(old, if (remaining > 0L) PillFinish.STOPPED else PillFinish.TIMER))
+            }
+        }
     }
 
     fun clearNotices() {

@@ -884,3 +884,25 @@ References inspected visually:
 - [x] **4. Extend Image 2 waveform & white-ringed controls to Timer & Stopwatch (`v0.9.23` / Build `42`, `CapsuleContent.kt`, `app/build.gradle.kts`):**
   - Enabled the live animated waveform (`RecordingWaveform`), large `27.sp` tabular clock (`tnum`), compact source icon beside the subtitle, and white-ringed accent second button (`ringLast = !isCall`) across **Timer**, **Stopwatch**, and **Recorder** (previously gated only to `recording`).
   - Signed `:app:assembleRelease` (`55,232,554` bytes, SHA-256 `A608041250DEF43482BB3912B21BF6723F3578B60D4EFBBC53C321BA89E053E5`) installed on Pixel 6a `user 0` (`Success`); live screenshots confirmed **Stopwatch (`3:52`, Pause + white-ringed Reset)** and **Timer (`11:14`, Pause + white-ringed `+1 min`)**.
+
+## Status Pill refinement roadmap — feat/pill-dual-activity
+
+Phases 1–4 shipped separately for review. The owner combined Phases 5 and 6 in Build 48. Preserve offline operation, camera clearance, tap to expand, separate live pages, native actions, fullscreen suppression and fixed expanded height.
+
+- [x] Phase 1 (Build 45, installed on Pixel 8, owner tested) — Context-aware prioritisation (calls, imminent timers and arrivals before background work), persistent manual selection and finger-following expanded paging with velocity, spring return and subtle haptics.
+- [x] Phase 2 (Build 44, installed on Pixel 8, owner tested) — Dual activity island (first delivery). Keep the camera anchor, show a detached live activity with real artwork or glyph, tap either to expand that page, swipe the compact pill to switch, cycle additional secondary activities upwards, merge on completion and fall back to one island in tight spaces.
+- [x] Phase 3 (Build 46, installed on Pixel 8, owner tested) — Album-inspired music with locally sampled muted colours, black camera area, artwork transitions, animated transport, session-supported seeking and paused waveform.
+- [x] Phase 4 (Build 47 installed on Pixel 8, owner tested) — Brief completion animations for transfers, timers, calls, charging, deliveries and earbuds. Group repeated alerts, show counts, preserve ongoing activity during peeks and respect interaction, privacy, DND and fullscreen.
+- [x] Phase 5 (Build 48) — Context-specific presentations for media, Clock, recorder, calls, charging, navigation, rides, deliveries, transfers and earbuds using available provider data and supported controls.
+- [x] Phase 6 (Build 48) — Optical alignment, stable number widths, continuous artwork transitions, thin edge highlights, directional motion, restrained haptics, reduced motion and idle power savings.
+
+- [ ] Pixel 8 review — Start music, stopwatch and timer together. Check both tap targets, secondary rotation, compact switching, short drag return, fling, upward collapse, timer priority and restoration of the chosen activity.
+- [ ] Pixel 8 music review — Check album transitions, both themes, pause/resume and seeking. Swipe outside the timeline to page, tap the title to open the player and check that unsupported streams stay read-only.
+- [ ] Pixel 8 Phase 4 review — Check grouped alerts during music, dismissed alerts, DND, fullscreen, privacy and completion cues for a countdown, call, transfer, charging, delivery and Bluetooth audio connection.
+
+- [x] Owner tested Phases 1–4 through Build 47 on Pixel 8 and reported smooth operation overall. Individual provider scenarios above remain unconfirmed.
+Known limitation — System heads-up banners can crowd the Pill highlight.
+
+- [x] Defer banner management indefinitely at owner request. No change to system banners, permissions or backup behaviour.
+- [x] Build 48 (v0.9.29) combines Phases 5 and 6. Signed APK verified and installed on Pixel 8 user 0. All 72 unit tests and vital release lint passed.
+- [ ] Owner review — Check real navigation turns and ETAs, file transfer controls, charging and Bluetooth pages, caller display, simultaneous activities, artwork continuity, reduced effects and return from fullscreen. Keep main unchanged until approval.

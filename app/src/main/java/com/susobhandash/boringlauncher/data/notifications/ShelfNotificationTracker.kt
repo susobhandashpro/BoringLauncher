@@ -77,6 +77,15 @@ class ShelfNotificationTracker : NotificationListenerService() {
         }
     }
 
+    override fun onNotificationRemoved(
+        sbn: StatusBarNotification,
+        rankingMap: android.service.notification.NotificationListenerService.RankingMap,
+        reason: Int
+    ) {
+        publishSnapshot()
+        com.susobhandash.utilities.capsule.CapsuleRuntime.removed(sbn.key, appEnded = reason == REASON_APP_CANCEL)
+    }
+
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
         publishSnapshot()
         sbn?.let { com.susobhandash.utilities.capsule.CapsuleRuntime.removed(it.key) }

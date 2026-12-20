@@ -701,3 +701,62 @@ Eliminated horizontal swipe height jumps and bottom-edge flicker by locking expa
 
 `testDebugUnitTest` (`67/67` across `19` suites, `0` failures, `0` skipped), `:app:lintVitalRelease`, signed `:app:assembleRelease` (`55,232,554` bytes, SHA-256 `FDEA3604F131763694B144E42AFC0F82D8AEE2EA133D07A62C6AF367EBB6B991`, no `INTERNET` or location permissions), and Pixel 6a `user 0` install (`Success`) passed. Three consecutive live captures (Spotify Music and 2 Reddit notifications) confirmed identical `1036×325 px` bounds. Merged `feat/status-pill-island-redesign` (`b922ee0`) into `main` (`72fc307`) and pushed to `origin/main` (real Recorder / Blinkit / Swiggy / Zomato `ProgressStyle` field checks remain open).
 Files changed: `app/build.gradle.kts`, `utility/status-pill/src/main/java/com/susobhandash/utilities/capsule/{CapsuleService,CapsuleContent}.kt`, and release documentation.
+
+## v0.9.25 Build 44 — Status Pill, Phase 2
+
+Compact swipes switch live activities. A second circle expands its own page and rotates remaining icons every 3.5 seconds. Camera-relative bounds support either side and a single-island fallback.
+
+Signed release, 55,248,938 bytes, SHA-256 `286D15F4CB46D11390363DC6F12F9A1C50753B354808DA68695FC0FF4B639B92`. Release assembly, vital lint and APK signature verification passed. Pixel 8 user 0 updated in place from Build 39 and installed version confirmed. No unit tests or interactive acceptance claimed.
+Changed CapsuleService.kt, CapsuleContent.kt, CapsuleVisuals.kt, app/build.gradle.kts, README.md, PROJECT.md, docs/PHASE-LOG.md and docs/NEXT-BUILD-CHECKLIST.md.
+
+## v0.9.26 Build 45 — Status Pill, Phase 1
+
+Live selections persist across collapse for the active service session. Calls, the last 10 seconds of a countdown and recognised imminent delivery or ride arrivals can temporarily take priority. Arrival detection uses English provider text. Generic progress loses priority to active media. Expanded horizontal pages follow the finger and use velocity, spring settling and a commit haptic. Verified the running service and overlay after opening Home on Pixel 8 for builds 44 and 45.
+
+Signed release, 55,248,938 bytes, SHA-256 `CA5FF1CBBD6F2831E766873F96DA0411A824D1356409128925309BA25A2CE53C`. Release assembly, vital lint and APK signature verification passed. Pixel 8 user 0 updated in place from Build 44 and installed version confirmed. No unit tests or interactive acceptance claimed.
+Changed CapsuleService.kt, CapsuleContent.kt, CapsuleVisuals.kt, CapsuleRuntime.kt, app/build.gradle.kts, README.md, PROJECT.md, docs/PHASE-LOG.md and docs/NEXT-BUILD-CHECKLIST.md.
+
+## v0.9.27 Build 46 — Status Pill, Phase 3
+
+Expanded music uses a locally sampled muted album colour, soft gradient below the camera, cover crossfade, animated play/pause control and waveform that settles on pause. Dragging the timeline previews the time and sends a single seek on release for sessions with known duration and ACTION_SEEK_TO. Session and metadata checks guard against track changes. Verified the running Pill service and overlay on Home after install.
+
+Signed release, 55,281,706 bytes, SHA-256 `C63BB42E94223180C71A4E38C9D941D645E07DAC114BDC0B8C4D31320CD73CE8`. Release assembly, vital lint and APK signature verification passed. Pixel 8 user 0 updated in place from Build 45 and installed version confirmed. No unit tests or interactive acceptance claimed.
+Changed CapsuleMusic.kt, CapsuleService.kt, CapsuleContent.kt, CapsuleVisuals.kt, app/build.gradle.kts, README.md, PROJECT.md, docs/PHASE-LOG.md and docs/NEXT-BUILD-CHECKLIST.md.
+
+## v0.9.28 Build 47 — Status Pill, Phase 4
+
+Brief completion peeks cover observed countdown expiry, app-ended timers and active calls, 100% charging, completed progress transfers, recognised delivery updates and newly connected Bluetooth audio outputs. Android can report speakers and earbuds through the same audio route. No additional permissions. Call duration requires an elapsed chronometer. Delivery matching depends on provider text in English. A generic removal or listener reconnect does not imply success.
+
+Repeated alerts from one app share an animated count during the peek. Expanded notifications stay separate. Queued previews expire after 6.5 seconds and are rechecked against source availability, app exclusions, privacy, interaction, fullscreen and DND. The compact selection remains independent of preview state.
+
+Signed release, 55,314,474 bytes, SHA-256 `64884560859486944E93787B2B5EDBD084D6642E4BDDA49546F060D4923B9674`. Release assembly, vital lint and signature verification passed. Pixel 8 user 0 updated in place from Build 46. Installed version, Pill service and overlay window verified on Home. No unit tests or live completion scenarios run.
+Changed CapsuleRuntime.kt, CapsuleService.kt, CapsuleVisuals.kt, CapsuleContent.kt, ShelfNotificationTracker.kt, app/build.gradle.kts, README.md, PROJECT.md, docs/PHASE-LOG.md and docs/NEXT-BUILD-CHECKLIST.md.
+
+## v0.9.29 Build 48 — Status Pill Phases 5 and 6
+
+On `feat/pill-dual-activity`, pending owner review on Pixel 8. Main remains at Build 43.
+
+- Navigation uses available next-turn distances, directional icons and provider instructions. Recognised manoeuvres within 150 m temporarily take priority. Rides and deliveries retain provider ETAs and progress milestones. Transfers show measured percentages or indeterminate progress. Unknown providers keep their original text.
+- Tap the charging pill or swipe to the battery page for charge level and available power details. Bluetooth audio uses the system route and available ongoing headset notifications. No battery estimate is invented. Calls show the caller and elapsed time when available. Actions depend on the provider. Music and Clock retain their existing controls.
+- The cover follows expansion from the music pill. Activity changes use directional motion. App icons trim excess transparent padding, numeric fields reserve stable space, edges use a thin highlight and rapid haptics are limited. Reduced motion stops automatic satellite rotation and indeterminate animation. Clock updates and service polling slow down when idle.
+- Provider text recognition is English-oriented. Status bar banner management is deferred. No change to system settings, permissions, backup format or database.
+
+Verification — 72/72 debug unit tests across 20 suites (67 app and 5 Status Pill), release vital lint, signed release assembly and APK verification passed. Build 48 installed in place over 47 on Pixel 8 user 0. Confirmed package version, running service and overlay window. Live provider behaviour, visual review and merge approval remain with the owner.
+
+Release APK — 55,330,858 bytes. SHA-256 `454E507305EE82AEA9B9095623C700F484791912F8B99D7F31D6DC99F51CA161`.
+
+Files changed across the feature branch
+- `PROJECT.md`
+- `README.md`
+- `docs/PHASE-LOG.md`
+- `docs/NEXT-BUILD-CHECKLIST.md`
+- `app/build.gradle.kts`
+- `app/src/main/java/com/susobhandash/boringlauncher/data/notifications/ShelfNotificationTracker.kt`
+- `utility/status-pill/build.gradle.kts`
+- `utility/status-pill/src/main/java/com/susobhandash/utilities/capsule/CapsuleContent.kt`
+- `utility/status-pill/src/main/java/com/susobhandash/utilities/capsule/CapsuleMusic.kt`
+- `utility/status-pill/src/main/java/com/susobhandash/utilities/capsule/CapsuleRuntime.kt`
+- `utility/status-pill/src/main/java/com/susobhandash/utilities/capsule/CapsuleService.kt`
+- `utility/status-pill/src/main/java/com/susobhandash/utilities/capsule/CapsuleVisuals.kt`
+- `utility/status-pill/src/main/java/com/susobhandash/utilities/capsule/LiveContext.kt`
+- `utility/status-pill/src/test/java/com/susobhandash/utilities/capsule/LiveContextTest.kt`
