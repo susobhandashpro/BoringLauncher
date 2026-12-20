@@ -283,7 +283,7 @@ fun FolderPopupDialog(
     } else {
         folderInk
     }
-    val popupShape = if (shapePreset in setOf(
+    val popupShape = if (showCustomize || shapePreset in setOf(
             FolderShapePreset.CIRCLE,
             FolderShapePreset.CLOVER,
             FolderShapePreset.FLOWER,

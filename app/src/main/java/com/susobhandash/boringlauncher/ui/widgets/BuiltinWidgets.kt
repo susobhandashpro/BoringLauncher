@@ -433,7 +433,7 @@ fun QuickActionsWidgetCard(
 }
 
 @Composable
-private fun QuickActionTile(
+internal fun QuickActionTile(
     icon: ImageVector,
     label: String,
     active: Boolean,

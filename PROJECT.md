@@ -271,3 +271,13 @@ Files changed across the feature branch
 - `utility/status-pill/src/main/java/com/susobhandash/utilities/capsule/CapsuleVisuals.kt`
 - `utility/status-pill/src/main/java/com/susobhandash/utilities/capsule/LiveContext.kt`
 - `utility/status-pill/src/test/java/com/susobhandash/utilities/capsule/LiveContextTest.kt`
+
+## v0.9.30 Build 49 — Home controls and layout (2026-12-20)
+
+Main advanced from 1a40b6d to 493d4f0 before this work, bringing in the Build 48 Status Pill changes. Build 49 keeps Quick Actions intact and adds three built-ins on Home and in stacks. Control Grid stores assignments by row and column in the existing widgetConfigJson, so hidden slots survive resizing. Its seven direct actions and twelve Android shortcuts use existing launcher callbacks, sound controls and system intents. Volume Dial shares the Focus dial, with a drag threshold on Home to preserve stationary holds. Ringer follows the system mode. No schema, backup format or manifest change.
+
+All Home folder presets share the widget margin. Clover and Hexagon use normalized outlines. Customize stays rounded regardless of the selection. Stack dots float above full-size pages. Third-party Shelf headings match the other card titles.
+
+- Signed APK `.artifacts/build49/BoringLauncher-v0.9.30-build49-release.apk`, 55,396,394 bytes, SHA-256 `BAD7D44D6F3F573F1B9249AD75C473D757231CCD0C2B8C30FAABCF8A7CE876E8`. Package `com.susobhandash.boringlauncher` includes arm64-v8a, armeabi-v7a, x86 and x86_64. No Internet or location permissions.
+- Build 48 and 49 signer SHA-256 matched (`133fac6d3c608b07d835108a2c1cea7e54033629f7056f7e4ba70caab0867667`). In-place Pixel 8 user 0 installation succeeded. Package manager confirmed version 0.9.30, code 49. Phone interaction checks and owner acceptance remain pending.
+- JVM tests passed (75 across 21 suites, none skipped). Release assembly and lintVitalRelease passed. Full lintRelease failed with 13 errors, 93 warnings and 2 hints. Errors are in unchanged WallpaperEngine (four permission checks), CameraPillTileService (one deprecated launch call) and ReferenceClockFaces (eight locale reads). No new permissions or lint suppressions added.

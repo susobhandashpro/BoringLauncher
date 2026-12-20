@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -231,28 +230,12 @@ fun FolderTile(
     }
 
     val (bgColor, defaultBorderColor, baseInkColor) = resolveFolderColors(folder)
-    val isSymmetricShape = shapePreset in setOf(
-        FolderShapePreset.CIRCLE,
-        FolderShapePreset.TEARDROP,
-        FolderShapePreset.PEBBLE,
-        FolderShapePreset.CLOVER,
-        FolderShapePreset.FLOWER,
-        FolderShapePreset.HEXAGON
-    )
     val isInteractiveRotary = coverStyle == FolderCoverStyle.ROTARY_DIAL &&
         isExpandedFootprint &&
         enableRotaryDirectLaunch &&
         (onLaunchMemberApp != null || onLaunchMemberShortcut != null)
-    val shapeSizeModifier = when {
-        !isExpandedFootprint && isSymmetricShape && spanCols == spanRows ->
-            Modifier.aspectRatio(1f, matchHeightConstraintsFirst = true)
-        shapePreset == FolderShapePreset.PILL && !isExpandedFootprint ->
-            Modifier.fillMaxWidth().fillMaxHeight(0.80f)
-        else -> Modifier.fillMaxSize()
-    }
     val containerModifier = Modifier
-        .padding(if (isExpandedFootprint) 2.dp else 4.dp)
-        .then(shapeSizeModifier)
+        .fillMaxSize()
         .tactilePressScale(interactionSource, pressedScale = 0.94f)
         .clip(shape)
         .then(

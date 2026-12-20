@@ -945,11 +945,12 @@ fun LeftShelfPage(
                     ) {
                         Text(
                             text = widgetLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cardTokens.mutedOnOverlay,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = cardTokens.contentOnOverlay,
                             maxLines = 1,
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1f).padding(start = 6.dp)
                         )
                         Row(
                             verticalAlignment = Alignment.CenterVertically,

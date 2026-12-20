@@ -906,3 +906,23 @@ Known limitation — System heads-up banners can crowd the Pill highlight.
 - [x] Defer banner management indefinitely at owner request. No change to system banners, permissions or backup behaviour.
 - [x] Build 48 (v0.9.29) combines Phases 5 and 6. Signed APK verified and installed on Pixel 8 user 0. All 72 unit tests and vital release lint passed.
 - [ ] Owner review — Check real navigation turns and ETAs, file transfer controls, charging and Bluetooth pages, caller display, simultaneous activities, artwork continuity, reduced effects and return from fullscreen. Keep main unchanged until approval.
+
+## Build 49 (v0.9.30) — Home controls and layout, 2026-12-20
+
+- [x] Align all 12 Home folder shapes to the widget margin. Normalize Clover lobes and rounded Hexagon tips. Keep the dock margin.
+- [x] Keep Customize rounded and rectangular for every shape including Pebble.
+- [x] Float tappable stack dots at bottom center without reserving a footer or adding page padding.
+- [x] Reuse the Focus dial with Media and Ring selection and system audio feedback.
+- [x] Add a separate three-segment Ringer with horizontal and vertical layouts.
+- [x] Add Control Grid with one assignable slot per cell, hidden-slot retention, swapping, clear and save. Preserve existing Quick Actions widgets.
+- [x] Match third-party Shelf titles to Recent & Frequent and System & Utilities using a 14 dp start inset and titleSmall SemiBold. Keep the hosted content at its original width.
+
+- [x] Signed APK installed over Build 48 on Pixel 8 user 0. All 75 JVM tests and release-vital lint passed.
+- [ ] Full release lint found 13 errors in unchanged wallpaper, tile and clock code. See PHASE-LOG for details.
+
+### Owner checks pending
+
+- [ ] Compare Clover, square and widgets side by side, then resize all shapes. Select Pebble and reopen Customize. Check the last option and Done.
+- [ ] Swipe a stack, tap dots and try bottom controls. Compare long Shelf titles with neighboring headings.
+- [ ] Test dial gestures, hardware volume changes, ringer feedback and policy restrictions. Check move gestures.
+- [ ] Assign 1×1, 1×3, 3×1 and 3×3 grids. Swap and clear cells, shrink and expand, reopen, and check a stacked grid.

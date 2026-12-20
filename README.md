@@ -6,8 +6,8 @@ A **100% offline, privacy-focused Android 14+ (API 34+) launcher** built in Kotl
 
 - **Package:** `com.susobhandash.boringlauncher`
 - **Minimum Android:** Android 14 (API 34) · **Target:** API 36 · **Compile:** API 37
-- **Branch build:** v0.9.29 (48) adds navigation, ride, delivery, transfer, charging and Bluetooth audio details, smoother artwork transitions and reduced idle polling. Installed on Pixel 8 for owner review. Details depend on what each app or audio device shares.
-- **Main baseline:** `v0.9.24` — Build `43` (`67/67` unit tests across `19` suites, `lintVitalRelease`, and signed `:app:assembleRelease` passed; merged to `main` in `72fc307` and installed on Pixel 6a `user 0`; accepted baseline `v0.9.16` Build `35`)
+- **Main** — v0.9.30 (Build 49) adds Control Grid, Volume Dial and Ringer. Home folders align with widgets, folder editing stays rectangular, stack dots float over content and Shelf widget titles match the other headings.
+- **Status Pill** — Build 48 joined main in 493d4f0 with dual activities, contextual controls and motion refinements.
 - **Privacy Stance:** Zero `INTERNET` permission, zero analytics/telemetry, zero location permissions.
 
 > Live handoff, tech stack details, and backlog: [PROJECT.md](./PROJECT.md) · [NEXT-BUILD-CHECKLIST.md](./docs/NEXT-BUILD-CHECKLIST.md) · [PHASE-LOG.md](./docs/PHASE-LOG.md)
@@ -73,6 +73,9 @@ I started **BoringLauncher** as a personal experiment for my own daily use, pull
 All built-in widgets adapt to your active theme & typography and support `Transparent Background`:
 - **Search:** Theme-synced search bar dispatching directly to your default browser.
 - **Clock:** `10` Digital + `15` Analog faces (`Split Bar`, `Big Stack`, `Retro 7-Seg`, `Pop Sticker`, `Cyber HUD`, `Dayline`, `Bold Day`, `Soft Digits`, `Bubble Time`, `Handwritten`, `Swiss Dial`, `Pure Dot`, `Bauhaus Pop`, `Disco Gold`, `Aero Chrono`, `Bold Dial`, `Orbit Pop`, `Jelly Bloom`, `Memphis Pop`, `Cushion Chrono`, `Rams Dial`, `Chrono Rings`, `Eclipse Dial`, `Skeleton Pulse`, `Radar Sweep`).
+- **Control Grid** — Add it from BoringLauncher Suite, then hold it and choose **Configure → Customize control grid**. Tap a slot, choose an action and save. Hold and drag inside the editor to swap slots. Resize to fit your layout. A 3×1 grid holds three controls and a 3×3 grid holds nine. Shrinking hides cells until you expand again. In a stack, use the gear next to Control Grid.
+- **Volume Dial** — Choose Media or Ring and drag around the dial. A stationary hold opens widget options.
+- **Ringer** — Tap Ring, Vibrate or Silent. Android may require notification policy access for Silent. Control Grid also offers each mode separately, along with direct launcher actions and shortcuts to Android panels such as Internet and Bluetooth settings. Availability varies by device.
 - **Quick Actions:** Configurable `1–4` action deck (Torch, Android Settings, Device Admin Lock, Accessibility Settings shortcut, Minimal Mode launcher) with dynamic width scaling.
 - **Scribble Pad:** Quick typed thoughts persisted locally in Room across reboots (synced with Minimal Scratchpad).
 - **Link Notes:** Hybrid bookmark/link note widget capturing dragged browser shortcuts and **Share → Save Link to BoringLauncher** (`ACTION_SEND`) URLs as visitable, copy-pasteable, exportable plain-text notes (included in JSON backup).
@@ -81,7 +84,7 @@ All built-in widgets adapt to your active theme & typography and support `Transp
 - **Media Player:** Offline `MediaSessionManager` widget scaling from 1-row compact bar to 5-row hero card with live album art, user-selectable linked music player, tap-to-open player, and `Play`/`Pause`/`Previous`/`Next` controls.
 - **Screen-Time Budget:** Today's foreground usage across all apps vs. customizable `1h–5h` daily targets.
 - **Usage Insights (`:utility:usage-intelligence`):** Graphical Home/stack widget with **`Time`**, **`Opens`**, **`Rhythm`**, and **`Trends`** tabs across `Today` / `7d` / `30d` periods, mini app icons beside app names, and bounded 90-day local SQLite summaries.
-- **Widget Stack Container:** Resizable Home container (`HorizontalPager` + dots) holding an ordered stack of **both Built-in and 3rd-party Android widgets**, supporting drag-and-drop auto-add directly from Home.
+- **Widget Stack Container:** Resizable Home container (`HorizontalPager` + floating dots) holding an ordered stack of **both Built-in and 3rd-party Android widgets**, supporting drag-and-drop auto-add directly from Home.
 
 ### 3. Camera-Aware Unified Status Pill (`:utility:status-pill`)
 - **Regular-mode-only Dynamic-Island capsule:** Automatically disappears completely in Minimal Mode and active Focus sessions (including when another app is foreground).

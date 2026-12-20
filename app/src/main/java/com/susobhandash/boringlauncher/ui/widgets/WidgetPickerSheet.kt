@@ -27,6 +27,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.VolumeUp
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.AccessTime
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.Bookmarks
@@ -206,6 +209,9 @@ fun WidgetPickerSheet(
                                 val icon = when (type) {
                                     BuiltinWidgetType.CLOCK -> Icons.Outlined.AccessTime
                                     BuiltinWidgetType.SEARCH -> Icons.Outlined.Search
+                                    BuiltinWidgetType.CONTROL_GRID -> Icons.Outlined.GridView
+                                    BuiltinWidgetType.VOLUME_DIAL -> Icons.Outlined.VolumeUp
+                                    BuiltinWidgetType.RINGER -> Icons.Outlined.Notifications
                                     BuiltinWidgetType.QUICK_ACTIONS -> Icons.Outlined.Bolt
                                     BuiltinWidgetType.SCRIBBLE_PAD -> Icons.Outlined.EditNote
                                     BuiltinWidgetType.LINK_NOTES -> Icons.Outlined.Bookmarks

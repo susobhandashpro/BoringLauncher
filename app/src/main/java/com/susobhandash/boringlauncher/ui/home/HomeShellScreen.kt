@@ -203,6 +203,7 @@ import com.susobhandash.boringlauncher.ui.widgets.NextWallpaperWidgetCard
 import com.susobhandash.boringlauncher.ui.widgets.PhotoSliderConfig
 import com.susobhandash.boringlauncher.ui.widgets.PhotoSliderWidgetCard
 import com.susobhandash.boringlauncher.ui.widgets.QuickActionsWidgetCard
+import com.susobhandash.boringlauncher.ui.widgets.HomeControls
 import com.susobhandash.boringlauncher.ui.widgets.QuickActionsWidgetConfig
 import com.susobhandash.boringlauncher.ui.widgets.ScreenTimeWidgetCard
 import com.susobhandash.boringlauncher.ui.widgets.ScreenTimeWidgetConfig
@@ -2593,6 +2594,12 @@ fun HomeShellScreen(
                         workspaceRepository.updateWidgetConfig(livePlacement.id, newConfig.toJson())
                     }
                 },
+                onSaveGrid = { child, json ->
+                    scope.launch {
+                        if (child == null) workspaceRepository.updateWidgetConfig(livePlacement.id, json)
+                        else workspaceRepository.updateWidgetStackItemConfig(child.id, json)
+                    }
+                },
                 onUpdateQuickActionsConfig = { newConfig ->
                     scope.launch {
                         workspaceRepository.updateWidgetConfig(livePlacement.id, newConfig.toJson())
@@ -3474,7 +3481,7 @@ private fun HomeGridPage(
                             onDragMove = onMoveDrag,
                             onDragEnd = onEndDrag,
                             onDragCancel = onCancelDrag,
-                            modifier = Modifier.fillMaxSize()
+                            modifier = Modifier.fillMaxSize().padding(2.dp)
                         ) {
                             FolderTile(
                                 folder = folder,
@@ -3616,6 +3623,18 @@ private fun HomeGridPage(
                                     },
                                     onLongPress = {},
                                     modifier = Modifier.fillMaxSize()
+                                )
+
+                                BuiltinWidgetType.CONTROL_GRID,
+                                BuiltinWidgetType.VOLUME_DIAL,
+                                BuiltinWidgetType.RINGER -> HomeControls(
+                                    type = widgetType, raw = placement.widgetConfigJson,
+                                    columns = spanCols, rows = spanRows,
+                                    moving = inMoveMode, moveSource = isMoveSource,
+                                    transparent = widgetAppearance.transparentBackground,
+                                    torchOn = isTorchOn, torchAvailable = torchAvailable,
+                                    onTorch = onToggleTorch, onLock = onLockFromWidget,
+                                    onFocus = onEnterMinimalMode, onWallpaper = onNextWallpaper
                                 )
 
                                 BuiltinWidgetType.QUICK_ACTIONS -> QuickActionsWidgetCard(
@@ -4470,7 +4489,7 @@ private fun AdaptiveDockBar(
                                         onDragMove = onMoveDrag,
                                         onDragEnd = onEndDrag,
                                         onDragCancel = onCancelDrag,
-                                        modifier = Modifier.fillMaxSize().alpha(slotAlpha)
+                                        modifier = Modifier.fillMaxSize().alpha(slotAlpha).padding(4.dp)
                                     ) {
                                         FolderTile(
                                             folder = folder,

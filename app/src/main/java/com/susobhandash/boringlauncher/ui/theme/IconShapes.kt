@@ -64,7 +64,8 @@ private val CloverShape: Shape = GenericShape { size, _ ->
     val steps = 96
     for (i in 0..steps) {
         val theta = (2.0 * PI * i) / steps
-        val modulation = 0.87 + 0.13 * (-cos(4.0 * theta))
+        // Normalize to the peak of the sampled four-lobe curve on each axis.
+        val modulation = (0.87 - 0.13 * cos(4.0 * theta)) / 0.8104558922
         val x = cx + (rx * modulation * cos(theta)).toFloat()
         val y = cy + (ry * modulation * sin(theta)).toFloat()
         if (i == 0) moveTo(x, y) else lineTo(x, y)
@@ -93,11 +94,12 @@ private val HexagonShape: Shape = GenericShape { size, _ ->
     val cy = size.height / 2f
     val rx = size.width / 2f
     val ry = size.height / 2f
+    // Compensate for the inset at the midpoint of each rounded tip.
+    val roundFrac = 0.18f
     val verts = Array(6) { idx ->
         val angle = (idx * 60.0 - 90.0) * (PI / 180.0)
-        (cx + rx * cos(angle).toFloat()) to (cy + ry * sin(angle).toFloat())
+        (cx + rx * cos(angle).toFloat() / cos(PI / 6).toFloat()) to (cy + ry * sin(angle).toFloat() / (1f - roundFrac / 4f))
     }
-    val roundFrac = 0.18f
     for (i in 0 until 6) {
         val prev = verts[(i + 5) % 6]
         val curr = verts[i]

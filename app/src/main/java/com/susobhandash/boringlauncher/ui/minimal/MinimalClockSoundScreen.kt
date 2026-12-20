@@ -10,6 +10,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -569,14 +570,15 @@ private fun RingerModeSegmentColumn(
 }
 
 @Composable
-private fun VolumeDialPanel(
+internal fun VolumeDialPanel(
     selectedStream: VolumeStreamTarget,
     snapshot: MinimalSoundSnapshot,
     onSetStreamVolume: (VolumeStreamTarget, Int) -> Unit,
     onAdjustStreamBy: (VolumeStreamTarget, Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    p: MinimalPalette = MinimalTokens.palette,
+    requireDrag: Boolean = false
 ) {
-    val p = MinimalTokens.palette
     val haptics = rememberBoringHaptics()
     val minVol = snapshot.minVolume(selectedStream)
     val maxVol = snapshot.maxVolume(selectedStream)
@@ -635,7 +637,12 @@ private fun VolumeDialPanel(
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
                             down.consume()
-                            val initial = levelFromOffset(down.position)
+                            val start = if (requireDrag) {
+                                // Home owns stationary holds for moving or configuring the widget.
+                                awaitTouchSlopOrCancellation(down.id) { change, _ -> change.consume() }
+                                    ?: return@awaitEachGesture
+                            } else down
+                            val initial = levelFromOffset(start.position)
                             if (initial != lastHapticStep) {
                                 lastHapticStep = initial
                                 if (initial == minVol || initial == maxVol) {

@@ -30,6 +30,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AspectRatio
 import androidx.compose.material.icons.outlined.Close
@@ -108,6 +109,7 @@ fun WidgetActionSheet(
     onUpdatePhotoSliderConfig: (PhotoSliderConfig) -> Unit,
     onUpdateScreenTimeConfig: (ScreenTimeWidgetConfig) -> Unit = {},
     onUpdateSearchConfig: (SearchWidgetConfig) -> Unit = {},
+    onSaveGrid: (WidgetStackItemEntity?, String) -> Unit = { _, _ -> },
     onUpdateQuickActionsConfig: (QuickActionsWidgetConfig) -> Unit = {},
     onUpdateMediaPlayerConfig: (MediaPlayerWidgetConfig) -> Unit = {},
     onUpdateStackMediaPlayerConfig: (WidgetStackItemEntity, MediaPlayerWidgetConfig) -> Unit = { _, _ -> },
@@ -146,6 +148,8 @@ fun WidgetActionSheet(
     val appearance = WidgetAppearanceConfig.parse(placement.widgetConfigJson)
 
     var showSizeSteppers by remember { mutableStateOf(false) }
+    var showGrid by remember(placement.id) { mutableStateOf(false) }
+    var gridChild by remember(placement.id) { mutableStateOf<WidgetStackItemEntity?>(null) }
     var editingMediaStackItem by remember { mutableStateOf<WidgetStackItemEntity?>(null) }
     var showMediaPlayerPicker by remember { mutableStateOf(false) }
 
@@ -528,6 +532,12 @@ fun WidgetActionSheet(
                 }
             }
 
+            if (placement.builtinWidgetType == BuiltinWidgetType.CONTROL_GRID.name) {
+                androidx.compose.material3.Button(onClick = { showGrid = true }) {
+                    Text("Customize control grid")
+                }
+            }
+
             if (isQuickActions) {
                 val qaConfig = QuickActionsWidgetConfig.parse(placement.widgetConfigJson)
                 HorizontalDivider()
@@ -739,6 +749,13 @@ fun WidgetActionSheet(
                                             }
                                         }
                                         if (child.itemType == PlacementItemType.BUILTIN_WIDGET.name &&
+                                            child.builtinWidgetType == BuiltinWidgetType.CONTROL_GRID.name
+                                        ) {
+                                            IconButton(onClick = { gridChild = child; showGrid = true }) {
+                                                Icon(Icons.Outlined.Settings, "Customize control grid")
+                                            }
+                                        }
+                                        if (child.itemType == PlacementItemType.BUILTIN_WIDGET.name &&
                                             child.builtinWidgetType == BuiltinWidgetType.MEDIA_PLAYER.name
                                         ) {
                                             IconButton(
@@ -850,6 +867,16 @@ fun WidgetActionSheet(
 
             Spacer(modifier = Modifier.height(8.dp))
         }
+    }
+
+    if (showGrid) {
+        val target = gridChild
+        GridEditor(
+            placement.spanCols, placement.spanRows,
+            if (target == null) placement.widgetConfigJson else target.widgetConfigJson,
+            onSave = { onSaveGrid(target, it); showGrid = false; gridChild = null },
+            onDismiss = { showGrid = false; gridChild = null }
+        )
     }
 
     if (showMediaPlayerPicker) {

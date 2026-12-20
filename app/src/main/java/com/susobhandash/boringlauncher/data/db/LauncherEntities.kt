@@ -45,6 +45,9 @@ enum class BuiltinWidgetType(
         defaultSpanCols = 4,
         defaultSpanRows = 1
     ),
+    CONTROL_GRID("Control Grid", "Assign a control or settings shortcut to each cell", 3, 1),
+    VOLUME_DIAL("Volume Dial", "Rotate to adjust media or ring volume", 2, 2),
+    RINGER("Ringer", "Switch between Ring, Vibrate and Silent", 3, 1),
     QUICK_ACTIONS(
         displayName = "Quick Actions",
         description = "Torch flashlight, Android Settings, and biometric-safe Lock",

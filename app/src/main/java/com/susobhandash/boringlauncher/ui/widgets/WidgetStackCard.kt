@@ -177,20 +177,17 @@ fun WidgetStackCard(
                 }
             }
 
-            Column(modifier = Modifier.fillMaxSize()) {
+            Box(modifier = Modifier.fillMaxSize()) {
                 HorizontalPager(
                     state = pagerState,
                     beyondViewportPageCount = 1,
                     userScrollEnabled = !inMoveMode && stackItems.size > 1,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
+                    modifier = Modifier.fillMaxSize()
                 ) { pageIdx ->
                     val item = stackItems[pageIdx]
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(if (stackItems.size > 1) 4.dp else 0.dp)
                             .clip(RoundedCornerShape(20.dp))
                     ) {
                         if (item.itemType == PlacementItemType.APP_WIDGET.name) {
@@ -240,6 +237,18 @@ fun WidgetStackCard(
                                     onEditingChanged = onSearchEditingChanged,
                                     appliedImeShiftPx = appliedImeShiftPx,
                                     modifier = Modifier.fillMaxSize()
+                                )
+
+                                BuiltinWidgetType.CONTROL_GRID,
+                                BuiltinWidgetType.VOLUME_DIAL,
+                                BuiltinWidgetType.RINGER -> HomeControls(
+                                    type = childType, raw = childConfigJson,
+                                    columns = spanCols, rows = spanRows,
+                                    moving = inMoveMode, moveSource = false,
+                                    transparent = transparentBackground,
+                                    torchOn = isTorchOn, torchAvailable = torchAvailable,
+                                    onTorch = onToggleTorch, onLock = onLockFromWidget,
+                                    onFocus = onEnterMinimalMode, onWallpaper = onNextWallpaper
                                 )
 
                                 BuiltinWidgetType.QUICK_ACTIONS -> QuickActionsWidgetCard(
@@ -380,8 +389,11 @@ fun WidgetStackCard(
                 if (stackItems.size > 1) {
                     Row(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 2.dp, bottom = 7.dp),
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 4.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.86f))
+                            .padding(horizontal = 6.dp, vertical = 3.dp),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -395,7 +407,7 @@ fun WidgetStackCard(
                             val dotColor = if (isSelected) {
                                 MaterialTheme.colorScheme.primary
                             } else {
-                                ink.copy(alpha = 0.34f)
+                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.42f)
                             }
                             val dotInteraction = remember(stackItem.id) { MutableInteractionSource() }
                             Box(
