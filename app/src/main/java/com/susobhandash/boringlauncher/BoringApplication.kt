@@ -3,6 +3,7 @@ package com.susobhandash.boringlauncher
 import android.app.Application
 import com.susobhandash.boringlauncher.data.apps.InstalledAppsRepository
 import com.susobhandash.boringlauncher.data.backup.LauncherBackupManager
+import com.susobhandash.boringlauncher.data.backup.LayoutProfileStore
 import com.susobhandash.boringlauncher.data.db.BoringDatabase
 import com.susobhandash.boringlauncher.data.icons.IconPackManager
 import com.susobhandash.boringlauncher.data.media.MediaPlaybackController
@@ -55,6 +56,9 @@ class BoringApplication : Application() {
     lateinit var backupManager: LauncherBackupManager
         private set
 
+    lateinit var layoutProfileStore: LayoutProfileStore
+        private set
+
     lateinit var mediaPlaybackController: MediaPlaybackController
         private set
 
@@ -79,6 +83,11 @@ class BoringApplication : Application() {
             preferencesRepository = preferencesRepository,
             dao = dao,
             appsRepository = installedAppsRepository
+        )
+        layoutProfileStore = LayoutProfileStore(
+            context = applicationContext,
+            preferencesRepository = preferencesRepository,
+            workspaceRepository = workspaceRepository
         )
     }
 }

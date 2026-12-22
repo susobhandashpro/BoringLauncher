@@ -11,6 +11,141 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface LauncherDao {
 
+    @Query("DELETE FROM home_placements WHERE formFactor = :formFactor")
+    suspend fun deletePlacementsForFormFactor(formFactor: String)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertPlacements(entities: List<HomePlacementEntity>)
+
+    @Transaction
+    suspend fun copyScopeSnapshot(
+        sourceFormFactor: String,
+        targetFormFactor: String,
+        transformedSourcePlacements: List<HomePlacementEntity>
+    ) {
+        val existingTarget = getPlacements(targetFormFactor)
+        if (existingTarget.isNotEmpty()) return
+        transformedSourcePlacements.forEach { placement ->
+            // Skip 3rd-party APP_WIDGETs when cloning across orientations so removing one
+            // never destroys the original orientation's bound appWidgetId.
+            if (placement.itemType == PlacementItemType.APP_WIDGET.name) return@forEach
+            val newFolderId = if (placement.itemType == PlacementItemType.FOLDER.name) {
+                val oldFolderId = placement.folderId ?: return@forEach
+                val folder = getFolder(oldFolderId) ?: return@forEach
+                val clonedFolderId = insertFolder(folder.copy(id = 0))
+                val items = getFolderItems(oldFolderId)
+                if (items.isNotEmpty()) {
+                    insertFolderItems(items.map { it.copy(id = 0, folderId = clonedFolderId) })
+                }
+                clonedFolderId
+            } else {
+                null
+            }
+            val newPlacementId = insertPlacement(
+                placement.copy(
+                    id = 0,
+                    formFactor = targetFormFactor,
+                    folderId = newFolderId
+                )
+            )
+            val oldNote = getAllScribbleNotes().firstOrNull { it.placementId == placement.id }
+            if (oldNote != null) {
+                upsertScribbleNote(oldNote.copy(placementId = newPlacementId))
+            }
+            val stackItems = getWidgetStackItems(placement.id)
+            stackItems.forEach { child ->
+                if (child.itemType == PlacementItemType.APP_WIDGET.name) return@forEach
+                val newItemId = insertWidgetStackItem(child.copy(id = 0, stackPlacementId = newPlacementId))
+                val childNoteId = STACK_SCRIBBLE_ID_OFFSET - child.id
+                val childNote = getAllScribbleNotes().firstOrNull { it.placementId == childNoteId }
+                if (childNote != null) {
+                    upsertScribbleNote(childNote.copy(placementId = STACK_SCRIBBLE_ID_OFFSET - newItemId))
+                }
+            }
+        }
+    }
+
+    @Transaction
+    suspend fun replaceScopePlacementsFromProfile(
+        targetFormFactor: String,
+        folders: List<FolderEntity>,
+        folderItems: List<FolderItemEntity>,
+        placements: List<HomePlacementEntity>,
+        scribbleNotes: List<ScribbleNoteEntity>,
+        widgetStackItems: List<WidgetStackItemEntity>
+    ) {
+        val existing = getPlacements(targetFormFactor)
+        val existingIds = existing.map { it.id }.toSet()
+        existing.forEach { old ->
+            val oldChildren = getWidgetStackItems(old.id)
+            oldChildren.forEach { child ->
+                deleteScribbleNote(STACK_SCRIBBLE_ID_OFFSET - child.id)
+            }
+            deleteWidgetStackItemsByStackId(old.id)
+            deleteScribbleNote(old.id)
+            if (old.itemType == PlacementItemType.FOLDER.name && old.folderId != null) {
+                val usedElsewhere = getAllPlacements().any { it.id !in existingIds && it.folderId == old.folderId }
+                if (!usedElsewhere) {
+                    deleteFolderItemsByFolderId(old.folderId)
+                    deleteFolder(old.folderId)
+                }
+            }
+        }
+        deletePlacementsForFormFactor(targetFormFactor)
+
+        val folderIdMap = HashMap<Long, Long>(folders.size)
+        folders.forEach { folder ->
+            val newId = insertFolder(folder.copy(id = 0))
+            folderIdMap[folder.id] = newId
+        }
+        val remappedFolderItems = folderItems.mapNotNull { item ->
+            val mappedFolderId = folderIdMap[item.folderId] ?: return@mapNotNull null
+            item.copy(id = 0, folderId = mappedFolderId)
+        }
+        if (remappedFolderItems.isNotEmpty()) {
+            insertFolderItems(remappedFolderItems)
+        }
+
+        val placementIdMap = HashMap<Long, Long>(placements.size)
+        placements.forEach { placement ->
+            if (placement.itemType == PlacementItemType.APP_WIDGET.name) return@forEach
+            val remappedFolderId = if (placement.itemType == PlacementItemType.FOLDER.name) {
+                placement.folderId?.let { oldId -> folderIdMap[oldId] } ?: return@forEach
+            } else {
+                null
+            }
+            val newId = insertPlacement(
+                placement.copy(
+                    id = 0,
+                    formFactor = targetFormFactor,
+                    folderId = remappedFolderId
+                )
+            )
+            placementIdMap[placement.id] = newId
+        }
+
+        val stackItemIdMap = HashMap<Long, Long>(widgetStackItems.size)
+        widgetStackItems.forEach { child ->
+            if (child.itemType == PlacementItemType.APP_WIDGET.name) return@forEach
+            val mappedStackId = placementIdMap[child.stackPlacementId] ?: return@forEach
+            val newItemId = insertWidgetStackItem(child.copy(id = 0, stackPlacementId = mappedStackId))
+            stackItemIdMap[child.id] = newItemId
+        }
+
+        scribbleNotes.forEach { note ->
+            val targetId = when {
+                note.placementId <= STACK_SCRIBBLE_ID_OFFSET -> {
+                    val oldItemId = -note.placementId + STACK_SCRIBBLE_ID_OFFSET
+                    val mappedItemId = stackItemIdMap[oldItemId] ?: return@forEach
+                    STACK_SCRIBBLE_ID_OFFSET - mappedItemId
+                }
+                note.placementId < 0L -> return@forEach
+                else -> placementIdMap[note.placementId] ?: return@forEach
+            }
+            upsertScribbleNote(note.copy(placementId = targetId))
+        }
+    }
+
     @Query("SELECT * FROM home_placements WHERE formFactor = :formFactor")
     fun observePlacements(formFactor: String): Flow<List<HomePlacementEntity>>
 

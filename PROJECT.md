@@ -281,3 +281,14 @@ All Home folder presets share the widget margin. Clover and Hexagon use normaliz
 - Signed APK `.artifacts/build49/BoringLauncher-v0.9.30-build49-release.apk`, 55,396,394 bytes, SHA-256 `BAD7D44D6F3F573F1B9249AD75C473D757231CCD0C2B8C30FAABCF8A7CE876E8`. Package `com.susobhandash.boringlauncher` includes arm64-v8a, armeabi-v7a, x86 and x86_64. No Internet or location permissions.
 - Build 48 and 49 signer SHA-256 matched (`133fac6d3c608b07d835108a2c1cea7e54033629f7056f7e4ba70caab0867667`). In-place Pixel 8 user 0 installation succeeded. Package manager confirmed version 0.9.30, code 49. Phone interaction checks and owner acceptance remain pending.
 - JVM tests passed (75 across 21 suites, none skipped). Release assembly and lintVitalRelease passed. Full lintRelease failed with 13 errors, 93 warnings and 2 hints. Errors are in unchanged WallpaperEngine (four permission checks), CameraPillTileService (one deprecated launch call) and ReferenceClockFaces (eight locale reads). No new permissions or lint suppressions added.
+
+## v0.9.31 Build 50 — Widget padding/theme, Finance readiness, Tablet orientations & Profiles (2026-12-22)
+
+Removes default `AppWidgetHostView` host padding on 3rd-party widgets, fixes widgets staying blank after turning `Transparent Background` off (keyed `AndroidView`), and adds optional **Themed Background** (`themedBg` in `WidgetAppearanceConfig` → `ThemeWidgetSurface`).
+
+Updates `CameraPillTileService` so toggling OFF also disables `CapsuleService` overlays (removing both `TYPE_APPLICATION_OVERLAY` windows), fixes `pauseAccessibilityForProtectedApp` / `resumeAccessibilityIfPaused` to preserve exact prior Accessibility/overlay/pill states with bounded unbind polling, and adds a live **Finance app readiness** card in Settings (including Developer Options shortcut and Play Store vs. sideloaded badges).
+
+Adds independent `DeviceFormFactor.TABLET_LANDSCAPE` grids and layouts with safe one-time cloning from Portrait, `HomePlacementSolver.reflowPlacementsToGrid` on grid changes, and JSON backup parity, plus device-local atomic **Layout Profiles** (`LayoutProfileStore`, multiple named profiles per orientation, Settings management & Home quick-switching). No Room schema change (v8 preserved) or new permissions.
+
+- Signed APK: `app/build/outputs/apk/release/BoringLauncher.apk`, **55,609,386 bytes**, SHA-256 `A33B3956B6E84D0D41800EB95A60CA9413A18B3BC257E190B40B50B648574C2C`.
+- `testDebugUnitTest` (**80/80 across 22 suites, 0 failures, 0 skipped**), `:app:lintVitalRelease`, and signed `:app:assembleRelease` passed. Installed in place on Pixel 8 `user 0` (`Success`, `versionCode=50`, `versionName=0.9.31`, `WRITE_SECURE_SETTINGS: granted=true`); owner device/GPay verification pending.

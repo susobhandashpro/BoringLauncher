@@ -32,6 +32,58 @@ class LauncherWorkspaceRepository(private val dao: LauncherDao) {
         return dao.observePlacements(formFactor.name)
     }
 
+    suspend fun getPlacementsSnapshot(formFactor: DeviceFormFactor): List<HomePlacementEntity> {
+        return dao.getPlacements(formFactor.name)
+    }
+
+    suspend fun reflowPlacementsForGrid(formFactor: DeviceFormFactor, grid: GridSpec): Int {
+        val current = dao.getPlacements(formFactor.name)
+        val reflowed = HomePlacementSolver.reflowPlacementsToGrid(current, grid)
+        val currentById = current.associateBy { it.id }
+        val changed = reflowed.filter { next -> currentById[next.id] != next }
+        if (changed.isNotEmpty()) {
+            dao.insertPlacements(changed)
+        }
+        return changed.size
+    }
+
+    suspend fun seedTabletLandscapeFromPortraitIfNeeded(targetGrid: GridSpec): Boolean {
+        val existingLandscape = dao.getPlacements(DeviceFormFactor.TABLET_LANDSCAPE.name)
+        if (existingLandscape.isNotEmpty()) return false
+        val portrait = dao.getPlacements(DeviceFormFactor.TABLET.name)
+        if (portrait.isEmpty()) return false
+        val reflowed = HomePlacementSolver.reflowPlacementsToGrid(portrait, targetGrid)
+        dao.copyScopeSnapshot(
+            sourceFormFactor = DeviceFormFactor.TABLET.name,
+            targetFormFactor = DeviceFormFactor.TABLET_LANDSCAPE.name,
+            transformedSourcePlacements = reflowed
+        )
+        return true
+    }
+
+    suspend fun getAllFoldersSnapshot(): List<FolderEntity> = dao.getAllFolders()
+    suspend fun getAllFolderItemsSnapshot(): List<FolderItemEntity> = dao.getAllFolderItems()
+    suspend fun getAllWidgetStackItemsSnapshot(): List<WidgetStackItemEntity> = dao.getAllWidgetStackItems()
+    suspend fun getAllScribbleNotesSnapshot(): List<ScribbleNoteEntity> = dao.getAllScribbleNotes()
+
+    suspend fun replaceScopePlacementsFromProfile(
+        formFactor: DeviceFormFactor,
+        folders: List<FolderEntity>,
+        folderItems: List<FolderItemEntity>,
+        placements: List<HomePlacementEntity>,
+        scribbleNotes: List<ScribbleNoteEntity>,
+        widgetStackItems: List<WidgetStackItemEntity>
+    ) {
+        dao.replaceScopePlacementsFromProfile(
+            targetFormFactor = formFactor.name,
+            folders = folders,
+            folderItems = folderItems,
+            placements = placements,
+            scribbleNotes = scribbleNotes,
+            widgetStackItems = widgetStackItems
+        )
+    }
+
     fun observeFoldersMap(): Flow<Map<Long, FolderEntity>> {
         return dao.observeFolders().map { list -> list.associateBy { it.id } }
     }

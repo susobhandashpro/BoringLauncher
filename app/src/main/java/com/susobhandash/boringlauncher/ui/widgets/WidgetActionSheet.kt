@@ -105,6 +105,7 @@ fun WidgetActionSheet(
     onStartEdgeResize: () -> Unit,
     onResize: (newSpanCols: Int, newSpanRows: Int) -> Unit,
     onToggleTransparentBackground: (Boolean) -> Unit,
+    onToggleThemedBackground: (Boolean) -> Unit = {},
     onUpdateClockConfig: (ClockWidgetConfig) -> Unit,
     onUpdatePhotoSliderConfig: (PhotoSliderConfig) -> Unit,
     onUpdateScreenTimeConfig: (ScreenTimeWidgetConfig) -> Unit = {},
@@ -863,6 +864,42 @@ fun WidgetActionSheet(
                         onToggleTransparentBackground(it)
                     }
                 )
+            }
+
+            if (placement.itemType == PlacementItemType.APP_WIDGET.name) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable {
+                            haptics.tap()
+                            onToggleThemedBackground(!appearance.useThemedBackground)
+                        }
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Themed Background",
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = "Wrap transparent widget in active Frosted / Material / Minimal / Expressive / Neon surface",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Switch(
+                        checked = appearance.transparentBackground && appearance.useThemedBackground,
+                        onCheckedChange = {
+                            haptics.tap()
+                            onToggleThemedBackground(it)
+                        }
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(8.dp))

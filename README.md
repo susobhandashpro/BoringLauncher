@@ -6,6 +6,7 @@ A **100% offline, privacy-focused Android 14+ (API 34+) launcher** built in Kotl
 
 - **Package:** `com.susobhandash.boringlauncher`
 - **Minimum Android:** Android 14 (API 34) · **Target:** API 36 · **Compile:** API 37
+- **Current Build** — v0.9.31 (Build 50) removes extra 3rd-party widget host padding, fixes blank-after-transparent toggle + adds optional Themed Background for transparent 3rd-party widgets, turns off Status Pill overlays from the Camera Pill QS tile + adds Finance App Readiness diagnostics, adds separate tablet Portrait/Landscape grids & layouts with reflow, and adds saved orientation-scoped Layout Profiles.
 - **Main** — v0.9.30 (Build 49) adds Control Grid, Volume Dial and Ringer. Home folders align with widgets, folder editing stays rectangular, stack dots float over content and Shelf widget titles match the other headings.
 - **Status Pill** — Build 48 joined main in 493d4f0 with dual activities, contextual controls and motion refinements.
 - **Privacy Stance:** Zero `INTERNET` permission, zero analytics/telemetry, zero location permissions.

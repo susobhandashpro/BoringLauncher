@@ -437,6 +437,12 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            val layoutProfileStore = (application as BoringApplication).layoutProfileStore
+            val savedProfiles by layoutProfileStore.profiles.collectAsStateWithLifecycle()
+            LaunchedEffect(layoutProfileStore) {
+                layoutProfileStore.loadIfNeeded()
+            }
+
             val lockManager = (application as BoringApplication).appLockManager
             var pendingPinPrompt by remember { mutableStateOf<PendingPinPrompt?>(null) }
 
@@ -448,16 +454,24 @@ class MainActivity : ComponentActivity() {
                     is PendingPinAction.LaunchNotification -> action.item.packageName
                 }
                 val shouldPause = com.susobhandash.boringlauncher.core.model.ScreenLockPlanner
-                    .shouldAutoPauseAccessibilityForLaunch(
+                    .shouldAutoPauseForProtectedApp(
                         packageName = targetPkg,
                         autoPauseEnabled = preferences.accessibilityAutoPauseEnabled,
                         autoPausePackages = preferences.accessibilityAutoPausePackages,
                         hasWriteSecureSettings = LauncherSystemActions.hasWriteSecureSettings(this@MainActivity),
-                        isAccessibilityActive = LauncherSystemActions.isAccessibilityEnabled(this@MainActivity)
+                        isAccessibilityActive = LauncherSystemActions.isAccessibilityEnabled(this@MainActivity),
+                        isPillEnabled = com.susobhandash.utilities.capsule.CapsuleRuntime.enabled(this@MainActivity)
                     )
                 if (shouldPause && LauncherSystemActions.pauseAccessibilityForProtectedApp(this@MainActivity)) {
                     isAccessibilityEnabled = false
-                    kotlinx.coroutines.delay(120L)
+                    var waitedMs = 0L
+                    while (waitedMs < 500L && LauncherSystemActions.isAccessibilityEnabled(this@MainActivity)) {
+                        kotlinx.coroutines.delay(30L)
+                        waitedMs += 30L
+                    }
+                    if (waitedMs < 120L) {
+                        kotlinx.coroutines.delay(120L - waitedMs)
+                    }
                 }
                 when (action) {
                     is PendingPinAction.LaunchApp -> {
@@ -814,7 +828,10 @@ class MainActivity : ComponentActivity() {
                             scope.launch { preferencesRepository.setShelfCardHidden(cardId, hidden) }
                         },
                         onUpdateGrid = { formFactor, grid ->
-                            scope.launch { preferencesRepository.updateGridSpec(formFactor, grid) }
+                            scope.launch {
+                                preferencesRepository.updateGridSpec(formFactor, grid)
+                                workspaceRepository.reflowPlacementsForGrid(formFactor, grid)
+                            }
                         },
                         onSetDoubleTapToLock = { enabled ->
                             scope.launch { preferencesRepository.setDoubleTapToLock(enabled) }
@@ -887,6 +904,49 @@ class MainActivity : ComponentActivity() {
                         },
                         onSetAccessibilityAutoPausePackages = { packages ->
                             scope.launch { preferencesRepository.setAccessibilityAutoPausePackages(packages) }
+                        },
+                        savedProfiles = savedProfiles,
+                        onSaveLayoutProfile = { name, scopeKey, formFactor, grid, overwriteId ->
+                            scope.launch {
+                                val saved = layoutProfileStore.captureAndSave(
+                                    name = name,
+                                    scope = scopeKey,
+                                    formFactor = formFactor,
+                                    grid = grid,
+                                    prefs = preferences,
+                                    overwriteId = overwriteId
+                                )
+                                val note = if (saved.skippedAppWidgetsCount > 0) {
+                                    " (${saved.skippedAppWidgetsCount} 3rd-party widget(s) skipped)"
+                                } else ""
+                                Toast.makeText(
+                                    this@MainActivity,
+                                    "Saved profile \"${saved.name}\"$note",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        },
+                        onApplyLayoutProfile = { profile, targetFormFactor ->
+                            scope.launch {
+                                layoutProfileStore.applyProfile(profile, targetFormFactor)
+                                val note = if (profile.skippedAppWidgetsCount > 0) {
+                                    " (${profile.skippedAppWidgetsCount} 3rd-party widget(s) not included)"
+                                } else ""
+                                Toast.makeText(
+                                    this@MainActivity,
+                                    "Switched to \"${profile.name}\"$note",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        },
+                        onRenameLayoutProfile = { id, newName ->
+                            scope.launch { layoutProfileStore.renameProfile(id, newName) }
+                        },
+                        onDeleteLayoutProfile = { id ->
+                            scope.launch { layoutProfileStore.deleteProfile(id) }
+                        },
+                        onTabletLandscapeSeeded = {
+                            scope.launch { preferencesRepository.setTabletLandscapeSeeded(true) }
                         },
                         onLaunchApp = { appItem ->
                             requestGatedLaunch(appItem.packageName, appItem.label, PendingPinAction.LaunchApp(appItem))

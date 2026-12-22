@@ -791,3 +791,46 @@ All Home folder presets share the widget margin. Clover and Hexagon use normaliz
 - `app/src/test/java/com/susobhandash/boringlauncher/ui/widgets/ControlGridTest.kt`
 - `docs/NEXT-BUILD-CHECKLIST.md`
 - `docs/PHASE-LOG.md`
+
+## v0.9.31 Build 50 — Widget transparency/themes, Finance readiness, Tablet orientations & Profiles (2026-12-22)
+
+Removes Android's default `AppWidgetHostView` host padding (`setPadding(0, 0, 0, 0)`) on 3rd-party widgets so they align with BoringLauncher's `2.dp` cell margin. Fixes 3rd-party widgets staying blank when toggling `Transparent Background` off by keying `AndroidView` on `(appWidgetId, providerInfo, transparentBackground)`, and adds optional **Themed Background** (`themedBg` in `WidgetAppearanceConfig`) wrapping transparent 3rd-party widgets in `ThemeWidgetSurface` (Frosted, Minimalist, Material, Fluid Expressive, Neon).
+
+Updates `CameraPillTileService` so turning the QS tile OFF also calls `CapsuleRuntime.setEnabled(this, false)`, removing both `TYPE_APPLICATION_OVERLAY` windows (`BoringLauncher activity capsule` and `BoringLauncher status bar observer`). Fixes `pauseAccessibilityForProtectedApp` / `resumeAccessibilityIfPaused` to save/restore prior Accessibility, `accessibility_overlay`, and pill `enabled` states, adds a bounded `500 ms` unbind wait before launching selected finance apps, and adds a live **Finance app readiness** card in Settings (including Developer Options shortcut and Play Store vs. sideloaded labels on other enabled Accessibility services).
+
+Adds independent `DeviceFormFactor.TABLET_LANDSCAPE` grids and layouts (one-time cloned from Portrait with reflow, skipping 3rd-party `APP_WIDGET`s to protect Portrait IDs), removes the hard-coded Landscape row/column clamp, adds `HomePlacementSolver.reflowPlacementsToGrid` on grid changes + defensive render clamping, and persists `tabletLandscapeGrid` in JSON backups. Adds device-local atomic **Layout Profiles** (`LayoutProfileStore`, `filesDir/layout_profiles/profiles.json`) supporting multiple named profiles per orientation with Settings management and Home page quick-switching. No Room schema change (v8 preserved), no new permissions, and no `INTERNET`/location access.
+
+- Signed APK: `app/build/outputs/apk/release/BoringLauncher.apk`, **55,609,386 bytes**, SHA-256 `A33B3956B6E84D0D41800EB95A60CA9413A18B3BC257E190B40B50B648574C2C`.
+- Verified: `testDebugUnitTest` (**80/80 tests across 22 suites, 0 failures, 0 skipped**), `:app:lintVitalRelease`, and signed `:app:assembleRelease` passed.
+- Installed in place on Pixel 8 (`user 0`, `adb install --user 0 -r`, `Success`); verified `versionCode=50`, `versionName=0.9.31`, and `WRITE_SECURE_SETTINGS: granted=true` preserved. Owner GPay / widget / tablet / profile checks pending.
+
+### Changed files
+
+- `PROJECT.md`
+- `README.md`
+- `app/build.gradle.kts`
+- `app/src/main/java/com/susobhandash/boringlauncher/BoringApplication.kt`
+- `app/src/main/java/com/susobhandash/boringlauncher/MainActivity.kt`
+- `app/src/main/java/com/susobhandash/boringlauncher/core/model/DeviceProfile.kt`
+- `app/src/main/java/com/susobhandash/boringlauncher/core/model/HomePlacementSolver.kt`
+- `app/src/main/java/com/susobhandash/boringlauncher/core/model/LayoutProfileModels.kt`
+- `app/src/main/java/com/susobhandash/boringlauncher/core/model/ScreenLockPlanner.kt`
+- `app/src/main/java/com/susobhandash/boringlauncher/data/backup/LauncherBackupManager.kt`
+- `app/src/main/java/com/susobhandash/boringlauncher/data/backup/LayoutProfileStore.kt`
+- `app/src/main/java/com/susobhandash/boringlauncher/data/db/LauncherDao.kt`
+- `app/src/main/java/com/susobhandash/boringlauncher/data/preferences/LauncherPreferencesRepository.kt`
+- `app/src/main/java/com/susobhandash/boringlauncher/data/widgets/LauncherWidgetHost.kt`
+- `app/src/main/java/com/susobhandash/boringlauncher/data/workspace/LauncherWorkspaceRepository.kt`
+- `app/src/main/java/com/susobhandash/boringlauncher/system/BoringAccessibilityService.kt`
+- `app/src/main/java/com/susobhandash/boringlauncher/system/CameraPillTileService.kt`
+- `app/src/main/java/com/susobhandash/boringlauncher/ui/home/HomeShellScreen.kt`
+- `app/src/main/java/com/susobhandash/boringlauncher/ui/settings/LauncherSettingsSheet.kt`
+- `app/src/main/java/com/susobhandash/boringlauncher/ui/settings/LayoutProfilesSection.kt`
+- `app/src/main/java/com/susobhandash/boringlauncher/ui/settings/UtilitySettings.kt`
+- `app/src/main/java/com/susobhandash/boringlauncher/ui/widgets/ClockWidgetFaces.kt`
+- `app/src/main/java/com/susobhandash/boringlauncher/ui/widgets/HostedAppWidgetCard.kt`
+- `app/src/main/java/com/susobhandash/boringlauncher/ui/widgets/WidgetActionSheet.kt`
+- `app/src/main/java/com/susobhandash/boringlauncher/ui/widgets/WidgetStackCard.kt`
+- `app/src/test/java/com/susobhandash/boringlauncher/core/model/Build50CoreTest.kt`
+- `docs/NEXT-BUILD-CHECKLIST.md`
+- `docs/PHASE-LOG.md`

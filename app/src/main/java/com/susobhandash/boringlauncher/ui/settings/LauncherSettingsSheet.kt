@@ -151,6 +151,7 @@ private enum class SettingsSection {
     THEME,
     WALLPAPER,
     GRID_GESTURES,
+    PROFILES,
     AUTO_RULES,
     APP_LOCK,
     BACKUP_RESTORE,
@@ -223,6 +224,13 @@ fun LauncherSettingsSheet(
     onUpdateAutoMinimalRules: (List<AutoMinimalRule>) -> Unit,
     onSetAccessibilityAutoPauseEnabled: (Boolean) -> Unit = {},
     onSetAccessibilityAutoPausePackages: (Set<String>) -> Unit = {},
+    activeProfileScope: com.susobhandash.boringlauncher.core.model.LayoutProfileScope =
+        com.susobhandash.boringlauncher.core.model.LayoutProfileScope.PHONE_PORTRAIT,
+    savedProfiles: List<com.susobhandash.boringlauncher.core.model.LayoutProfile> = emptyList(),
+    onSaveLayoutProfile: (String, com.susobhandash.boringlauncher.core.model.LayoutProfileScope, String?) -> Unit = { _, _, _ -> },
+    onApplyLayoutProfile: (com.susobhandash.boringlauncher.core.model.LayoutProfile) -> Unit = {},
+    onRenameLayoutProfile: (String, String) -> Unit = { _, _ -> },
+    onDeleteLayoutProfile: (String) -> Unit = {},
     onVerifyAppLockPin: suspend (String) -> Boolean,
     onSetAppLockPin: suspend (String) -> Boolean,
     onClearAppLockPin: suspend () -> Unit,
@@ -280,6 +288,7 @@ fun LauncherSettingsSheet(
                 SettingsSection.THEME -> "Surface Aesthetic"
                 SettingsSection.WALLPAPER -> "Wallpaper"
                 SettingsSection.GRID_GESTURES -> "Home, Shelf & Gestures"
+                SettingsSection.PROFILES -> "Layout Profiles"
                 SettingsSection.AUTO_RULES -> "Minimal Auto-Rules"
                 SettingsSection.APP_LOCK -> "App Lock"
                 SettingsSection.BACKUP_RESTORE -> "Backup & Restore"
@@ -308,11 +317,7 @@ fun LauncherSettingsSheet(
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        text = if (formFactor == DeviceFormFactor.TABLET) {
-                            "Tablet profile • ${storedGrid.dockCapacity}-icon dock"
-                        } else {
-                            "Phone profile • ${storedGrid.dockCapacity}-icon dock"
-                        },
+                        text = "${formFactor.displayName} • ${storedGrid.columns}×${storedGrid.rows} • ${storedGrid.dockCapacity}-icon dock",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -624,7 +629,7 @@ fun LauncherSettingsSheet(
                 "${preferences.dockStyle.displayName} • ${storedGrid.dockCapacity} slots • ${preferences.dockBackground.displayName}"
             }
             val maxDock = DeviceProfileDefaults.maxDockFor(formFactor)
-            val minDock = if (formFactor == DeviceFormFactor.TABLET) 4 else 3
+            val minDock = if (formFactor.isTablet) 4 else 3
             if (expandedSection == null || expandedSection == SettingsSection.DOCK) {
             SettingsAccordionCard(
                 title = "Dock",
@@ -1282,7 +1287,7 @@ fun LauncherSettingsSheet(
             if (expandedSection == null || expandedSection == SettingsSection.GRID_GESTURES) {
             SettingsAccordionCard(
                 title = "Grid & Gestures",
-                summary = "${storedGrid.columns}×${storedGrid.rows} • ${storedGrid.pageCount} pages • ${if (isDeviceAdminActive || isAccessibilityEnabled) "Lock active" else "Setup lock"}",
+                summary = "${formFactor.displayName} • ${storedGrid.columns}×${storedGrid.rows} • ${storedGrid.pageCount} pages",
                 icon = Icons.Outlined.GridView,
                 expanded = expandedSection == SettingsSection.GRID_GESTURES,
                 cardBorder = tokens.cardBorder,
@@ -1679,6 +1684,29 @@ fun LauncherSettingsSheet(
                         autoPausePackages = preferences.accessibilityAutoPausePackages,
                         onSetAutoPauseEnabled = onSetAccessibilityAutoPauseEnabled,
                         onSetAutoPausePackages = onSetAccessibilityAutoPausePackages
+                    )
+                }
+            }
+
+            // Layout Profiles
+            if (expandedSection == null || expandedSection == SettingsSection.PROFILES) {
+                SettingsAccordionCard(
+                    title = "Layout Profiles",
+                    summary = "${savedProfiles.size} saved • ${activeProfileScope.displayName}",
+                    icon = Icons.Outlined.ViewCarousel,
+                    expanded = expandedSection == SettingsSection.PROFILES,
+                    cardBorder = tokens.cardBorder,
+                    onToggle = { toggleSection(SettingsSection.PROFILES) }
+                ) {
+                    LayoutProfilesSection(
+                        formFactor = formFactor,
+                        activeScope = activeProfileScope,
+                        activeGrid = storedGrid,
+                        savedProfiles = savedProfiles,
+                        onSaveProfile = onSaveLayoutProfile,
+                        onApplyProfile = onApplyLayoutProfile,
+                        onRenameProfile = onRenameLayoutProfile,
+                        onDeleteProfile = onDeleteLayoutProfile
                     )
                 }
             }

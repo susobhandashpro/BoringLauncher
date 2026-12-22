@@ -1,11 +1,25 @@
 package com.susobhandash.boringlauncher.core.model
 
 /**
- * Form factor classification used to keep phone and tablet layouts independent.
+ * Form factor & tablet orientation profile used to keep phone, tablet portrait, and tablet landscape layouts independent.
  */
 enum class DeviceFormFactor {
     PHONE,
-    TABLET
+    TABLET,
+    TABLET_LANDSCAPE;
+
+    val isTablet: Boolean
+        get() = this == TABLET || this == TABLET_LANDSCAPE
+
+    val isLandscape: Boolean
+        get() = this == TABLET_LANDSCAPE
+
+    val displayName: String
+        get() = when (this) {
+            PHONE -> "Phone"
+            TABLET -> "Tablet Portrait"
+            TABLET_LANDSCAPE -> "Tablet Landscape"
+        }
 }
 
 /**
@@ -71,6 +85,12 @@ object DeviceProfileDefaults {
         dockCapacity = GridSpec.TABLET_DOCK_CAPACITY
     )
 
+    val defaultTabletLandscapeGrid = GridSpec(
+        columns = 7,
+        rows = 5,
+        dockCapacity = GridSpec.TABLET_DOCK_CAPACITY
+    )
+
     fun resolveFormFactor(smallestScreenWidthDp: Int): DeviceFormFactor {
         return if (smallestScreenWidthDp >= TABLET_SMALLEST_WIDTH_DP) {
             DeviceFormFactor.TABLET
@@ -79,23 +99,38 @@ object DeviceProfileDefaults {
         }
     }
 
+    fun resolveLayoutProfile(
+        smallestScreenWidthDp: Int,
+        isLandscape: Boolean
+    ): DeviceFormFactor {
+        return if (smallestScreenWidthDp >= TABLET_SMALLEST_WIDTH_DP) {
+            if (isLandscape) DeviceFormFactor.TABLET_LANDSCAPE else DeviceFormFactor.TABLET
+        } else {
+            DeviceFormFactor.PHONE
+        }
+    }
+
     fun maxRowsFor(formFactor: DeviceFormFactor): Int = when (formFactor) {
         DeviceFormFactor.PHONE -> GridSpec.MAX_PHONE_ROWS
-        DeviceFormFactor.TABLET -> GridSpec.MAX_TABLET_ROWS
+        DeviceFormFactor.TABLET,
+        DeviceFormFactor.TABLET_LANDSCAPE -> GridSpec.MAX_TABLET_ROWS
     }
 
     fun maxColumnsFor(formFactor: DeviceFormFactor): Int = when (formFactor) {
         DeviceFormFactor.PHONE -> 8
-        DeviceFormFactor.TABLET -> GridSpec.MAX_GRID_COLUMNS
+        DeviceFormFactor.TABLET,
+        DeviceFormFactor.TABLET_LANDSCAPE -> GridSpec.MAX_GRID_COLUMNS
     }
 
     fun defaultGridFor(formFactor: DeviceFormFactor): GridSpec = when (formFactor) {
         DeviceFormFactor.PHONE -> defaultPhoneGrid
         DeviceFormFactor.TABLET -> defaultTabletGrid
+        DeviceFormFactor.TABLET_LANDSCAPE -> defaultTabletLandscapeGrid
     }
 
     fun maxDockFor(formFactor: DeviceFormFactor): Int = when (formFactor) {
         DeviceFormFactor.PHONE -> GridSpec.MAX_PHONE_DOCK
-        DeviceFormFactor.TABLET -> GridSpec.MAX_TABLET_DOCK
+        DeviceFormFactor.TABLET,
+        DeviceFormFactor.TABLET_LANDSCAPE -> GridSpec.MAX_TABLET_DOCK
     }
 }

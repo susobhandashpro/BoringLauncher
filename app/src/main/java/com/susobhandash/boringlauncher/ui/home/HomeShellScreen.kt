@@ -408,6 +408,12 @@ fun HomeShellScreen(
     onUpdateAutoMinimalRules: (List<AutoMinimalRule>) -> Unit,
     onSetAccessibilityAutoPauseEnabled: (Boolean) -> Unit = {},
     onSetAccessibilityAutoPausePackages: (Set<String>) -> Unit = {},
+    savedProfiles: List<com.susobhandash.boringlauncher.core.model.LayoutProfile> = emptyList(),
+    onSaveLayoutProfile: (String, com.susobhandash.boringlauncher.core.model.LayoutProfileScope, DeviceFormFactor, GridSpec, String?) -> Unit = { _, _, _, _, _ -> },
+    onApplyLayoutProfile: (com.susobhandash.boringlauncher.core.model.LayoutProfile, DeviceFormFactor) -> Unit = { _, _ -> },
+    onRenameLayoutProfile: (String, String) -> Unit = { _, _ -> },
+    onDeleteLayoutProfile: (String) -> Unit = {},
+    onTabletLandscapeSeeded: () -> Unit = {},
     onLaunchApp: (InstalledApp) -> Unit,
     onLaunchPinnedShortcut: (String, String, Long) -> Unit,
     onLaunchAppShortcut: (AppShortcutItem) -> Unit,
@@ -421,16 +427,19 @@ fun HomeShellScreen(
 ) {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
-    val formFactor = remember(configuration.smallestScreenWidthDp) {
-        DeviceProfileDefaults.resolveFormFactor(configuration.smallestScreenWidthDp)
-    }
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val formFactor = remember(configuration.smallestScreenWidthDp, isLandscape) {
+        DeviceProfileDefaults.resolveLayoutProfile(configuration.smallestScreenWidthDp, isLandscape)
+    }
+    val activeProfileScope = remember(formFactor, isLandscape) {
+        com.susobhandash.boringlauncher.core.model.LayoutProfileScope.resolve(formFactor, isLandscape)
+    }
     val storedGrid = preferences.gridFor(formFactor)
-    val activeGrid = remember(storedGrid, formFactor, isLandscape) {
-        if (formFactor == DeviceFormFactor.TABLET && isLandscape) {
-            storedGrid.copy(columns = maxOf(storedGrid.columns, 7), rows = minOf(storedGrid.rows, 8))
-        } else {
-            storedGrid
+    val activeGrid = storedGrid
+    LaunchedEffect(formFactor, preferences.tabletLandscapeSeeded) {
+        if (formFactor == DeviceFormFactor.TABLET_LANDSCAPE && !preferences.tabletLandscapeSeeded) {
+            workspaceRepository.seedTabletLandscapeFromPortraitIfNeeded(activeGrid)
+            onTabletLandscapeSeeded()
         }
     }
 
@@ -1387,14 +1396,14 @@ fun HomeShellScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
-                .widthIn(max = if (formFactor == DeviceFormFactor.TABLET) 1080.dp else 560.dp)
+                .widthIn(max = if (formFactor.isTablet) 1080.dp else 560.dp)
                 .align(Alignment.Center)
                 .graphicsLayer { translationY = -searchImeShiftPx }
                 .then(
                     if (homeBlurDp > 0.5.dp) Modifier.blur(homeBlurDp * overlayPresence) else Modifier
                 )
                 .padding(
-                    horizontal = if (formFactor == DeviceFormFactor.TABLET) 28.dp else 16.dp,
+                    horizontal = if (formFactor.isTablet) 28.dp else 16.dp,
                     vertical = 6.dp
                 ),
             verticalArrangement = Arrangement.SpaceBetween,
@@ -1839,6 +1848,19 @@ fun HomeShellScreen(
                                     DropdownMenuItem(text = { Text("Launcher settings") }, onClick = {
                                         showHomePageMenu = false; showSettings = true
                                     })
+                                    val matchingQuickProfiles = savedProfiles.filter { it.scope.matchesFormFactor(formFactor) }
+                                    if (matchingQuickProfiles.isNotEmpty()) {
+                                        androidx.compose.material3.HorizontalDivider()
+                                        matchingQuickProfiles.take(6).forEach { profile ->
+                                            DropdownMenuItem(
+                                                text = { Text("Profile: ${profile.name}") },
+                                                onClick = {
+                                                    showHomePageMenu = false
+                                                    onApplyLayoutProfile(profile, formFactor)
+                                                }
+                                            )
+                                        }
+                                    }
                                 }
                             }
                             val drawerPillInteraction = remember { MutableInteractionSource() }
@@ -2304,6 +2326,16 @@ fun HomeShellScreen(
                 onUpdateAutoMinimalRules = onUpdateAutoMinimalRules,
                 onSetAccessibilityAutoPauseEnabled = onSetAccessibilityAutoPauseEnabled,
                 onSetAccessibilityAutoPausePackages = onSetAccessibilityAutoPausePackages,
+                activeProfileScope = activeProfileScope,
+                savedProfiles = savedProfiles,
+                onSaveLayoutProfile = { name, scopeKey, overwriteId ->
+                    onSaveLayoutProfile(name, scopeKey, formFactor, activeGrid, overwriteId)
+                },
+                onApplyLayoutProfile = { profile ->
+                    onApplyLayoutProfile(profile, formFactor)
+                },
+                onRenameLayoutProfile = onRenameLayoutProfile,
+                onDeleteLayoutProfile = onDeleteLayoutProfile,
                 onVerifyAppLockPin = onVerifyAppLockPin,
                 onSetAppLockPin = onSetAppLockPin,
                 onClearAppLockPin = onClearAppLockPin,
@@ -2570,6 +2602,15 @@ fun HomeShellScreen(
                         val updatedJson = WidgetAppearanceConfig.withTransparentBackground(
                             raw = livePlacement.widgetConfigJson,
                             transparent = transparent
+                        )
+                        workspaceRepository.updateWidgetConfig(livePlacement.id, updatedJson)
+                    }
+                },
+                onToggleThemedBackground = { themed ->
+                    scope.launch {
+                        val updatedJson = WidgetAppearanceConfig.withThemedBackground(
+                            raw = livePlacement.widgetConfigJson,
+                            themed = themed
                         )
                         workspaceRepository.updateWidgetConfig(livePlacement.id, updatedJson)
                     }
@@ -3427,10 +3468,12 @@ private fun HomeGridPage(
         for (placement in pagePlacements) {
             val spanCols = placement.spanCols.coerceIn(1, grid.columns)
             val spanRows = placement.spanRows.coerceIn(1, grid.rows)
+            val clampedCol = placement.column.coerceIn(0, (grid.columns - spanCols).coerceAtLeast(0))
+            val clampedRow = placement.row.coerceIn(0, (grid.rows - spanRows).coerceAtLeast(0))
             val itemWidth = cellWidth * spanCols + colGap * (spanCols - 1)
             val itemHeight = cellHeight * spanRows + rowGap * (spanRows - 1)
             val itemModifier = Modifier
-                .offset(x = (cellWidth + colGap) * placement.column, y = (cellHeight + rowGap) * placement.row)
+                .offset(x = (cellWidth + colGap) * clampedCol, y = (cellHeight + rowGap) * clampedRow)
                 .size(width = itemWidth, height = itemHeight)
             val isMoveSource = movingPlacement?.id == placement.id
             val isDraggingThis = activeDragPlacementId == placement.id
@@ -3557,6 +3600,7 @@ private fun HomeGridPage(
                             isMoveSource = isMoveSource,
                             dragAndMenuEnabled = !inMoveMode && !isResizingThis,
                             transparentBackground = widgetAppearance.transparentBackground,
+                            useThemedBackground = widgetAppearance.useThemedBackground,
                             onHoldArmed = onHoldArmed,
                             onHoldStart = { onHoldStartWidget(placement) },
                             onHoldEndWithoutDrag = onHoldEndWithoutDrag,
@@ -4210,8 +4254,8 @@ private fun AdaptiveDockBar(
     val dockIsLightGlass = dockFrostedState?.plan?.polarity == FrostedGlassPolarity.LIGHT_GLASS
     val dockUseLightAccents = dockFrostedState != null && dockIsLightGlass && BoringThemeTokens.isDarkTheme
     val dockHorizontalPadding = when {
-        formFactor == DeviceFormFactor.TABLET && dockCapacity >= 10 -> 10.dp
-        formFactor == DeviceFormFactor.TABLET -> 16.dp
+        formFactor.isTablet && dockCapacity >= 10 -> 10.dp
+        formFactor.isTablet -> 16.dp
         dockCapacity >= 7 -> 8.dp
         else -> 12.dp
     }
@@ -4332,14 +4376,14 @@ private fun AdaptiveDockBar(
         else -> 8.dp
     }
     val maxDockWidth = when {
-        formFactor == DeviceFormFactor.TABLET -> if (dockCapacity >= 9) 960.dp else 780.dp
+        formFactor.isTablet -> if (dockCapacity >= 9) 960.dp else 780.dp
         dockStyle == DockStylePreset.EDGE_SHELF -> 560.dp
         dockCapacity >= 7 -> 520.dp
         else -> 460.dp
     }
     val iconSize = when {
         formFactor == DeviceFormFactor.PHONE && dockCapacity >= 7 -> if (dockShowLabels) 32.dp else 36.dp
-        formFactor == DeviceFormFactor.TABLET && dockCapacity >= 10 -> if (dockShowLabels) 34.dp else 40.dp
+        formFactor.isTablet && dockCapacity >= 10 -> if (dockShowLabels) 34.dp else 40.dp
         else -> if (dockShowLabels) 38.dp else 44.dp
     }
 

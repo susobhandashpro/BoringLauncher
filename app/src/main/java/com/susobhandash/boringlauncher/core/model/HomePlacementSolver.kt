@@ -124,4 +124,77 @@ object HomePlacementSolver {
         }
         return null
     }
+
+    /**
+     * Ensures every HOME placement fits within [grid] bounds without overlapping another item.
+     * Items already in bounds keep their exact coordinates; out-of-bounds items are clamped first
+     * and, if that collides, moved to the next free slot (same page preferred).
+     */
+    fun reflowPlacementsToGrid(
+        placements: List<HomePlacementEntity>,
+        grid: GridSpec
+    ): List<HomePlacementEntity> {
+        val homeItems = placements
+            .filter { it.container == PlacementContainer.HOME.name }
+            .sortedWith(
+                compareBy<HomePlacementEntity> { it.pageIndex }
+                    .thenBy { it.row }
+                    .thenBy { it.column }
+                    .thenBy { it.id }
+            )
+        val nonHome = placements.filter { it.container != PlacementContainer.HOME.name }
+
+        val placed = mutableListOf<HomePlacementEntity>()
+        val deferred = mutableListOf<HomePlacementEntity>()
+        for (item in homeItems) {
+            val fits = item.pageIndex in 0 until grid.pageCount &&
+                item.spanCols in 1..grid.columns &&
+                item.spanRows in 1..grid.rows &&
+                item.column >= 0 &&
+                item.row >= 0 &&
+                item.column + item.spanCols <= grid.columns &&
+                item.row + item.spanRows <= grid.rows
+            if (fits && canPlaceWithSpan(
+                    placements = placed,
+                    grid = grid,
+                    pageIndex = item.pageIndex,
+                    column = item.column,
+                    row = item.row,
+                    spanCols = item.spanCols,
+                    spanRows = item.spanRows
+                )
+            ) {
+                placed += item
+            } else {
+                deferred += item
+            }
+        }
+
+        for (item in deferred) {
+            val spanCols = item.spanCols.coerceIn(1, grid.columns)
+            val spanRows = item.spanRows.coerceIn(1, grid.rows)
+            val page = item.pageIndex.coerceIn(0, grid.pageCount - 1)
+            val col = item.column.coerceIn(0, (grid.columns - spanCols).coerceAtLeast(0))
+            val row = item.row.coerceIn(0, (grid.rows - spanRows).coerceAtLeast(0))
+
+            if (canPlaceWithSpan(placed, grid, page, col, row, spanCols, spanRows)) {
+                placed += item.copy(pageIndex = page, column = col, row = row, spanCols = spanCols, spanRows = spanRows)
+            } else {
+                val fallback = findNextFreeHomeSlotWithSpan(placed, grid, spanCols, spanRows, preferredPage = page)
+                if (fallback != null) {
+                    placed += item.copy(
+                        pageIndex = fallback.pageIndex,
+                        column = fallback.column,
+                        row = fallback.row,
+                        spanCols = spanCols,
+                        spanRows = spanRows
+                    )
+                } else {
+                    placed += item.copy(pageIndex = page, column = col, row = row, spanCols = spanCols, spanRows = spanRows)
+                }
+            }
+        }
+
+        return nonHome + placed
+    }
 }

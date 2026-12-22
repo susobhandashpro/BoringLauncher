@@ -55,6 +55,8 @@ data class LauncherPreferences(
     val surfaceStyle: SurfaceStyle = SurfaceStyle.MINIMALIST,
     val phoneGrid: GridSpec = DeviceProfileDefaults.defaultPhoneGrid,
     val tabletGrid: GridSpec = DeviceProfileDefaults.defaultTabletGrid,
+    val tabletLandscapeGrid: GridSpec = DeviceProfileDefaults.defaultTabletLandscapeGrid,
+    val tabletLandscapeSeeded: Boolean = false,
     val doubleTapToLockEnabled: Boolean = true,
     val swipeDownNotificationsEnabled: Boolean = true,
     val iconPackPackage: String? = null,
@@ -111,6 +113,7 @@ data class LauncherPreferences(
     fun gridFor(formFactor: DeviceFormFactor): GridSpec = when (formFactor) {
         DeviceFormFactor.PHONE -> phoneGrid
         DeviceFormFactor.TABLET -> tabletGrid
+        DeviceFormFactor.TABLET_LANDSCAPE -> tabletLandscapeGrid
     }
 }
 
@@ -136,6 +139,13 @@ class LauncherPreferencesRepository(private val context: Context) {
             rows = prefs[KEY_TABLET_ROWS] ?: DeviceProfileDefaults.defaultTabletGrid.rows,
             dockCapacity = prefs[KEY_TABLET_DOCK] ?: GridSpec.TABLET_DOCK_CAPACITY,
             pageCount = prefs[KEY_TABLET_PAGES] ?: GridSpec.DEFAULT_PAGE_COUNT
+        )
+
+        val tabletLandscapeGrid = GridSpec(
+            columns = prefs[KEY_TABLET_LAND_COLUMNS] ?: maxOf(tabletGrid.columns, DeviceProfileDefaults.defaultTabletLandscapeGrid.columns),
+            rows = prefs[KEY_TABLET_LAND_ROWS] ?: minOf(tabletGrid.rows, 8),
+            dockCapacity = prefs[KEY_TABLET_LAND_DOCK] ?: tabletGrid.dockCapacity,
+            pageCount = prefs[KEY_TABLET_LAND_PAGES] ?: tabletGrid.pageCount
         )
 
         val iconShape = prefs[KEY_ICON_SHAPE]
@@ -217,6 +227,8 @@ class LauncherPreferencesRepository(private val context: Context) {
             compactDrawerLabels = prefs[KEY_COMPACT_DRAWER_LABELS] ?: false,
             phoneGrid = phoneGrid,
             tabletGrid = tabletGrid,
+            tabletLandscapeGrid = tabletLandscapeGrid,
+            tabletLandscapeSeeded = prefs[KEY_TABLET_LAND_SEEDED] ?: false,
             doubleTapToLockEnabled = prefs[KEY_DOUBLE_TAP_LOCK] ?: true,
             swipeDownNotificationsEnabled = prefs[KEY_SWIPE_DOWN_NOTIFS] ?: true,
             iconPackPackage = prefs[KEY_ICON_PACK]?.takeIf { it.isNotBlank() },
@@ -831,7 +843,93 @@ class LauncherPreferencesRepository(private val context: Context) {
                     prefs[KEY_TABLET_DOCK] = grid.dockCapacity
                     prefs[KEY_TABLET_PAGES] = grid.pageCount
                 }
+                DeviceFormFactor.TABLET_LANDSCAPE -> {
+                    prefs[KEY_TABLET_LAND_COLUMNS] = grid.columns
+                    prefs[KEY_TABLET_LAND_ROWS] = grid.rows
+                    prefs[KEY_TABLET_LAND_DOCK] = grid.dockCapacity
+                    prefs[KEY_TABLET_LAND_PAGES] = grid.pageCount
+                    prefs[KEY_TABLET_LAND_SEEDED] = true
+                }
             }
+        }
+    }
+
+    suspend fun setTabletLandscapeSeeded(seeded: Boolean = true) {
+        context.launcherDataStore.edit { prefs ->
+            prefs[KEY_TABLET_LAND_SEEDED] = seeded
+        }
+    }
+
+    suspend fun applyProfileStyleAndGrid(
+        formFactor: DeviceFormFactor,
+        grid: GridSpec,
+        surfaceStyle: SurfaceStyle,
+        iconShape: IconShapePreset,
+        iconScale: Float,
+        drawerIconScale: Float,
+        iconPackPackage: String?,
+        useSeparateDrawerIconPack: Boolean,
+        drawerIconPackPackage: String?,
+        themedIconsEnabled: Boolean,
+        fontPreset: FontFamilyPreset,
+        customFontName: String?,
+        fontScale: Float,
+        showHomeLabels: Boolean,
+        neonPrimaryArgb: Long,
+        dockEnabled: Boolean,
+        dockStyle: DockStylePreset,
+        dockBackground: DockBackgroundPreset,
+        dockOpacity: Float,
+        dockCorners: DockCornerPreset,
+        dockShowLabels: Boolean,
+        wallpaperScrimAlpha: Float,
+        wallpaperBlurDp: Float,
+        adaptiveSmokedFrost: Boolean
+    ) {
+        context.launcherDataStore.edit { prefs ->
+            when (formFactor) {
+                DeviceFormFactor.PHONE -> {
+                    prefs[KEY_PHONE_COLUMNS] = grid.columns
+                    prefs[KEY_PHONE_ROWS] = grid.rows
+                    prefs[KEY_PHONE_DOCK] = grid.dockCapacity
+                    prefs[KEY_PHONE_PAGES] = grid.pageCount
+                }
+                DeviceFormFactor.TABLET -> {
+                    prefs[KEY_TABLET_COLUMNS] = grid.columns
+                    prefs[KEY_TABLET_ROWS] = grid.rows
+                    prefs[KEY_TABLET_DOCK] = grid.dockCapacity
+                    prefs[KEY_TABLET_PAGES] = grid.pageCount
+                }
+                DeviceFormFactor.TABLET_LANDSCAPE -> {
+                    prefs[KEY_TABLET_LAND_COLUMNS] = grid.columns
+                    prefs[KEY_TABLET_LAND_ROWS] = grid.rows
+                    prefs[KEY_TABLET_LAND_DOCK] = grid.dockCapacity
+                    prefs[KEY_TABLET_LAND_PAGES] = grid.pageCount
+                    prefs[KEY_TABLET_LAND_SEEDED] = true
+                }
+            }
+            prefs[KEY_SURFACE_STYLE] = surfaceStyle.name
+            prefs[KEY_ICON_SHAPE] = iconShape.name
+            prefs[KEY_ICON_SCALE] = iconScale.coerceIn(0.75f, 1.25f)
+            prefs[KEY_DRAWER_ICON_SCALE] = drawerIconScale.coerceIn(0.75f, 1.25f)
+            if (iconPackPackage.isNullOrBlank()) prefs.remove(KEY_ICON_PACK) else prefs[KEY_ICON_PACK] = iconPackPackage
+            prefs[KEY_SEPARATE_DRAWER_ICON_PACK] = useSeparateDrawerIconPack
+            if (drawerIconPackPackage.isNullOrBlank()) prefs.remove(KEY_DRAWER_ICON_PACK) else prefs[KEY_DRAWER_ICON_PACK] = drawerIconPackPackage
+            prefs[KEY_THEMED_ICONS] = themedIconsEnabled
+            prefs[KEY_FONT_PRESET] = fontPreset.name
+            if (customFontName.isNullOrBlank()) prefs.remove(KEY_CUSTOM_FONT_NAME) else prefs[KEY_CUSTOM_FONT_NAME] = customFontName
+            prefs[KEY_FONT_SCALE] = fontScale.coerceIn(0.85f, 1.25f)
+            prefs[KEY_SHOW_HOME_LABELS] = showHomeLabels
+            prefs[KEY_NEON_PRIMARY_ARGB] = neonPrimaryArgb
+            prefs[KEY_DOCK_ENABLED] = dockEnabled
+            prefs[KEY_DOCK_STYLE] = dockStyle.name
+            prefs[KEY_DOCK_BG] = dockBackground.name
+            prefs[KEY_DOCK_OPACITY] = dockOpacity.coerceIn(0.20f, 0.98f)
+            prefs[KEY_DOCK_CORNERS] = dockCorners.name
+            prefs[KEY_DOCK_SHOW_LABELS] = dockShowLabels
+            prefs[KEY_WALLPAPER_SCRIM] = wallpaperScrimAlpha.coerceIn(0.0f, 0.55f)
+            prefs[KEY_WALLPAPER_BLUR_DP] = wallpaperBlurDp.coerceIn(0.0f, 25.0f)
+            prefs[KEY_ADAPTIVE_SMOKED_FROST] = adaptiveSmokedFrost
         }
     }
 
@@ -858,6 +956,11 @@ class LauncherPreferencesRepository(private val context: Context) {
             prefs[KEY_TABLET_ROWS] = restored.tabletGrid.rows
             prefs[KEY_TABLET_DOCK] = restored.tabletGrid.dockCapacity
             prefs[KEY_TABLET_PAGES] = restored.tabletGrid.pageCount
+            prefs[KEY_TABLET_LAND_COLUMNS] = restored.tabletLandscapeGrid.columns
+            prefs[KEY_TABLET_LAND_ROWS] = restored.tabletLandscapeGrid.rows
+            prefs[KEY_TABLET_LAND_DOCK] = restored.tabletLandscapeGrid.dockCapacity
+            prefs[KEY_TABLET_LAND_PAGES] = restored.tabletLandscapeGrid.pageCount
+            prefs[KEY_TABLET_LAND_SEEDED] = restored.tabletLandscapeSeeded
             prefs[KEY_DOUBLE_TAP_LOCK] = restored.doubleTapToLockEnabled
             prefs[KEY_SWIPE_DOWN_NOTIFS] = restored.swipeDownNotificationsEnabled
             restored.iconPackPackage?.let { prefs[KEY_ICON_PACK] = it }
@@ -950,6 +1053,11 @@ class LauncherPreferencesRepository(private val context: Context) {
         private val KEY_TABLET_ROWS = intPreferencesKey("tablet_rows")
         private val KEY_TABLET_DOCK = intPreferencesKey("tablet_dock_capacity")
         private val KEY_TABLET_PAGES = intPreferencesKey("tablet_pages")
+        private val KEY_TABLET_LAND_COLUMNS = intPreferencesKey("tablet_land_columns")
+        private val KEY_TABLET_LAND_ROWS = intPreferencesKey("tablet_land_rows")
+        private val KEY_TABLET_LAND_DOCK = intPreferencesKey("tablet_land_dock_capacity")
+        private val KEY_TABLET_LAND_PAGES = intPreferencesKey("tablet_land_pages")
+        private val KEY_TABLET_LAND_SEEDED = booleanPreferencesKey("tablet_land_seeded")
         private val KEY_DOUBLE_TAP_LOCK = booleanPreferencesKey("double_tap_lock")
         private val KEY_SWIPE_DOWN_NOTIFS = booleanPreferencesKey("swipe_down_notifications")
         private val KEY_ICON_PACK = stringPreferencesKey("icon_pack_package")

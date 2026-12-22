@@ -56,6 +56,7 @@ fun UtilitySettings(
     var message by remember { mutableStateOf<String?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
     var showAutoPausePicker by remember { mutableStateOf(false) }
+    var financeReadiness by remember { mutableStateOf(LauncherSystemActions.inspectFinanceReadiness(context)) }
     val prefs = remember { CapsuleRuntime.prefs(context) }
     val hostRevision by CapsuleRuntime.hostRevision.collectAsState()
     var hasWriteSecure by remember { mutableStateOf(LauncherSystemActions.hasWriteSecureSettings(context)) }
@@ -85,6 +86,7 @@ fun UtilitySettings(
                 cameraInteraction = prefs.getBoolean("accessibility_overlay", false)
                 expandedStyle = CapsuleRuntime.expandedStyle(context)
                 showActivityRing = CapsuleRuntime.showActivityRing(context)
+                financeReadiness = LauncherSystemActions.inspectFinanceReadiness(context)
                 CapsuleRuntime.start(context)
             }
         }
@@ -187,6 +189,7 @@ fun UtilitySettings(
         } else {
             pill = value
             CapsuleRuntime.setEnabled(context, value)
+            financeReadiness = LauncherSystemActions.inspectFinanceReadiness(context)
         }
     }
 
@@ -207,6 +210,7 @@ fun UtilitySettings(
             systemAccessibilityOn = value
             if (value) CapsuleRuntime.start(context)
         }
+        financeReadiness = LauncherSystemActions.inspectFinanceReadiness(context)
     }
 
     if (accessReady) {
@@ -298,9 +302,9 @@ fun UtilitySettings(
     Toggle(
         "Auto-pause for payment apps",
         if (hasWriteSecure) {
-            "Temporarily turns Accessibility OFF before launching selected apps from BoringLauncher and restores it when returning Home."
+            "Temporarily pauses Accessibility and Status Pill overlays before launching selected apps from BoringLauncher and restores only what was ON when returning Home."
         } else {
-            "Requires one-time WRITE_SECURE_SETTINGS ADB grant (see Gestures & Permissions)."
+            "Pauses Status Pill overlays on launch. Grant WRITE_SECURE_SETTINGS via ADB to also pause Accessibility."
         },
         autoPauseEnabled
     ) { onSetAutoPauseEnabled(it) }
@@ -310,6 +314,109 @@ fun UtilitySettings(
         modifier = Modifier.fillMaxWidth()
     ) {
         Text("Choose payment / banking apps (${autoPausePackages.size})")
+    }
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Finance app readiness", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                TextButton(
+                    onClick = { financeReadiness = LauncherSystemActions.inspectFinanceReadiness(context) },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                ) {
+                    Text("Refresh")
+                }
+            }
+            @Composable
+            fun ReadinessRow(
+                label: String,
+                statusText: String,
+                isWarning: Boolean,
+                actionLabel: String? = null,
+                onAction: (() -> Unit)? = null
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(label, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+                        Text(
+                            statusText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isWarning) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (actionLabel != null && onAction != null) {
+                        TextButton(
+                            onClick = onAction,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                        ) {
+                            Text(actionLabel)
+                        }
+                    }
+                }
+            }
+
+            ReadinessRow(
+                label = "Camera Pill Accessibility",
+                statusText = if (financeReadiness.boringAccessibilityOn) "ON — paused by QS tile or Auto-pause" else "OFF",
+                isWarning = financeReadiness.boringAccessibilityOn
+            )
+            ReadinessRow(
+                label = "Status Pill overlays",
+                statusText = if (financeReadiness.pillEnabled) "ON — active window overlay (QS tile turns it OFF)" else "OFF — no overlay windows",
+                isWarning = financeReadiness.pillEnabled
+            )
+            ReadinessRow(
+                label = "Developer Options",
+                statusText = if (financeReadiness.developerOptionsOn) "ON — many banking apps check this even if USB debugging is OFF" else "OFF",
+                isWarning = financeReadiness.developerOptionsOn,
+                actionLabel = if (financeReadiness.developerOptionsOn) "Open" else null,
+                onAction = if (financeReadiness.developerOptionsOn) {
+                    { LauncherSystemActions.openDeveloperOptionsSettings(context) }
+                } else null
+            )
+            ReadinessRow(
+                label = "USB Debugging",
+                statusText = if (financeReadiness.usbDebuggingOn) "ON" else "OFF",
+                isWarning = financeReadiness.usbDebuggingOn
+            )
+            ReadinessRow(
+                label = "Device Admin Lock",
+                statusText = if (financeReadiness.deviceAdminActive) "Active" else "OFF",
+                isWarning = false
+            )
+            val otherText = if (financeReadiness.otherEnabledServices.isEmpty()) {
+                "None"
+            } else {
+                financeReadiness.otherEnabledServices.joinToString("\n") { svc ->
+                    "${svc.label} (${if (svc.fromPlayStore) "Play Store" else "Sideloaded"})"
+                }
+            }
+            ReadinessRow(
+                label = "Other Accessibility services",
+                statusText = otherText,
+                isWarning = financeReadiness.otherEnabledServices.any { !it.fromPlayStore },
+                actionLabel = if (financeReadiness.otherEnabledServices.isNotEmpty()) "Settings" else null,
+                onAction = if (financeReadiness.otherEnabledServices.isNotEmpty()) {
+                    { open(Settings.ACTION_ACCESSIBILITY_SETTINGS) }
+                } else null
+            )
+        }
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {

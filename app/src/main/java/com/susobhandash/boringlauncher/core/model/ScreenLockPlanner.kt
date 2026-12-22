@@ -95,6 +95,20 @@ object ScreenLockPlanner {
         packageName.isNotBlank() &&
         packageName in autoPausePackages
 
+    fun shouldAutoPauseForProtectedApp(
+        packageName: String,
+        autoPauseEnabled: Boolean,
+        autoPausePackages: Set<String>,
+        hasWriteSecureSettings: Boolean,
+        isAccessibilityActive: Boolean,
+        isPillEnabled: Boolean
+    ): Boolean {
+        if (!autoPauseEnabled || packageName.isBlank() || packageName !in autoPausePackages) {
+            return false
+        }
+        return (hasWriteSecureSettings && isAccessibilityActive) || isPillEnabled
+    }
+
     fun isSuggestedPaymentOrBankingApp(packageName: String, label: String): Boolean {
         val pkg = packageName.lowercase()
         val name = label.lowercase()

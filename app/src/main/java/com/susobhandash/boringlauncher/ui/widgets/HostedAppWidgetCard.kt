@@ -14,6 +14,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,6 +38,7 @@ fun HostedAppWidgetCard(
     isMoveSource: Boolean,
     dragAndMenuEnabled: Boolean,
     transparentBackground: Boolean = false,
+    useThemedBackground: Boolean = false,
     onHoldArmed: (Boolean) -> Unit = {},
     onHoldStart: () -> Unit = {},
     onHoldEndWithoutDrag: () -> Unit = {},
@@ -80,72 +82,90 @@ fun HostedAppWidgetCard(
         widgetHost.createHostView(context, appWidgetId, providerInfo)
     }
 
-    BoxWithConstraints(
-        modifier = modifier
-            .clip(shape)
-            .then(
-                if (isMoveSource) {
-                    Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape)
-                } else {
-                    Modifier
-                }
-            )
-    ) {
-        val widthDp = maxWidth.value
-        val heightDp = maxHeight.value
+    val widgetContent: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val widthDp = maxWidth.value
+            val heightDp = maxHeight.value
 
-        LaunchedEffect(hostView, widthDp, heightDp, dragAndMenuEnabled, transparentBackground) {
-            hostView.dragAndMenuEnabled = dragAndMenuEnabled
-            hostView.onWidgetLongPress = onLongPress
-            hostView.onWidgetDragStart = onDragStart
-            hostView.onWidgetDragMove = onDragMove
-            hostView.onWidgetDragEnd = onDragEnd
-            widgetHost.updateWidgetSize(hostView, widthDp, heightDp)
-            if (transparentBackground) {
-                hostView.post { clearWidgetContainerBackgrounds(hostView, depth = 0) }
+            LaunchedEffect(hostView, widthDp, heightDp, dragAndMenuEnabled, transparentBackground) {
+                hostView.dragAndMenuEnabled = dragAndMenuEnabled
+                hostView.onWidgetLongPress = onLongPress
+                hostView.onWidgetDragStart = onDragStart
+                hostView.onWidgetDragMove = onDragMove
+                hostView.onWidgetDragEnd = onDragEnd
+                widgetHost.updateWidgetSize(hostView, widthDp, heightDp)
+                if (transparentBackground) {
+                    hostView.post { clearWidgetContainerBackgrounds(hostView, depth = 0) }
+                }
+            }
+
+            DraggablePlacementBox(
+                enabled = dragAndMenuEnabled && !inMoveMode,
+                placementKey = appWidgetId,
+                onHoldArmed = { armed ->
+                    hostView.suppressChildClicks = armed
+                    onHoldArmed(armed)
+                },
+                onHoldStart = onHoldStart,
+                onHoldEndWithoutDrag = onHoldEndWithoutDrag,
+                onLongPress = onLongPress,
+                onDragStart = { pos -> onDragStart(pos.x, pos.y) },
+                onDragMove = { pos -> onDragMove(pos.x, pos.y) },
+                onDragEnd = { pos -> onDragEnd(pos.x, pos.y) },
+                onDragCancel = onDragCancel,
+                modifier = Modifier.fillMaxSize()
+            ) {
+                key(appWidgetId, providerInfo, transparentBackground) {
+                    AndroidView(
+                        factory = { hostView },
+                        update = { view ->
+                            view.dragAndMenuEnabled = dragAndMenuEnabled
+                            view.onWidgetLongPress = onLongPress
+                            view.onWidgetDragStart = onDragStart
+                            view.onWidgetDragMove = onDragMove
+                            view.onWidgetDragEnd = onDragEnd
+                            view.setPadding(0, 0, 0, 0)
+                            widgetHost.updateWidgetSize(view, widthDp, heightDp)
+                            if (transparentBackground) {
+                                view.post { clearWidgetContainerBackgrounds(view, depth = 0) }
+                            }
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
+
+            if (inMoveMode) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clickable(onClick = onMoveSelect)
+                )
             }
         }
+    }
 
-        DraggablePlacementBox(
-            enabled = dragAndMenuEnabled && !inMoveMode,
-            placementKey = appWidgetId,
-            onHoldArmed = { armed ->
-                hostView.suppressChildClicks = armed
-                onHoldArmed(armed)
-            },
-            onHoldStart = onHoldStart,
-            onHoldEndWithoutDrag = onHoldEndWithoutDrag,
-            onLongPress = onLongPress,
-            onDragStart = { pos -> onDragStart(pos.x, pos.y) },
-            onDragMove = { pos -> onDragMove(pos.x, pos.y) },
-            onDragEnd = { pos -> onDragEnd(pos.x, pos.y) },
-            onDragCancel = onDragCancel,
-            modifier = Modifier.fillMaxSize()
-        ) {
-            AndroidView(
-                factory = { hostView },
-                update = { view ->
-                    view.dragAndMenuEnabled = dragAndMenuEnabled
-                    view.onWidgetLongPress = onLongPress
-                    view.onWidgetDragStart = onDragStart
-                    view.onWidgetDragMove = onDragMove
-                    view.onWidgetDragEnd = onDragEnd
-                    widgetHost.updateWidgetSize(view, widthDp, heightDp)
-                    if (transparentBackground) {
-                        view.post { clearWidgetContainerBackgrounds(view, depth = 0) }
+    if (transparentBackground && useThemedBackground) {
+        ThemeWidgetSurface(
+            transparentBackground = false,
+            isMoveSource = isMoveSource,
+            shape = shape,
+            modifier = modifier,
+            content = widgetContent
+        )
+    } else {
+        Box(
+            modifier = modifier
+                .clip(shape)
+                .then(
+                    if (isMoveSource) {
+                        Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape)
+                    } else {
+                        Modifier
                     }
-                },
-                modifier = Modifier.fillMaxSize()
-            )
-        }
-
-        if (inMoveMode) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clickable(onClick = onMoveSelect)
-            )
-        }
+                ),
+            content = widgetContent
+        )
     }
 }
 

@@ -395,6 +395,8 @@ class LauncherBackupManager(
         put("surfaceStyle", prefs.surfaceStyle.name)
         put("phoneGrid", encodeGrid(prefs.phoneGrid))
         put("tabletGrid", encodeGrid(prefs.tabletGrid))
+        put("tabletLandscapeGrid", encodeGrid(prefs.tabletLandscapeGrid))
+        put("tabletLandscapeSeeded", prefs.tabletLandscapeSeeded)
         put("doubleTapToLockEnabled", prefs.doubleTapToLockEnabled)
         put("swipeDownNotificationsEnabled", prefs.swipeDownNotificationsEnabled)
         putNullableString("iconPackPackage", prefs.iconPackPackage)
@@ -576,12 +578,23 @@ class LauncherBackupManager(
             emptySet()
         }
 
+        val decodedTabletGrid = decodeGrid(obj.optJSONObject("tabletGrid"), DeviceProfileDefaults.defaultTabletGrid)
+        val decodedTabletLandscapeGrid = decodeGrid(
+            obj.optJSONObject("tabletLandscapeGrid"),
+            decodedTabletGrid.copy(
+                columns = maxOf(decodedTabletGrid.columns, DeviceProfileDefaults.defaultTabletLandscapeGrid.columns),
+                rows = minOf(decodedTabletGrid.rows, 8)
+            )
+        )
+
         return LauncherPreferences(
             reducedEffects = obj.optBoolean("reducedEffects", defaultPrefs.reducedEffects),
             compactDrawerLabels = obj.optBoolean("compactDrawerLabels", defaultPrefs.compactDrawerLabels),
             surfaceStyle = obj.optEnum("surfaceStyle", defaultPrefs.surfaceStyle),
             phoneGrid = decodeGrid(obj.optJSONObject("phoneGrid"), DeviceProfileDefaults.defaultPhoneGrid),
-            tabletGrid = decodeGrid(obj.optJSONObject("tabletGrid"), DeviceProfileDefaults.defaultTabletGrid),
+            tabletGrid = decodedTabletGrid,
+            tabletLandscapeGrid = decodedTabletLandscapeGrid,
+            tabletLandscapeSeeded = obj.optBoolean("tabletLandscapeSeeded", obj.optJSONObject("tabletLandscapeGrid") != null),
             doubleTapToLockEnabled = obj.optBoolean("doubleTapToLockEnabled", defaultPrefs.doubleTapToLockEnabled),
             swipeDownNotificationsEnabled = obj.optBoolean(
                 "swipeDownNotificationsEnabled",

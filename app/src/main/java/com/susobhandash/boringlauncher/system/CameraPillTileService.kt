@@ -38,16 +38,16 @@ class CameraPillTileService : TileService() {
             return
         }
 
-        val currentlyActive = LauncherSystemActions.isAccessibilityEnabled(this) &&
-            CapsuleRuntime.prefs(this).getBoolean("accessibility_overlay", false)
+        val currentlyActive = CapsuleRuntime.enabled(this) || (
+            LauncherSystemActions.isAccessibilityEnabled(this) &&
+                CapsuleRuntime.prefs(this).getBoolean("accessibility_overlay", false)
+            )
         val nextEnabled = !currentlyActive
 
         LauncherSystemActions.clearPausedAccessibilityFlag(this)
         CapsuleRuntime.setAccessibilityOverlay(this, nextEnabled)
         LauncherSystemActions.setPersistentAccessibilityEnabled(this, nextEnabled)
-        if (nextEnabled) {
-            CapsuleRuntime.start(this)
-        }
+        CapsuleRuntime.setEnabled(this, nextEnabled)
         refreshTileState(overrideActive = nextEnabled)
     }
 
@@ -55,8 +55,10 @@ class CameraPillTileService : TileService() {
         val tile = qsTile ?: return
         val hasGrant = LauncherSystemActions.hasWriteSecureSettings(this)
         val isActive = overrideActive ?: (
-            LauncherSystemActions.isAccessibilityEnabled(this) &&
-                CapsuleRuntime.prefs(this).getBoolean("accessibility_overlay", false)
+            CapsuleRuntime.enabled(this) || (
+                LauncherSystemActions.isAccessibilityEnabled(this) &&
+                    CapsuleRuntime.prefs(this).getBoolean("accessibility_overlay", false)
+                )
             )
         tile.label = "Camera Pill"
         tile.icon = Icon.createWithResource(this, R.drawable.ic_qs_camera_pill)
@@ -67,8 +69,8 @@ class CameraPillTileService : TileService() {
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             tile.subtitle = when {
-                isActive -> "Cutout ON"
-                hasGrant -> "OFF (GPay safe)"
+                isActive -> "Pill + Cutout ON"
+                hasGrant -> "OFF (overlays off)"
                 else -> "Open Accessibility"
             }
         }

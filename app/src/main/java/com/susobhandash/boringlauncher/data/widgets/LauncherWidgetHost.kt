@@ -43,6 +43,13 @@ class BoringAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
     @Volatile
     var suppressChildClicks: Boolean = false
 
+    override fun setAppWidget(appWidgetId: Int, info: AppWidgetProviderInfo?) {
+        super.setAppWidget(appWidgetId, info)
+        // Strip Android's default AppWidgetHostView padding (8dp+ per side) so 3rd-party widgets
+        // align cleanly with BoringLauncher's own 2.dp cell inset without double margins.
+        setPadding(0, 0, 0, 0)
+    }
+
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
             suppressChildClicks = false
@@ -128,6 +135,7 @@ class LauncherWidgetHost(private val context: Context) {
     ): BoringAppWidgetHostView {
         val view = host.createView(activityContext, appWidgetId, info) as BoringAppWidgetHostView
         view.setAppWidget(appWidgetId, info)
+        view.setPadding(0, 0, 0, 0)
         return view
     }
 

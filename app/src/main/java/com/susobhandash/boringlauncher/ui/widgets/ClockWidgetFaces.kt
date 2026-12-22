@@ -107,7 +107,8 @@ enum class ClockStyle(
 }
 
 data class WidgetAppearanceConfig(
-    val transparentBackground: Boolean = false
+    val transparentBackground: Boolean = false,
+    val useThemedBackground: Boolean = false
 ) {
     companion object {
         fun parse(raw: String?): WidgetAppearanceConfig {
@@ -115,7 +116,8 @@ data class WidgetAppearanceConfig(
             return runCatching {
                 val obj = JSONObject(raw)
                 WidgetAppearanceConfig(
-                    transparentBackground = obj.optBoolean("transparentBg", false)
+                    transparentBackground = obj.optBoolean("transparentBg", false),
+                    useThemedBackground = obj.optBoolean("themedBg", false)
                 )
             }.getOrDefault(WidgetAppearanceConfig())
         }
@@ -127,6 +129,22 @@ data class WidgetAppearanceConfig(
                 runCatching { JSONObject(raw) }.getOrDefault(JSONObject())
             }
             obj.put("transparentBg", transparent)
+            if (!transparent) {
+                obj.put("themedBg", false)
+            }
+            return obj.toString()
+        }
+
+        fun withThemedBackground(raw: String?, themed: Boolean): String {
+            val obj = if (raw.isNullOrBlank()) {
+                JSONObject()
+            } else {
+                runCatching { JSONObject(raw) }.getOrDefault(JSONObject())
+            }
+            obj.put("themedBg", themed)
+            if (themed) {
+                obj.put("transparentBg", true)
+            }
             return obj.toString()
         }
     }

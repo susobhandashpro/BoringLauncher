@@ -199,6 +199,8 @@ fun WidgetStackCard(
                                 dragAndMenuEnabled = false,
                                 transparentBackground = transparentBackground ||
                                     WidgetAppearanceConfig.parse(item.widgetConfigJson).transparentBackground,
+                                useThemedBackground = !transparentBackground &&
+                                    WidgetAppearanceConfig.parse(item.widgetConfigJson).useThemedBackground,
                                 onMoveSelect = onSelectMoveTarget,
                                 onLongPress = {},
                                 onDragStart = { _, _ -> },

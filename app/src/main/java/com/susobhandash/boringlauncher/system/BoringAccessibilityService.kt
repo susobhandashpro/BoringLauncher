@@ -110,6 +110,9 @@ object LauncherSystemActions {
     private const val EPHEMERAL_FAILSAFE_TIMEOUT_MS = 1000L
     private const val PREFS_ACCESSIBILITY_PAUSE = "accessibility_pause_prefs"
     private const val KEY_PAUSED_FOR_PROTECTED_APP = "paused_for_protected_app"
+    private const val KEY_PAUSED_PREV_ACCESSIBILITY = "paused_prev_accessibility"
+    private const val KEY_PAUSED_PREV_OVERLAY_PREF = "paused_prev_overlay_pref"
+    private const val KEY_PAUSED_PREV_PILL_ENABLED = "paused_prev_pill_enabled"
 
     fun setPersistentAccessibilityEnabled(context: Context, enabled: Boolean): Boolean {
         if (!hasWriteSecureSettings(context)) return false
@@ -176,34 +179,134 @@ object LauncherSystemActions {
             .getSharedPreferences(PREFS_ACCESSIBILITY_PAUSE, Context.MODE_PRIVATE)
             .edit()
             .putBoolean(KEY_PAUSED_FOR_PROTECTED_APP, false)
+            .remove(KEY_PAUSED_PREV_ACCESSIBILITY)
+            .remove(KEY_PAUSED_PREV_OVERLAY_PREF)
+            .remove(KEY_PAUSED_PREV_PILL_ENABLED)
             .apply()
     }
 
     fun pauseAccessibilityForProtectedApp(context: Context): Boolean {
-        if (!hasWriteSecureSettings(context) || !isAccessibilityEnabled(context)) return false
         val appContext = context.applicationContext
-        val disabled = setPersistentAccessibilityEnabled(appContext, false)
-        if (disabled) {
+        val wasAccEnabled = isAccessibilityEnabled(appContext)
+        val wasOverlayPref = com.susobhandash.utilities.capsule.CapsuleRuntime
+            .prefs(appContext)
+            .getBoolean("accessibility_overlay", false)
+        val wasPillEnabled = com.susobhandash.utilities.capsule.CapsuleRuntime.enabled(appContext)
+        val canPauseAcc = hasWriteSecureSettings(appContext) && wasAccEnabled
+
+        if (!canPauseAcc && !wasPillEnabled) return false
+
+        val pausedAcc = if (canPauseAcc) setPersistentAccessibilityEnabled(appContext, false) else false
+        if (wasPillEnabled) {
+            com.susobhandash.utilities.capsule.CapsuleRuntime.setEnabled(appContext, false)
+        }
+        if (pausedAcc || wasPillEnabled) {
             appContext.getSharedPreferences(PREFS_ACCESSIBILITY_PAUSE, Context.MODE_PRIVATE)
                 .edit()
                 .putBoolean(KEY_PAUSED_FOR_PROTECTED_APP, true)
+                .putBoolean(KEY_PAUSED_PREV_ACCESSIBILITY, pausedAcc)
+                .putBoolean(KEY_PAUSED_PREV_OVERLAY_PREF, wasOverlayPref)
+                .putBoolean(KEY_PAUSED_PREV_PILL_ENABLED, wasPillEnabled)
                 .apply()
+            CameraPillTileService.requestTileSync(appContext)
+            return true
         }
-        return disabled
+        return false
     }
 
     fun resumeAccessibilityIfPaused(context: Context): Boolean {
         val appContext = context.applicationContext
         val prefs = appContext.getSharedPreferences(PREFS_ACCESSIBILITY_PAUSE, Context.MODE_PRIVATE)
         if (!prefs.getBoolean(KEY_PAUSED_FOR_PROTECTED_APP, false)) return false
-        prefs.edit().putBoolean(KEY_PAUSED_FOR_PROTECTED_APP, false).apply()
-        if (!hasWriteSecureSettings(appContext)) return false
-        com.susobhandash.utilities.capsule.CapsuleRuntime.setAccessibilityOverlay(appContext, true)
-        val restored = setPersistentAccessibilityEnabled(appContext, true)
-        if (restored) {
-            com.susobhandash.utilities.capsule.CapsuleRuntime.start(appContext)
+
+        val prevAcc = prefs.getBoolean(KEY_PAUSED_PREV_ACCESSIBILITY, true)
+        val prevOverlayPref = prefs.getBoolean(KEY_PAUSED_PREV_OVERLAY_PREF, true)
+        val prevPill = prefs.getBoolean(KEY_PAUSED_PREV_PILL_ENABLED, false)
+        clearPausedAccessibilityFlag(appContext)
+
+        var restored = false
+        if (prevAcc && hasWriteSecureSettings(appContext)) {
+            com.susobhandash.utilities.capsule.CapsuleRuntime.setAccessibilityOverlay(appContext, prevOverlayPref)
+            restored = setPersistentAccessibilityEnabled(appContext, true) || restored
         }
+        if (prevPill) {
+            com.susobhandash.utilities.capsule.CapsuleRuntime.setEnabled(appContext, true)
+            restored = true
+        }
+        CameraPillTileService.requestTileSync(appContext)
         return restored
+    }
+
+    data class OtherAccessibilityServiceInfo(
+        val component: String,
+        val label: String,
+        val packageName: String,
+        val fromPlayStore: Boolean
+    )
+
+    data class FinanceReadinessSnapshot(
+        val boringAccessibilityOn: Boolean,
+        val pillEnabled: Boolean,
+        val hasWriteSecureSettings: Boolean,
+        val developerOptionsOn: Boolean,
+        val usbDebuggingOn: Boolean,
+        val deviceAdminActive: Boolean,
+        val otherEnabledServices: List<OtherAccessibilityServiceInfo>
+    )
+
+    fun inspectFinanceReadiness(context: Context): FinanceReadinessSnapshot {
+        val appContext = context.applicationContext
+        val resolver = appContext.contentResolver
+        val pm = appContext.packageManager
+        val ownEquivalent = accessibilityComponentNames(appContext)
+
+        val rawEnabled = Settings.Secure.getString(
+            resolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        )
+        val others = ScreenLockPlanner.parseEnabledServices(rawEnabled)
+            .filterNot { entry -> ownEquivalent.any { eq -> entry.equals(eq, ignoreCase = true) } }
+            .map { entry ->
+                val cn = ComponentName.unflattenFromString(entry)
+                val pkg = cn?.packageName ?: entry.substringBefore('/')
+                val label = runCatching {
+                    val info = pm.getApplicationInfo(pkg, 0)
+                    pm.getApplicationLabel(info).toString()
+                }.getOrDefault(pkg)
+                val installer = runCatching {
+                    pm.getInstallSourceInfo(pkg).installingPackageName
+                }.getOrNull()
+                OtherAccessibilityServiceInfo(
+                    component = entry,
+                    label = label,
+                    packageName = pkg,
+                    fromPlayStore = installer == "com.android.vending"
+                )
+            }
+
+        val devOptionsOn = runCatching {
+            Settings.Global.getInt(resolver, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) == 1
+        }.getOrDefault(false)
+        val adbOn = runCatching {
+            Settings.Global.getInt(resolver, Settings.Global.ADB_ENABLED, 0) == 1
+        }.getOrDefault(false)
+
+        return FinanceReadinessSnapshot(
+            boringAccessibilityOn = isAccessibilityEnabled(appContext),
+            pillEnabled = com.susobhandash.utilities.capsule.CapsuleRuntime.enabled(appContext),
+            hasWriteSecureSettings = hasWriteSecureSettings(appContext),
+            developerOptionsOn = devOptionsOn,
+            usbDebuggingOn = adbOn,
+            deviceAdminActive = isDeviceAdminActive(appContext),
+            otherEnabledServices = others
+        )
+    }
+
+    fun openDeveloperOptionsSettings(context: Context) {
+        val intent = Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(intent) }
     }
 
     fun deviceAdminComponent(context: Context): ComponentName =
