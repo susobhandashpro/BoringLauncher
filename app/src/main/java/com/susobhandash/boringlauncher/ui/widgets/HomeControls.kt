@@ -277,12 +277,21 @@ internal fun HomeControls(
                         if (this@BoxWithConstraints.maxWidth >= 132.dp) Text("Hold to customize", style = MaterialTheme.typography.labelMedium, color = ink)
                     }
                 }
-                Column(Modifier.fillMaxSize().padding(3.dp)) {
+                val innerPad = 3.dp
+                val outerCorner = if (ringer) 29.dp else 21.dp
+                val innerCorner = 10.dp
+                Column(Modifier.fillMaxSize().padding(innerPad)) {
                     repeat(height) { row ->
                         Row(Modifier.weight(1f).fillMaxWidth()) {
                             repeat(width) { col ->
                                 val control = if (ringer) modes[row * width + col] else slots[Cell(row, col)]
                                 val tile = Modifier.weight(1f).fillMaxHeight()
+                                val tileShape = RoundedCornerShape(
+                                    topStart = if (row == 0 && col == 0) outerCorner else innerCorner,
+                                    topEnd = if (row == 0 && col == width - 1) outerCorner else innerCorner,
+                                    bottomStart = if (row == height - 1 && col == 0) outerCorner else innerCorner,
+                                    bottomEnd = if (row == height - 1 && col == width - 1) outerCorner else innerCorner
+                                )
                                 if (control == null) Spacer(tile)
                                 else QuickActionTile(
                                     icon = control.icon, label = control.label,
@@ -290,6 +299,8 @@ internal fun HomeControls(
                                     activeColor = MaterialTheme.colorScheme.primary,
                                     enabled = !moving && (control != Control.TORCH || torchAvailable),
                                     showLabel = labels, transparentSurface = transparent,
+                                    shapeOverride = tileShape,
+                                    solidActiveFill = ringer,
                                     onClick = { execute(control) }, modifier = tile
                                 )
                             }

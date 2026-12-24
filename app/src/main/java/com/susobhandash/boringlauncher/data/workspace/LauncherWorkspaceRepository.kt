@@ -538,6 +538,32 @@ class LauncherWorkspaceRepository(private val dao: LauncherDao) {
         return true
     }
 
+    suspend fun addShelfBuiltinWidget(
+        type: BuiltinWidgetType,
+        formFactor: DeviceFormFactor
+    ): Long? {
+        if (type == BuiltinWidgetType.WIDGET_STACK) return null
+        val shelfOrder = dao.getPlacements(formFactor.name)
+            .count { it.container == PlacementContainer.SHELF.name }
+        return dao.insertPlacement(
+            HomePlacementEntity(
+                formFactor = formFactor.name,
+                container = PlacementContainer.SHELF.name,
+                pageIndex = 0,
+                column = 0,
+                row = shelfOrder,
+                dockSlot = -1,
+                packageName = "builtin.widget",
+                activityName = type.name,
+                userSerial = 0L,
+                itemType = PlacementItemType.BUILTIN_WIDGET.name,
+                builtinWidgetType = type.name,
+                spanCols = 4,
+                spanRows = type.defaultSpanRows.coerceIn(1, 4)
+            )
+        )
+    }
+
     suspend fun resizeHomePlacementBounds(
         placement: HomePlacementEntity,
         formFactor: DeviceFormFactor,

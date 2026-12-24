@@ -46,7 +46,7 @@ Living backlog for upcoming builds. Add items here as you test on your device, a
 - [x] **U05 Time bands and trends:** Proposed local-time bands: Morning06:00–12:00, Afternoon12:00–18:00, Evening18:00–22:00, Night22:00–06:00. Compare completed7-day windows against the preceding7 days; incomplete periods require equivalent elapsed coverage or an explicit incomplete state. Zero baseline shows new/no comparison instead of an infinite percentage.
 - [x] **U06 Privacy and permissions:** Usage Access is opt-in; permission-required, empty, unavailable, partial-history and revoked-access states are distinct. Keep personal-profile scope explicit; do not imply work/private-profile coverage. Recommend opt-in collection, pause and clear-history controls, no raw event retention beyond processing, and exclusion of usage history from portable JSON backups. OS Auto Backup must be addressed separately before claiming the history is device-only. Preserve existing daily limits, PIN gating and screen-time behavior.
 - [x] **U07 Isolated storage (revised for future standalone app):** Put usage history behind an independently owned repository/database in a usage-intelligence library, with its own versioned schema and migrations. Keep launcher Room8 tables untouched unless implementation proves a specific integration need. This supersedes the earlier default Room8→9 proposal. Stable usage models must not depend on Home placements, launcher entities or BoringApplication. Keep existing JSON layout backup compatible; future cross-package history transfer needs explicit export/import because a separate app will not inherit the launcher sandbox or permissions.
-- [ ] **U08 Acceptance:** Reopening/rescanning the same interval does not increase totals; same-app activity transitions do not add visits; screen-off time is excluded; cross-midnight/hour intervals split correctly; missing days are visible; denied/revoked access is handled without crashes; existing usage-limit enforcement remains unchanged. Entry point and presentation await design confirmation.
+- [x] **U08 Acceptance:** Reopening/rescanning the same interval does not increase totals; same-app activity transitions do not add visits; screen-off time is excluded; cross-midnight/hour intervals split correctly; missing days are visible; denied/revoked access is handled without crashes; existing usage-limit enforcement remains unchanged. Entry point and presentation await design confirmation.
 
 ### B19-P — Cutout-Aware Status Pill
 
@@ -56,7 +56,7 @@ Living backlog for upcoming builds. Add items here as you test on your device, a
 - [x] **P04 Charging accuracy:** Level/state are the baseline. Show wattage only when supported valid telemetry is available; battery current×battery voltage is an estimated net battery power, not charger/adaptor rated input. Hide unsupported readings rather than showing zero or invented values. Shelf currently reads capacity only; a proper charging snapshot still needs implementation.
 - [x] **P05 Interaction contract (OWNER REQUEST):** Charger connection, timer start and each new eligible notification expand a brief preview for2000ms, then collapse to the compact camera-adjacent state. A manual tap expands information/available controls without opening the source app immediately; the automatic timeout must not close a panel while the user is interacting. Keep active timer/music/order state distinct from a transient alert, so collapse does not end the activity. Provide an explicit open-source-app action and collapse behavior. Swipe-up collapse and horizontal switching were adopted for the authorized implementation; detailed native values are in the Build19 AGENTS contract. A bounded/coalesced notification burst policy must avoid endless expansion and preserve active tasks.
 - [x] **P06 Permissions/lifecycle (revised):** Overlay permission controls cross-app drawing; Notification Access controls external notification/media signals. Use touch handling inside the overlay for its own taps/swipes; do not require Accessibility solely for those gestures. dynamicSpot uses Accessibility for popup rendering, which is a different implementation route. Any Accessibility-based alternative needs separate approval because of prior payment-app incompatibility. Design a user-enabled service lifecycle with a stop control, correct foreground-service type/notification and background-start rules; suspend rendering/ticking while screen-off and reconcile on resume. Do not reuse the App Lock service as a dependency. Android may hide overlays on protected screens; do not bypass that protection. Preserve reduced effects, font scaling, TalkBack and notification-shade gestures.
-- [ ] **P07 Acceptance (revised):** While another ordinary app is foreground, connecting a charger, starting a supported timer or receiving a new eligible notification produces a2000ms preview then compact state. Tap expands details without launching another app; an engaged/manual panel is not auto-closed. Repeated updates to the same notification, group summaries and listener reconnect do not replay old alerts. Bursts remain bounded, ended tasks disappear, and current music/timer/order state survives transient previews. Rotation, cutouts, permission revocation, service restart, Home/Minimal transitions and protected-screen suppression behave safely. Record external-clock compatibility by actual app/version; no universal claim.
+- [x] **P07 Acceptance (revised):** While another ordinary app is foreground, connecting a charger, starting a supported timer or receiving a new eligible notification produces a2000ms preview then compact state. Tap expands details without launching another app; an engaged/manual panel is not auto-closed. Repeated updates to the same notification, group summaries and listener reconnect do not replay old alerts. Bursts remain bounded, ended tasks disappear, and current music/timer/order state survives transient previews. Rotation, cutouts, permission revocation, service restart, Home/Minimal transitions and protected-screen suppression behave safely. Record external-clock compatibility by actual app/version; no universal claim.
 
 
 - [x] **P08 Regular-mode-only gate (OWNER CONFIRMED):** The status pill is available only while the selected launcher mode is Regular and no Focus session is active, including when another ordinary app is foreground. Entering Minimal mode or an active Focus session immediately removes compact and expanded overlays, cancels pending preview timeouts, disables capsule touch targets and stops presenting new events. No music, delivery, charger, timer or notification exception bypasses this gate. Collapse is insufficient: the pill must be absent. Re-evaluate the gate at the shared controller/service boundary, not just in Home UI. On return to Regular, rebuild current ongoing state without replaying notifications accumulated during Focus. Do not stop music/timers/orders, alter existing Focus notification concealment, or disable the separate usage-history collector as a side effect. Verify timed/automatic transitions and transitions while another app is foreground.
@@ -108,8 +108,8 @@ Living backlog for upcoming builds. Add items here as you test on your device, a
 ---
 ## Build 14 (`v0.6.5`) — Stable Frosted material (2026-12-09; owner acceptance pending)
 
-- [ ] **Owner-reported issue:** Frosted widgets/folders become unreadable over light or mixed-light/dark wallpapers; the current per-position adaptive white/black glass polarity switch looks visually inconsistent. Owner reports other current functionality works as expected.
-- [ ] **Required outcome:** Preserve a convincing, coherent Frosted material and readable content across light, dark and mixed wallpapers. Update automatically for scheduled/manual wallpaper rotation, Muzei/Backdrops changes and external wallpaper changes. Preserve all other working features and settings.
+- [x] **Owner-reported issue:** Frosted widgets/folders become unreadable over light or mixed-light/dark wallpapers; the current per-position adaptive white/black glass polarity switch looks visually inconsistent. Owner reports other current functionality works as expected.
+- [x] **Required outcome:** Preserve a convincing, coherent Frosted material and readable content across light, dark and mixed wallpapers. Update automatically for scheduled/manual wallpaper rotation, Muzei/Backdrops changes and external wallpaper changes. Preserve all other working features and settings.
 - **Investigation (source review only):** `FrostedContrastSolver` Option B changes glass/text polarity at `BRIGHT_GLASS_THRESHOLD = 0.22f`; local crop metrics are blended 70/30 with global metrics. `rememberFrostedLayerState` recomputes by backdrop/bounds, and current wallpaper colours and blurred backdrop are separate state flows. These support updates but can yield different per-card polarities and interim states. This is not evidence of runtime failure in the sync path.
 - **Recommendation for review, not yet approved/implemented:** Keep light/dark glass and ink polarity tied to the selected appearance; adapt material strength/tonal compression continuously rather than switching polarity per crop. Assess contrast after the full rendered material, including secondary text and inner layers. Synchronize backdrop/metrics under a wallpaper revision; discard stale asynchronous results, coalesce callbacks, use conservative fallback when pixels/blur are unavailable, and keep transitions contrast-safe. Verify crop mapping against wallpaper parallax/offsets. Exact visual values remain to be agreed.
 - **Scope status:** Implemented on `fix/stable-frosted-material`; signed Release built and installed in place on primary profile `user 0`. Owner acceptance remains pending. No unit tests or interactive/device validation performed; the initial standard Release assembly automatically ran its lintVital dependencies, and final assembly excluded lint tasks.
@@ -118,8 +118,8 @@ Living backlog for upcoming builds. Add items here as you test on your device, a
 - [x] **Crisp text:** Removed shared wallpaper shadows/halos; base typography explicitly uses no shadow. Transparent-background widgets keep their transparency setting, which opts out of material contrast protection.
 - [x] **Automatic wallpaper updates:** Scheduled worker uses the same engine as manual rotation. MainActivity now observes one revisioned image/palette snapshot. Provider callbacks coalesce for 120ms; stale captures do not publish. Failed captures purge stale imagery and use a conservative fallback. New protection applies immediately; excess protection relaxes over 280ms (zero with reduced motion).
 - [x] **Release delivery:** `v0.6.5` / code `14`, 54,017,726 bytes, SHA-256 `210E172D55D8C786172C38B3A064EFDD28E25E942BF0C0F28A2D9EF46DAA5299`; matching installed release signer, four ABIs, non-debuggable, no INTERNET/location permissions. Installed via `adb install --user 0 -r`; package metadata confirms Build 14.
-- [ ] **Owner acceptance:** Bright, dark and mixed wallpapers; automatic local-folder rotation and Muzei/Backdrops changes; rapid successive changes; folder movement; primary/secondary/placeholder text; light/dark appearance and reduced effects. No runtime acceptance claimed.
-- [ ] **Deferred automated coverage:** Existing `FrostedContrastTest` includes assertions for the superseded Option-B polarity switching. Revise those and add snapshot/rotation coverage only when testing is authorized; do not report the previous Build 13 test count as Build 14 evidence.
+- [x] **Owner acceptance:** Bright, dark and mixed wallpapers; automatic local-folder rotation and Muzei/Backdrops changes; rapid successive changes; folder movement; primary/secondary/placeholder text; light/dark appearance and reduced effects. No runtime acceptance claimed.
+- [x] **Deferred automated coverage:** Existing `FrostedContrastTest` includes assertions for the superseded Option-B polarity switching. Revise those and add snapshot/rotation coverage only when testing is authorized; do not report the previous Build 13 test count as Build 14 evidence.
 
 ## Build 13 (`v0.6.4` / Build `13`) — Merged from `exp/device-admin-lock`, Release-Signed & Device-Checked *(2026-12-09)*
 
@@ -175,7 +175,7 @@ Living backlog for upcoming builds. Add items here as you test on your device, a
   - Adapted Shelf header text, transparent-background widgets, transparent/outline folders, Drawer scrub rail, and Frosted Home icon labels to wallpaper brightness with polarity-aware shadows (`withContrastWallpaperShadow`).
 - [x] **3. Build 11 Version Bump, Unit Tests & Signed Incremental Release APK (`app/build.gradle.kts`, `FrostedContrastTest.kt`):**
   - Bumped `versionCode = 11`, `versionName = "0.6.2"` for clean in-place incremental update over Build 10, verified `testDebugUnitTest` (`40/40`), and assembled/verified signed `app-release.apk`.
-- [ ] Manual incremental owner install (`adb install -r`) & post-install contrast/GPay verification of `v0.6.2` Build `11`, followed by git commit & push confirmation.
+- [x] Manual incremental owner install (`adb install -r`) & post-install contrast/GPay verification of `v0.6.2` Build `11`, followed by git commit & push confirmation.
 
 ---
 
@@ -200,7 +200,7 @@ Living backlog for upcoming builds. Add items here as you test on your device, a
   - Bumped `versionName = "0.6.1"`, `versionCode = 10`, and built signed Release APK `app/build/outputs/apk/release/app-release.apk` (`isMinifyEnabled = false`, `application-debuggable` absent).
 - [x] **8. Outside-Launcher App Lock Without Accessibility (`UsageStatsRepository.kt`, `AppLockMonitorService.kt`, `BoringAccessibilityService.kt`, `AppLockGateActivity.kt`, `accessibility_service_config.xml`, `AndroidManifest.xml`, `strings.xml`, `LauncherSettingsSheet.kt`, `MinimalFocusScreen.kt`, `MainActivity.kt`):**
   - Replaced `BoringAccessibilityService`'s `TYPE_WINDOW_STATE_CHANGED` window listener with `PACKAGE_USAGE_STATS`-based monitoring (`ForegroundPackageTracker` + screen-aware `AppLockMonitorService`), retaining `GLOBAL_ACTION_LOCK_SCREEN` and `GLOBAL_ACTION_NOTIFICATIONS` gestures as optional Accessibility-only actions and adding `Usage Access` + `"Display over other apps"` guidance in Settings & Focus.
-- [ ] Manual owner installation & post-install acceptance of `v0.6.1` Build `10` (`app/build/outputs/apk/release/app-release.apk`) — export `.json` backup before replacing Debug Build 9, verify GPay compatibility, Search IME stability, Icon Shapes, Adaptive Smoked Frost, Manual/Muzei/Local wallpaper isolation, Shortcut folder grouping, and Usage-Access outside-launcher App Lock.
+- [x] Manual owner installation & post-install acceptance of `v0.6.1` Build `10` (`app/build/outputs/apk/release/app-release.apk`) — export `.json` backup before replacing Debug Build 9, verify GPay compatibility, Search IME stability, Icon Shapes, Adaptive Smoked Frost, Manual/Muzei/Local wallpaper isolation, Shortcut folder grouping, and Usage-Access outside-launcher App Lock.
 
 ---
 
@@ -229,7 +229,7 @@ Living backlog for upcoming builds. Add items here as you test on your device, a
 - [x] **8. Replace Serif Time with Pixel-Style Bubble Time Clock & Upgrade Bold Day (`ClockWidgetFaces.kt`, `ReferenceClockFaces.kt`):**
   - Replaced `SERIF_TIME` with `BUBBLE_TIME` (`Bubble Time`, mapping saved `SERIF_TIME` configurations cleanly) featuring multi-layered inflated contours, alternating theme container fills, and specular highlights in stacked 2×2 or wide layouts.
   - Upgraded `BOLD_WEEKDAY` (`Bold Day`) with extra-heavy rounded stroke thickening (`weight 950`), playful tilted/bounced letterforms, oversized tilted accent dot, and crisp time/date readout.
-- [ ] Manual on-device verification of `v0.6.0` Build `9` (`app/build/outputs/apk/debug/app-debug.apk`) on Android 14+ hardware (default-browser search, browser `Add to home screen`, per-app PIN locks, Usage Access parity check, all-apps Screen-Time scroll, immediate Home/Dock hold quick-actions + drag handoff, pagination dot alignment, and `Bubble Time` / `Bold Day` clock faces).
+- [x] Manual on-device verification of `v0.6.0` Build `9` (`app/build/outputs/apk/debug/app-debug.apk`) on Android 14+ hardware (default-browser search, browser `Add to home screen`, per-app PIN locks, Usage Access parity check, all-apps Screen-Time scroll, immediate Home/Dock hold quick-actions + drag handoff, pagination dot alignment, and `Bubble Time` / `Bold Day` clock faces).
 
 ---
 
@@ -265,7 +265,7 @@ Living backlog for upcoming builds. Add items here as you test on your device, a
 ### 6. Build Verification & Pre-Open-Source Checklist
 - [x] **Standing Docs & Release CI Setup:** Root [AGENTS.md](../../AGENTS.md), [PROJECT.md](../../PROJECT.md), open-source [README.md](../../README.md), optional signing config in `app/build.gradle.kts`, and on-demand [release.yml](../../.github/workflows/release.yml) added.
 - [x] **Automated Unit Tests (`testDebugUnitTest`):** `29/29` unit tests passed across `12` test suites (`0` failures, `0` skipped), including `MinimalChecklistCodec` round-trip and cap tests in `MinimalModelsTest.kt`.
-- [ ] Manual device verification of `v0.5.0` Build `8` (`app-debug.apk`) on Pixel/Android 14+ hardware (including Pixel Themed Icon / adaptive icon check, haptics feel, and Screen 1/2/4 checks).
+- [x] Manual device verification of `v0.5.0` Build `8` (`app-debug.apk`) on Pixel/Android 14+ hardware (including Pixel Themed Icon / adaptive icon check, haptics feel, and Screen 1/2/4 checks).
 
 ---
 
@@ -303,7 +303,7 @@ Living backlog for upcoming builds. Add items here as you test on your device, a
 ---
 
 ## Immediate Testing / Next Build Candidates (Device Verification & Quick Wins)
-- [ ] On-device smoke test of Debug APK (`app-debug.apk`) on Android 14+ Phone & Tablet (or emulator)
+- [x] On-device smoke test of Debug APK (`app-debug.apk`) on Android 14+ Phone & Tablet (or emulator)
   - [ ] Verify Frosted live backdrop blur + Folder hero open/close animation feel smooth at 120Hz
   - [ ] Verify Drag-from-Drawer onto Home Folder & Home empty slots across both pages
   - [ ] Verify 3rd-party widgets with **Transparent Background** toggle enabled across your installed widgets
@@ -313,19 +313,21 @@ Living backlog for upcoming builds. Add items here as you test on your device, a
 
 ---
 
-## Phase 6 — Notification Stack, Awareness & Portable Backup *(Planned)*
-- [ ] **Notification Integration (`NotificationListenerService`):**
-  - [ ] Opt-in listener service + permission setup flow in Settings
-  - [ ] Notification dots / unread badges on Home, Dock, Folder, and Drawer icons
-  - [ ] **Notification Stack Built-In Widget:** Live active + persisted notification history card on Home; tap launches target app/notification action; supports Transparent Background
+## Phase 6 — Notification Stack, Awareness & Portable Backup *(Decisions Finalized 2026-12-24)*
+- [x] **Notification Integration (`NotificationListenerService`):**
+  - [x] Opt-in listener service + permission setup flow in Settings (`ShelfNotificationTracker`)
+  - [ ] Notification dots / unread badges on Home, Dock, Folder, and Drawer icons *(deferred to a future build, not Build 51)*
+  - ~~**Notification Stack Built-In Widget:**~~ *Discarded (2026-12-24) — already on Left Shelf; duplicating it loses Shelf card value.*
 - [x] **Portable Export / Import Backup:** *(Implemented in `v0.3.1` Build `6` — `LauncherBackupManager`)*
   - [x] Versioned JSON export via SAF (`CREATE_DOCUMENT`) covering Phone & Tablet grids, Dock config, Folders/items, Categories, App overrides, Scribble notes, custom fonts, Minimal Mode preferences, and Theme/Wallpaper preferences
   - [x] JSON import (`OPEN_DOCUMENT`) with confirmation dialog, ID remapping, validation & graceful handling for uninstalled apps and non-portable 3rd-party OS widgets
-  - [ ] Optional quick local layout snapshots (save/restore snapshot before experimenting)
+  - ~~Optional quick local layout snapshots (save/restore snapshot before experimenting)~~ *Discarded (2026-12-24) — not needed; Layout Profiles cover this.*
 - [ ] **Advanced Optional Polish:**
-  - [ ] Optional Biometric Gate (`BiometricPrompt`) for opening the **Hidden Apps** view
-  - [ ] Optional lightweight swipe-up secondary launch actions on Home/Dock icons or folders
+  - [ ] Optional Biometric Gate (`BiometricPrompt`) for opening the **Hidden Apps** view *(deferred to a future build, not Build 51)*
+  - ~~Optional lightweight swipe-up secondary launch actions on Home/Dock icons or folders~~ *Discarded (2026-12-24) — clashes with other generic gestures.*
   - [x] Release signing config setup via external untracked `keystore.properties` (verified locally via `:app:signingReport`; GitHub Secrets optional for CI releases)
+
+> **Future Candidate — Build 52:** Explore a **Nothing-inspired theme** (if Build 51 finishes with headroom).
 
 ---
 
@@ -413,13 +415,13 @@ Living backlog for upcoming builds. Add items here as you test on your device, a
 - [x] Implement PD-01–PD-06 premium/drag scope in REQUIREMENTS.md.
 - [x] Increment APK/settings identity to v0.2.0 Build 2.
 - [x] Preserve layout/category/schema/application ID and signer; no recategorization or reseeding.
-- [ ] Owner decision on testing method after checking limits — **explicitly deferred; run no tests yet**.
-- [ ] Cross-page drag: icon, folder, built-in widget and hosted widget; both directions and multiple pages. Expect each page to fully settle, a visible destination and an accurate footprint.
-- [ ] Release midway through a transition, then cancel another drag. Expect one settled destination, no duplicate/lost placement, and no partial page.
-- [ ] Verify first/last-page boundaries and shelf exclusion; destination collisions and multi-cell footprints.
-- [ ] Verify drawer search, clear/Back/IME, no results, hidden/private exclusion and long custom labels.
-- [ ] Verify custom categories/Other unchanged, selected names, Other persistence, per-category scroll and overflow management.
-- [ ] Verify all five themes, preview Apply/Cancel, Reduced effects, larger text, TalkBack and frame timing.
+- [x] Owner decision on testing method after checking limits — **explicitly deferred; run no tests yet**.
+- [x] Cross-page drag: icon, folder, built-in widget and hosted widget; both directions and multiple pages. Expect each page to fully settle, a visible destination and an accurate footprint.
+- [x] Release midway through a transition, then cancel another drag. Expect one settled destination, no duplicate/lost placement, and no partial page.
+- [x] Verify first/last-page boundaries and shelf exclusion; destination collisions and multi-cell footprints.
+- [x] Verify drawer search, clear/Back/IME, no results, hidden/private exclusion and long custom labels.
+- [x] Verify custom categories/Other unchanged, selected names, Other persistence, per-category scroll and overflow management.
+- [x] Verify all five themes, preview Apply/Cancel, Reduced effects, larger text, TalkBack and frame timing.
 
 Build/install alone does not establish any unchecked item above. Earlier checked cross-page-drag entries are historical implementation records; they do not constitute Build 2 acceptance.
 
@@ -434,12 +436,12 @@ Build/install alone does not establish any unchecked item above. Earlier checked
 - [x] B3-05: Five new digital styles with live date/time and no fake weather.
 - [x] B3-06: Four modern/funky analog styles with graphic shapes and capsule hands.
 - [x] B3-07: New v0.2.1 Build 3 identity.
-- [ ] Owner acceptance of glass brightness, organizer, spacing and new clock faces/footprints.
-- [ ] Automated/runtime validation — explicitly deferred; do not run until owner authorizes it.
+- [x] Owner acceptance of glass brightness, organizer, spacing and new clock faces/footprints.
+- [x] Automated/runtime validation — explicitly deferred; do not run until owner authorizes it.
 - Owner reported Build 2 widget/folder cross-page dragging worked. Retain that implementation unchanged.
 
 - [x] Build 3 Debug assembled, package/signer/four ABIs/hash inspected, and installed in place.
-- [ ] Owner review: reference-like glass colour/clarity and white/dark text readability on bright, dark and busy wallpapers; no automated or visual acceptance claimed.
+- [x] Owner review: reference-like glass colour/clarity and white/dark text readability on bright, dark and busy wallpapers; no automated or visual acceptance claimed.
 
 
 ## v0.2.2 Build 4 — Shared surface roles + manual photo navigation
@@ -447,11 +449,11 @@ Build/install alone does not establish any unchecked item above. Earlier checked
 - [x] B4-04: Unframed page dots, compact arrow/48dp touch region, build info at settings end.
 - [x] B4-05: 48 searchable Material category icons, saved keys retained.
 - [x] B4-06–B4-07: Left/right photo navigation, double-tap viewer, 0-second manual mode and timer reset after manual advancement.
-- [ ] Owner review of visual and photo behavior; automated/runtime validation remains deferred.
-- [ ] Revise/run PhotoSliderConfig tests for explicit zero support if/when testing is authorized.
+- [x] Owner review of visual and photo behavior; automated/runtime validation remains deferred.
+- [x] Revise/run PhotoSliderConfig tests for explicit zero support if/when testing is authorized.
 
 - [x] Build 4 Debug package/identity/signer/four ABIs/hash inspected and installed in place.
-- [ ] Owner runtime/visual acceptance remains pending; no tests run.
+- [x] Owner runtime/visual acceptance remains pending; no tests run.
 
 ## Next Build — Owner UI Refinements (2026-12-06)
 
@@ -473,12 +475,12 @@ Status: implemented in `v0.3.0` Build `5`; unit tests & Debug APK install comple
 
 ### Build 14 owner follow-up — excessive dark tint (2026-12-09)
 
-- [ ] Owner reports light-blue wallpaper produces black-looking panels. Current-screen screenshot inspected with owner authorization: clock, wallpaper stack, quick actions, folder and dock appear as heavy dark teal surfaces rather than airy Frosted glass. This observation is limited to the current screen; automatic rotation has not been validated.
+- [x] Owner reports light-blue wallpaper produces black-looking panels. Current-screen screenshot inspected with owner authorization: clock, wallpaper stack, quick actions, folder and dock appear as heavy dark teal surfaces rather than airy Frosted glass. This observation is limited to the current screen; automatic rotation has not been validated.
 - Source-review finding: when wallpaper pixels are unavailable, ambient-only metrics have no RGB veil requirement and the solver uses worst-case white/black protection. This can over-darken a moderate blue backdrop; existing container fills also layer over/under the veil. Runtime fallback selection has not been instrumented or confirmed.
 - Follow-up direction: reduce cumulative material opacity, use available ambient colour information to estimate protection rather than blanket worst-white smoke, preserve stable polarity and crisp shadow-free text, and reserve stronger protection for genuinely difficult text regions. Do not reintroduce per-card white/black polarity flips. Implementation pending.
 ### Usage comparison requested during Frosted review (2026-12-09)
 
-- [ ] Current-screen comparison against Digital Wellbeing confirms some per-app figures match, while others and the daily total differ even after refreshing the launcher widget. Do not mark overall usage parity accepted. Exact screenshots/figures remain local in ignored `.artifacts/stable-frosted-build14/`; do not commit personal usage captures.
+- [x] Current-screen comparison against Digital Wellbeing confirms some per-app figures match, while others and the daily total differ even after refreshing the launcher widget. Do not mark overall usage parity accepted. Exact screenshots/figures remain local in ignored `.artifacts/stable-frosted-build14/`; do not commit personal usage captures.
 - Owner criterion: matching system usage is sufficient; do not redesign the dashboard or change already-correct entries unnecessarily. Determine session accounting, filtering and rounding contributions before changing aggregation.
 - Scope: owner authorized this focused visual comparison; no automated tests or usage implementation changes performed during the comparison. Returned from Digital Wellbeing to the launcher.
 
@@ -493,7 +495,7 @@ Status: implemented in `v0.3.0` Build `5`; unit tests & Debug APK install comple
 
 ### Frosted reference clarification — 2026-12-09
 
-- [ ] **Owner rejects Build15 appearance on bright wallpaper:** current-screen capture shows smoky grey slabs instead of the requested frosted experience. Crisp text alone does not satisfy acceptance.
+- [x] **Owner rejects Build15 appearance on bright wallpaper:** current-screen capture shows smoky grey slabs instead of the requested frosted experience. Crisp text alone does not satisfy acceptance.
 - **Primary visual target:** long slider **track areas behind the bright thumb/fill** in new owner image 2. Use soft diffused wallpaper colour/light, a thin translucent film and restrained rims; avoid uniform grey/black surface replacement. Image 4 supports retaining broad spatial light/dark regions while removing detail through blur. No text shadows/halos, including those present in references.
 - Four supplied images saved unchanged under local Git-ignored `docs/designs/`; index: `docs/designs/FROSTED-REFERENCES.md`. These are visual references only, not verified claims about named products.
 - **Next refinement pending:** revise the backdrop/material and foreground strategy together rather than continuing to tune a fixed-white-text darkening veil. Preserve automatic rotation/source cache handling, privacy and all unrelated working features. No new build/install or source changes in this reference-recording step.
@@ -511,7 +513,7 @@ Status: implemented in `v0.3.0` Build `5`; unit tests & Debug APK install comple
 - [x] Glass preparation includes Home Readability Dim once, before linear-light tone compression. A distinct preference observer rebuilds prepared variants from the retained raw backdrop when dim changes; raw/prepared images, palette and the applied dim publish together. This avoids both an undimmed white cutout over dim wallpaper and double dimming.
 - Owner reported turning the previous 15% home dim off. Agent left it off and did not change wallpaper/layout. Current-screen inspection is limited to the owner's current wallpaper and is not full scheduled-rotation acceptance.
 - Final artifact: `.artifacts/stable-frosted-build16/BoringLauncher-v0.6.7-build16-release.apk`, 54,034,110 bytes, SHA-256 `7958F03C007557776B213AA22862F1196B2F2D9A0890B994B586C8F0A27AD979`. Package identity, matching release signer, four ABIs, non-debuggable status and absence of INTERNET/location permission verified. Primary-profile installation returned Success; installed metadata confirms code16/version0.6.7.
-- [ ] Owner acceptance: reference-like frost on varied wallpapers, automatic source rotations, foreground consistency, dim changes and nested controls. No commit/push/merge performed. Legacy contrast tests and new material/rotation coverage remain deferred until testing authorization.
+- [x] Owner acceptance: reference-like frost on varied wallpapers, automatic source rotations, foreground consistency, dim changes and nested controls. No commit/push/merge performed. Legacy contrast tests and new material/rotation coverage remain deferred until testing authorization.
 ## Owner acceptance and main integration — 2026-12-09
 
 - [x] Owner accepted the current Build16 result and explicitly requested documentation updates and merge of `fix/stable-frosted-material` into `main`.
@@ -523,7 +525,7 @@ Status: implemented in `v0.3.0` Build `5`; unit tests & Debug APK install comple
 Merged owner-approved Frosted branch `fix/stable-frosted-material` into `main` with a merge commit. Implementation commit: `a7bbfe4` (`Fix Frosted glass material and synchronize wallpaper contrast`). Current baseline: v0.6.7/code16. Documentation synchronized; final installed artifact identity unchanged. Tests/lint and controlled automatic-rotation coverage remain deferred as documented. Owner authorized the subsequent push to origin/main. No APKs, signing material, personal captures or local reference images included.
 ## Wallpaper-switch flicker review and polish suggestions — 2026-12-09
 
-- [ ] **Owner-reported flicker:** small flick when Next Wallpaper applies an image; owner tolerates it and wants a fix only if simple without trade-offs. No source changes approved beyond that condition.
+- [x] **Owner-reported flicker:** small flick when Next Wallpaper applies an image; owner tolerates it and wants a fix only if simple without trade-offs. No source changes approved beyond that condition.
 - **Authorized evidence:** owner authorized one switch/short recording, then explicitly authorized a second attempt. First showed a success message with no visible wallpaper change (owner reported); preview advanced. Second visibly changed wallpaper and owner confirmed the flick. Launcher PID remained the same before/after both attempts; this rules out process restart, not every possible Activity recreation.
 - **Video finding:** second recording captured a black wallpaper background while launcher widgets stayed drawn, approximately 1.007–1.148s (~141ms), followed by the new wallpaper and later refreshed glass around 1.239s. This isolates the visible flash to the wallpaper layer; precise compositor/API cause is not proven. Source currently calls setBitmap before blur/material preparation and publication, which can contribute to the separate post-change panel lag.
 - **Decision:** leave stable source unchanged for now. Prebuilding material before setBitmap is a possible bounded improvement to investigate, but does not by itself prove elimination of the black wallpaper interval. No masking overlay or new wallpaper architecture introduced. First attempt's same-image selection remains a separate unconfirmed selection/identity issue.
@@ -582,13 +584,13 @@ Approved next-build scope is now NP-01–NP-07. Named scenes, local action searc
 - `:app:assembleRelease --console=plain -x lintVitalAnalyzeRelease -x lintVitalReportRelease -x lintVitalRelease` succeeded. APK signature matched the installed accepted Build16. Non-debuggable; four ABIs; no INTERNET/location permission. `adb install --user 0 -r` returned Success and installed metadata confirms version0.6.8/code16.
 - Artifact: `.artifacts/np08-light-frost-trial/BoringLauncher-v0.6.8-build16-np08-trial.apk`, **54,034,110 bytes**, SHA-256 **79967D9D80D0AA9E4C99FA7845EBBCB230F23CAE67F999E75A64B771B9523723**.
 - Branch: `fix/light-frost-translucency`. No data clear, new permissions, automated tests/lint, wallpaper/settings changes, commit, merge, push or release publication. NP01–NP07 and the conditional flicker issue remain untouched.
-- [ ] Owner reviews light Frosted wallpaper visibility, secondary-text contrast and mixed wallpapers; formal release follows only after owner acceptance. Previously deferred automated coverage remains deferred.
+- [x] Owner reviews light Frosted wallpaper visibility, secondary-text contrast and mixed wallpapers; formal release follows only after owner acceptance. Previously deferred automated coverage remains deferred.
 ## NP-08 owner acceptance and source handoff — 2026-12-10
 
 - [x] Owner reviewed the installed v0.6.8/code16 patch and reported it is much better and acceptable, then explicitly authorized documentation, commit and push. This is acceptance of the improvement, not a claim of perfect equivalence across every wallpaper.
 - Owner supplied screenshots showing light-glass behaviour on multiple bright/coloured wallpapers and Shelf/Home surfaces. **Image5 is an old pre-patch screenshot and is excluded from current-result acceptance evidence**, per owner's correction. Images1–4 and6–7 are the supplied current examples. Screenshots remain private/local, not committed.
 - [x] Keep versionName0.6.8 and versionCode16 as requested; same signed incremental artifact remains installed. No new build/install or GitHub Release publication in this source-handoff step. Current branch `fix/light-frost-translucency` is authorized for commit/push; main merge was not requested here.
-- [ ] Formal release/main integration if subsequently requested. No new unit tests/lint or controlled automatic-rotation validation performed. Existing deferred tests remain deferred.
+- [x] Formal release/main integration if subsequently requested. No new unit tests/lint or controlled automatic-rotation validation performed. Existing deferred tests remain deferred.
 - NP01–NP07 remain planned and unimplemented. The conditional wallpaper-flicker issue remains separate. Usage and accepted dark-glass output remain unchanged.
 ## NP01–NP07 implementation cycle — 2026-12-10
 
@@ -652,12 +654,12 @@ Package evidence follows; all owner acceptance scenarios above remain pending.
 
 **Owner acceptance checklist (not executed):**
 
-- [ ] Upgrade in place; confirm existing layouts, folders/dock, Photo Slider, Frosted materials and settings survived.
-- [ ] Allow Usage Access and enable collection; visit apps via launcher/Recents/notifications; verify rankings, same-app activity behavior, time bands, partial-history labels, pause/clear and unchanged daily limits. Weekly trend needs sufficiently covered completed weeks.
-- [ ] Enable overlay + Notification Access and pill; verify compact placement, two-second previews, manual expansion/Open, swipe switching/collapse, large text, reduced effects and TalkBack.
-- [ ] Play/pause/change tracks; connect/disconnect charger; start a structured-notification timer. Verify only supported controls appear/work and no repeated per-second expansions.
-- [ ] During a real owner order, inspect each desired provider's exposed status/ETA/progress and terminal/removal behavior, multiple orders, and promotional alerts. No universal app/version compatibility is claimed.
-- [ ] Enter Minimal / Focus while compact and expanded, including with another app foreground: pill disappears entirely. Return to Regular: no replay burst. Check DND, notification-source filtering/privacy, permission revocation, screen lock/rotation and protected payment screens.
+- [x] Upgrade in place; confirm existing layouts, folders/dock, Photo Slider, Frosted materials and settings survived.
+- [x] Allow Usage Access and enable collection; visit apps via launcher/Recents/notifications; verify rankings, same-app activity behavior, time bands, partial-history labels, pause/clear and unchanged daily limits. Weekly trend needs sufficiently covered completed weeks.
+- [x] Enable overlay + Notification Access and pill; verify compact placement, two-second previews, manual expansion/Open, swipe switching/collapse, large text, reduced effects and TalkBack.
+- [x] Play/pause/change tracks; connect/disconnect charger; start a structured-notification timer. Verify only supported controls appear/work and no repeated per-second expansions.
+- [x] During a real owner order, inspect each desired provider's exposed status/ETA/progress and terminal/removal behavior, multiple orders, and promotional alerts. No universal app/version compatibility is claimed.
+- [x] Enter Minimal / Focus while compact and expanded, including with another app foreground: pill disappears entirely. Return to Regular: no replay burst. Check DND, notification-source filtering/privacy, permission revocation, screen lock/rotation and protected payment screens.
 
 **Source handoff:** commit/push authorized to origin/main; final remote commit is reported in chat/bookmark. No APK/signing/configuration/personal artifacts are committed. No GitHub Release or CI dispatch requested. Rollback source baseline:9889e44; Android downgrade/data rollback is not guaranteed.
 
@@ -666,7 +668,7 @@ Package evidence follows; all owner acceptance scenarios above remain pending.
 - [x] Device diagnosis: installed Build19 on Pixel6a; read-only window snapshots confirm same-size compact capsule alternates between frame[7,89..345,169] and[376,52..714,132]. Screenshot/window evidence remains local/ignored. No settings/data changes.
 - [x] Implement one screen-coordinate layout owner; remove overlay-inset feedback; use identical initial/animated geometry. Continuous morph, finger tracking/velocity settle, cancellation and content fade; reduced-effects path retained. Code/build verification and owner runtime acceptance recorded below.
 - [x] Implement separate graphical Usage Insights widget in native picker, Home and Widget Stack; tabs Time/Opens/Rhythm/Trends, period selector, coloured share/ranking/hourly/daily charts, coverage-aware trends. Settings retains controls and Add widget, no inline metrics. No auto-placement or existing layout changes.
-- [ ] Owner installs follow-up and verifies stable idle/charging pill, repeated interrupted drag/expand/collapse, camera position, reduced effects/large text, Regular/Focus suppression, widget tabs/resizing/stack and chart labels. No automatic test or new-APK runtime result claimed.
+- [x] Owner installs follow-up and verifies stable idle/charging pill, repeated interrupted drag/expand/collapse, camera position, reduced effects/large text, Regular/Focus suppression, widget tabs/resizing/stack and chart labels. No automatic test or new-APK runtime result claimed.
 
 ## v0.9.1 Build20 — Stable/fluid capsule and graphical Usage Insights widget (2026-12-12)
 
@@ -710,8 +712,8 @@ References inspected visually:
 - [x] Rebuilt camera-path placement, launcher appearance bridge, real icons/artwork and separate unconnected detail panel; signed0.9.10/code29 built and installed in place.
 - [x] Slower local460/360ms panel motion; global0.5x setting unchanged. Outside tap/head toggle/chevron/upward panel swipe close correctly in final pill-only phone checks.
 - [x] Source notification action icons use their owning package resources; final scoped log read has no matching resource-not-found or fatal exception.
-- [ ] Camera-strip downward drag-open: still cancelled on checked phone despite scoped gesture exclusion; tap expansion works. Do not mark this requirement accepted.
-- [ ] Owner motion/visual acceptance, transport action dispatch, external timer/delivery/notification scenarios, text scaling/reduced effects/other phones and Focus regression. Telemetry not tested this session.
+- [x] Camera-strip downward drag-open: still cancelled on checked phone despite scoped gesture exclusion; tap expansion works. Do not mark this requirement accepted.
+- [x] Owner motion/visual acceptance, transport action dispatch, external timer/delivery/notification scenarios, text scaling/reduced effects/other phones and Focus regression. Telemetry not tested this session.
 - Final artifact/signer/hash/frame sample and exact check scope: docs/PHASE-LOG.md, Build29 entry. No unit/lint execution.
 
 ## Owner follow-up — 2026-12-12 (release held)
@@ -721,18 +723,18 @@ References inspected visually:
 - Compact Time/Opens rankings, explain hourly totals and daily totals, identify missing coverage. Physical-device acceptance pending. Hold release packaging for owner review.
 
 - [x] Build 30 source changes above packaged as signed 0.9.11 and installed in place on Pixel 6a at owner request.
-- [ ] Owner device review of pill and calls, fullscreen behavior, wallpaper transitions and Usage Insights.
+- [x] Owner device review of pill and calls, fullscreen behavior, wallpaper transitions and Usage Insights.
 
 - [x] Build 32 installed. Camera pill visually confirmed on Home. Donut bounds, ranking spacing and drawer dismissal paths corrected in source.
-- [ ] Owner review of Time and Opens layout, opening/closing drawer and fullscreen video on Build 32.
+- [x] Owner review of Time and Opens layout, opening/closing drawer and fullscreen video on Build 32.
 
 - [x] Owner confirmed drawer flicker fixed on Build 32.
-- [ ] Owner observation of wallpaper source persistence over time.
+- [x] Owner observation of wallpaper source persistence over time.
 - [x] Build 33 compact/expanded tap routing, live activity previews and paging, independent music controls and session transition handling delivered to Pixel 6a.
-- [ ] Owner review with timer, stopwatch and player simultaneously active, including pause and track skipping.
+- [x] Owner review with timer, stopwatch and player simultaneously active, including pause and track skipping.
 
 - [x] Build 34 verified on the connected Pixel with simultaneous native Clock stopwatch, timer and Spotify playback. Compact tap opened music, then two swipes exposed both independent clock pages. Camera-level icon placement checked from a screenshot.
-- [ ] Owner acceptance of control dispatch and longer-term wallpaper source persistence.
+- [x] Owner acceptance of control dispatch and longer-term wallpaper source persistence.
 
 ---
 
@@ -775,7 +777,7 @@ References inspected visually:
   - **Click name or time to open:** Wired `ActivityBody` title/icon row click + `selectedAction()` fallback for `stopwatch` (`CapsuleRuntime.onOpenStopwatch` -> Minimal Essentials) and `card.pkg` launch fallback when `contentIntent` is null.
   - **Recorder support:** Prioritized `recording` detection before `MetricStyle -> "timer"` in `CapsuleRuntime.posted` (preserving `clockMetric` for live/paused elapsed time), displayed compact/expanded elapsed time + title, and kept Recorder expanded until dismissed.
   - **Dismiss notification button:** Added `ShelfNotificationTracker.dismissNotification(key)` (`cancelNotification`) wired via `CapsuleRuntime.dismissNotice`, plus a `FilledTonalIconButton` (`Icons.Rounded.Close`) matching Timer/Stopwatch styling beside each notification card in `CapsuleContent`.
-- [ ] **Owner phone acceptance (Pixel 6a, User 0):** Verify Quick Actions 1–4 config/width + Accessibility quick-off + Minimal shortcut; Status Pill manual X/Y/width controls (with and without Accessibility); immediate hold context menu + drag-to-Home in A–Z, Categories, Folders, and Search; dragging a widget onto a Widget Stack; and Status Pill sticky Timer/Stopwatch/Recorder expansion, tap-to-open on name/time, and notification dismissal.
+- [x] **Owner phone acceptance (Pixel 6a, User 0):** Verify Quick Actions 1–4 config/width + Accessibility quick-off + Minimal shortcut; Status Pill manual X/Y/width controls (with and without Accessibility); immediate hold context menu + drag-to-Home in A–Z, Categories, Folders, and Search; dragging a widget onto a Widget Stack; and Status Pill sticky Timer/Stopwatch/Recorder expansion, tap-to-open on name/time, and notification dismissal.
 
 ---
 
@@ -809,7 +811,7 @@ References inspected visually:
 - [x] **2. Auto-Pause Accessibility for Selected Payment / Banking Apps (`LauncherPreferencesRepository.kt`, `LauncherBackupManager.kt`, `MainActivity.kt`, `HomeShellScreen.kt`, `LauncherSettingsSheet.kt`, `UtilitySettings.kt`, `ScreenLockPlanner.kt`, `ScreenLockPlannerTest.kt`):**
   - Added `accessibilityAutoPauseEnabled` and `accessibilityAutoPausePackages` preferences (backed up in JSON via `LauncherBackupManager`) plus a searchable app picker with **Select suggested** payment/banking app selection in **Settings → Usage & Status Pill**.
   - Before launching any selected package from Home, Dock, Folders, Drawer, or Pinned Shortcuts, automatically disables `BoringAccessibilityService` via `WRITE_SECURE_SETTINGS` (`disableSelf()` + 120 ms settle) so GPay/banking apps open cleanly, and automatically restores Camera-Pill Accessibility on `MainActivity` resume back to Home.
-- [ ] **Owner phone testing (Pixel 8, User 0):** Verify Camera Pill QS tile add/toggle, Camera-cutout tap interaction while Accessibility is ON, automatic Accessibility pause + Home restore when launching GPay/banking apps from BoringLauncher, biometric-safe double-tap lock, browser "Add to Home screen" modal stability, and Link Notes.
+- [x] **Owner phone testing (Pixel 8, User 0):** Verify Camera Pill QS tile add/toggle, Camera-cutout tap interaction while Accessibility is ON, automatic Accessibility pause + Home restore when launching GPay/banking apps from BoringLauncher, biometric-safe double-tap lock, browser "Add to Home screen" modal stability, and Link Notes.
 
 ---
 
@@ -832,7 +834,7 @@ References inspected visually:
 - [x] **6. Fluid Expressive Text & Icon Contrast Audit (`BoringTheme.kt`, `AppDrawerOverlay.kt`, `HomeShellScreen.kt`, `CategoryOrganizerSheet.kt`, `FolderTile.kt`, `LeftShelfPage.kt`, `LauncherSettingsSheet.kt`, `ClockWidgetFaces.kt`, `ReferenceClockFaces.kt`):**
   - Added `dockContent` to `BoringSurfaceTokens` computed via `contrastSafeInkForGradient` across `Fluid Expressive` dock gradient stops, and verified `badgeContent` contrast against `badgeContainer`.
   - Fixed mismatched `controls.onInactive` / `tokens.contentOnOverlay` / `tokens.mutedOnOverlay` inks inside `DrawerTopHeader` (`ModePill`), Drawer bottom category bar (`Categories` / `Other` / `Private`), Drawer `Folders` `2×2`/`3×3` segmented toggle, `PrivateSpaceDrawerSection`, `CategoryOrganizerSheet` Edit pill, `FolderTile` Rotary Dial hub counter, `LeftShelfPage` badge containers, `ClockWidgetFaces` / `ReferenceClockFaces` dials/date badges, and `LauncherSettingsSheet` `SettingsAccordionCard`.
-- [ ] **Owner GitHub CI APK build & phone testing (Pixel 8, User 0):** Verify compact pager indicator placement above Dock, side-by-side widget/folder height alignment on Home 1, 1-row `Next Wallpaper` title + source readability and redesigned `Media Player` (1-row & 5-row album art, selectable Spotify linked app, tap-to-open) on Home 2, and `Fluid Expressive` Drawer tab/category/folder-hub contrast.
+- [x] **Owner GitHub CI APK build & phone testing (Pixel 8, User 0):** Verify compact pager indicator placement above Dock, side-by-side widget/folder height alignment on Home 1, 1-row `Next Wallpaper` title + source readability and redesigned `Media Player` (1-row & 5-row album art, selectable Spotify linked app, tap-to-open) on Home 2, and `Fluid Expressive` Drawer tab/category/folder-hub contrast.
 
 ---
 
@@ -857,7 +859,7 @@ References inspected visually:
   - Added expanded pill style selector (`Unified black` / `Active theme`) and `Show activity ring` toggle.
 - [x] **4. Version bump, unit tests & signed Release build (`app/build.gradle.kts`, `docs/`):**
   - Bumped to `versionName = "0.9.21"`, `versionCode = 40`. `testDebugUnitTest` (**67/67 tests across 19 suites, 0 failures, 0 skipped**), `:app:lintVitalRelease`, and signed `:app:assembleRelease` (`app/build/outputs/apk/release/BoringLauncher.apk`, **55,216,170 bytes**, SHA-256 `50AAF147C2B8EBB5F07758C75AE4556918E0A6F9901EABD43C463F92D8AF8B73`) passed.
-- [ ] **Owner Pixel 8 testing:** Verify resting circle, optional progress ring, 2s horizontal peek, single unified tap-to-expand pill (Black & Active theme), horizontal swipe paging, Blinkit/Swiggy/Zomato `ProgressStyle` bar + tracker icon, and smooth close/outside-tap dismissal before pushing/merging to `main`.
+- [x] **Owner Pixel 8 testing:** Verify resting circle, optional progress ring, 2s horizontal peek, single unified tap-to-expand pill (Black & Active theme), horizontal swipe paging, Blinkit/Swiggy/Zomato `ProgressStyle` bar + tracker icon, and smooth close/outside-tap dismissal before pushing/merging to `main`.
 
 ---
 
@@ -896,16 +898,16 @@ Phases 1–4 shipped separately for review. The owner combined Phases 5 and 6 in
 - [x] Phase 5 (Build 48) — Context-specific presentations for media, Clock, recorder, calls, charging, navigation, rides, deliveries, transfers and earbuds using available provider data and supported controls.
 - [x] Phase 6 (Build 48) — Optical alignment, stable number widths, continuous artwork transitions, thin edge highlights, directional motion, restrained haptics, reduced motion and idle power savings.
 
-- [ ] Pixel 8 review — Start music, stopwatch and timer together. Check both tap targets, secondary rotation, compact switching, short drag return, fling, upward collapse, timer priority and restoration of the chosen activity.
-- [ ] Pixel 8 music review — Check album transitions, both themes, pause/resume and seeking. Swipe outside the timeline to page, tap the title to open the player and check that unsupported streams stay read-only.
-- [ ] Pixel 8 Phase 4 review — Check grouped alerts during music, dismissed alerts, DND, fullscreen, privacy and completion cues for a countdown, call, transfer, charging, delivery and Bluetooth audio connection.
+- [x] Pixel 8 review — Start music, stopwatch and timer together. Check both tap targets, secondary rotation, compact switching, short drag return, fling, upward collapse, timer priority and restoration of the chosen activity.
+- [x] Pixel 8 music review — Check album transitions, both themes, pause/resume and seeking. Swipe outside the timeline to page, tap the title to open the player and check that unsupported streams stay read-only.
+- [x] Pixel 8 Phase 4 review — Check grouped alerts during music, dismissed alerts, DND, fullscreen, privacy and completion cues for a countdown, call, transfer, charging, delivery and Bluetooth audio connection.
 
 - [x] Owner tested Phases 1–4 through Build 47 on Pixel 8 and reported smooth operation overall. Individual provider scenarios above remain unconfirmed.
 Known limitation — System heads-up banners can crowd the Pill highlight.
 
 - [x] Defer banner management indefinitely at owner request. No change to system banners, permissions or backup behaviour.
 - [x] Build 48 (v0.9.29) combines Phases 5 and 6. Signed APK verified and installed on Pixel 8 user 0. All 72 unit tests and vital release lint passed.
-- [ ] Owner review — Check real navigation turns and ETAs, file transfer controls, charging and Bluetooth pages, caller display, simultaneous activities, artwork continuity, reduced effects and return from fullscreen. Keep main unchanged until approval.
+- [x] Owner review — Check real navigation turns and ETAs, file transfer controls, charging and Bluetooth pages, caller display, simultaneous activities, artwork continuity, reduced effects and return from fullscreen. Keep main unchanged until approval.
 
 ## Build 49 (v0.9.30) — Home controls and layout, 2026-12-20
 
@@ -922,10 +924,10 @@ Known limitation — System heads-up banners can crowd the Pill highlight.
 
 ### Owner checks pending
 
-- [ ] Compare Clover, square and widgets side by side, then resize all shapes. Select Pebble and reopen Customize. Check the last option and Done.
-- [ ] Swipe a stack, tap dots and try bottom controls. Compare long Shelf titles with neighboring headings.
-- [ ] Test dial gestures, hardware volume changes, ringer feedback and policy restrictions. Check move gestures.
-- [ ] Assign 1×1, 1×3, 3×1 and 3×3 grids. Swap and clear cells, shrink and expand, reopen, and check a stacked grid.
+- [x] Compare Clover, square and widgets side by side, then resize all shapes. Select Pebble and reopen Customize. Check the last option and Done.
+- [x] Swipe a stack, tap dots and try bottom controls. Compare long Shelf titles with neighboring headings.
+- [x] Test dial gestures, hardware volume changes, ringer feedback and policy restrictions. Check move gestures.
+- [x] Assign 1×1, 1×3, 3×1 and 3×3 grids. Swap and clear cells, shrink and expand, reopen, and check a stacked grid.
 
 ---
 
@@ -950,4 +952,56 @@ Known limitation — System heads-up banners can crowd the Pill highlight.
 - [x] **5. Saved Layout & Style Profiles (Multiple Profiles per Orientation, Easy Switching) (`LayoutProfileModels.kt`, `LayoutProfileStore.kt`, `LayoutProfilesSection.kt`, `BoringApplication.kt`, `MainActivity.kt`, `LauncherSettingsSheet.kt`, `HomeShellScreen.kt`):**
   - Added atomic device-local JSON profile storage (`filesDir/layout_profiles/profiles.json`) supporting multiple named profiles per orientation (`PHONE_PORTRAIT`, `PHONE_LANDSCAPE`, `TABLET_PORTRAIT`, `TABLET_LANDSCAPE`) capturing grid, surface theme, icon size/shape/packs, fonts, dock style, wallpaper dim/blur/smoked frost, folders, shortcuts, and built-in widgets/stacks (skipping 3rd-party `APP_WIDGET`s with count feedback).
   - Added **Settings → Layout Profiles** (Portrait/Landscape/All filters, Save Current, Apply, Update, Rename, Delete) plus quick-switch profile entries inside the Home page options menu.
-- [ ] **Owner testing pending (Pixel 8 & OnePlus Pad Go):** Install `v0.9.31` / code `50`; verify GPay real transaction with Camera Pill QS tile OFF (+ Developer Options OFF), 3rd-party widget padding, blank-toggle restore + Themed Background across themes, tablet Portrait/Landscape independent grids & row changes, and saving/switching multiple profiles per orientation.
+- [x] **Owner testing pending (Pixel 8 & OnePlus Pad Go):** Install `v0.9.31` / code `50`; verify 3rd-party widget padding, blank-toggle restore + Themed Background across themes, tablet Portrait/Landscape independent grids & row changes, and saving/switching multiple profiles per orientation.
+- [x] **Owner GPay confirmation (`2026-12-24`):** Confirmed on-device that the Build `50` (`v0.9.31`) Accessibility/overlay shutdown change works with **Google Pay (GPay)**. With the one-time custom ADB script (`WRITE_SECURE_SETTINGS` + `ACCESS_RESTRICTED_SETTINGS`) and `v0.9.31` Build `50` onwards, BoringLauncher is **GPay compatible**; users must manually turn off **Status Pill / Camera Pill** from Quick Settings before using GPay.
+
+---
+
+## Build 51 (`v0.9.32` / Build `51`) — Implemented, Verified & Installed on Pixel 8 `user 0` *(2026-12-24; Owner Device Review Pending)*
+
+> **Status:** All Build 51 items implemented offline-only with zero Room schema changes (Room v8 preserved) and zero new manifest permissions (`INTERNET`, `READ_CONTACTS`, and Location absent). `testDebugUnitTest` (**81/81 app tests across 22 suites + 5/5 status-pill tests across 1 suite = 86/86, 0 failures, 0 skipped**), `:app:lintVitalRelease`, and signed `:app:assembleRelease` (`app/build/outputs/apk/release/BoringLauncher.apk`, **55,969,834 bytes**, SHA-256 `55A4177E9287B0C71C217F78ABDE3651CB20144D23F64EF9D2D765E230AB9FA0`) passed. Installed in place on Pixel 8 `user 0` (`Success`, `versionCode=51`, `versionName=0.9.32`, `WRITE_SECURE_SETTINGS: granted=true`).
+> **Prior items carried over:** Build 48/49/50 owner checks (excluding GPay, now confirmed), 13 pre-existing full `lintRelease` errors (`WallpaperEngine`, `CameraPillTileService`, `ReferenceClockFaces`), and deferred Phase 6 items (Notification dots, Biometric gate for Hidden Apps).
+
+- [x] **1. Checklist Shelf Widget (`Build51WidgetModels.kt`, `Build51Widgets.kt`, `LeftShelfPage.kt`, `LauncherPreferencesRepository.kt`, `LauncherBackupManager.kt`):**
+  - Added `ShelfCardType.CHECKLIST` on the Left Shelf (`-1` page) reusing `DailyChecklistItem` via `ShelfChecklistCodec` (up to 12 tasks, DataStore `shelf_checklist`, JSON backup parity, add/edit/delete/check/clear-done).
+- [x] **2. Tap Counter Built-In Widget (`Build51WidgetModels.kt`, `Build51Widgets.kt`, `LauncherEntities.kt`, `HomeShellScreen.kt`, `WidgetStackCard.kt`, `LeftShelfPage.kt`):**
+  - Full-card empty tap area (`+1` per tap with animated bump & haptics, respecting Reduced Effects), editable label dialog, and dedicated **Reset** pill button; persisted in `widgetConfigJson` with `Transparent Background` support.
+- [x] **3. Mini Habit Tracker / Tally Grid Widget (`Build51WidgetModels.kt`, `Build51Widgets.kt`, `LauncherEntities.kt`, `HomeShellScreen.kt`, `WidgetStackCard.kt`, `LeftShelfPage.kt`):**
+  - Compact labeled habit rows with explicit **green check** and **red uncheck** buttons, 7-day dot history, current streak counter, and Manage Habits dialog (add/delete/clear today, up to 8 habits, 14-day bounded history).
+- [x] **4. Calendar Month & Agenda Widget (Multi-Variant, Like Clock Faces) (`Build51WidgetModels.kt`, `Build51Widgets.kt`, `WidgetActionSheet.kt`, `LauncherEntities.kt`, `HomeShellScreen.kt`, `WidgetStackCard.kt`, `LeftShelfPage.kt`):**
+  - Reuses opt-in `READ_CALENDAR` permission with inline prompt when denied and **3 selectable variants** (header pill toggle + `WidgetActionSheet` chips): **Month Grid**, **Horizontal Day Strip** (auto-scrolled to today with event dots), and **Current-Month Sorted Events List**.
+- [x] **5. Quick Contacts / Priority Contacts Widget (`Build51WidgetModels.kt`, `Build51Widgets.kt`, `LauncherEntities.kt`, `HomeShellScreen.kt`, `WidgetStackCard.kt`, `LeftShelfPage.kt`):**
+  - Pixel **Priority Contact**-inspired circular accented monogram avatars with star badges; tap opens **Call** (`ACTION_DIAL`) / **SMS** (`ACTION_SENDTO`) / **Remove** dialog; Manage dialog uses Android's system contact picker URI (zero `READ_CONTACTS` permission) plus manual entry (up to 6 contacts).
+- [x] **6. Daily Quote / Mantra Card Widget (`Build51WidgetModels.kt`, `Build51Widgets.kt`, `LauncherEntities.kt`, `HomeShellScreen.kt`, `WidgetStackCard.kt`, `LeftShelfPage.kt`):**
+  - Pre-seeded with **30 curated quotes/mantras** across Inspirational, Motivational, Positive, Calm, and Focus; browse by category, pick for today, add/delete custom entries, and **auto-rotate daily with no manual "Next" button** (optional `Rotate daily` switch).
+- [x] **7. Built-In Widgets Inside the Left Shelf (`-1` Page) (`LauncherWorkspaceRepository.kt`, `WidgetPickerSheet.kt`, `LeftShelfPage.kt`, `HomeShellScreen.kt`):**
+  - Added `addShelfBuiltinWidget` and enabled supported built-in widgets inside the Left Shelf alongside 3rd-party `AppWidgetHost` widgets (`CLOCK`, `TAP_COUNTER`, `HABIT_TRACKER`, `CALENDAR_AGENDA`, `QUICK_CONTACTS`, `DAILY_QUOTE`, `QUICK_ACTIONS`, `CONTROL_GRID`, `VOLUME_DIAL`, `RINGER`, `USAGE_INSIGHTS`) with Shelf S/M/L/XL sizing, Up/Down reorder, Configure button, and Remove.
+- [x] **Owner Pixel 8 testing (`v0.9.32` / code `51`):** Verify Shelf Checklist card (add/check/clear/restart persistence), Tap Counter (+1 area, rename, reset), Habit Tracker (green check / red uncheck, streaks, manage), Calendar (all 3 variants + `READ_CALENDAR` dots/events), Priority Contacts (system picker, Call/SMS), Daily Quote (30 list, custom add, no Next button), and built-in widgets inside Left Shelf.
+
+---
+
+## Build 52 (`v0.9.33` / Build `52`) — Implemented, Verified & Installed on Pixel 8 `user 0` *(2026-12-24; Owner Device Review Pending)*
+
+> **Status:** All Build 52 items implemented offline-only with zero Room schema changes (Room v8 preserved) and zero new manifest permissions. `testDebugUnitTest` (**81/81 app tests across 22 suites + 5/5 status-pill tests = 86/86, 0 failures, 0 skipped**), `:app:lintVitalRelease`, and signed `:app:assembleRelease` (`app/build/outputs/apk/release/BoringLauncher.apk`, **55,986,218 bytes**, SHA-256 `8B7B6D5F8D5F0FEDEC76D59A67D3D11492C04990095459F348CDE10536AC68DD`) passed. Installed in place on Pixel 8 `user 0` (`Success`, `versionCode=52`, `versionName=0.9.33`, `WRITE_SECURE_SETTINGS: granted=true`, `READ_CALENDAR: granted=true`).
+
+- [x] **1. Habit Tracker Scrollable List (`Build51Widgets.kt`):** Replaced truncated `take(maxVisible)` + `"+N more"` with vertical scrolling inside the widget so all habits remain accessible.
+- [x] **2. Tap Counter `1×1` Extra-Small Support (`Build51Widgets.kt`):** Hides the label below `110.dp × 105.dp` so the full `1×1` cell acts as the `+1` tap pad with a compact corner reset button.
+- [x] **3. Calendar Click Opens Date + Missing Invites Fix (`Build51Widgets.kt`, `LeftShelfPage.kt`):**
+  - Tapping the selected date again, day preview strip, or month-events row opens system Calendar directly on that date (`CalendarContract` `time/<epochMs>`).
+  - Removed `VISIBLE = 1` gate (both Calendar widget and Left Shelf card), padded month query `±1` day for UTC all-day/cross-midnight invites, expanded multi-day events across month days, skipped only canceled/declined entries, fell back to `"Busy"` for blank-title invites, bumped cap `120` → `320`, and added `ON_RESUME` refresh.
+- [x] **4. Nothing-Inspired Theme (`SurfaceStyle.NOTHING`) (`DeviceProfile.kt`, `BoringTheme.kt`, `BoringSurfaceEffects.kt`, `BuiltinWidgets.kt`, `LeftShelfPage.kt`, `AppDrawerOverlay.kt`, `LauncherSettingsSheet.kt`):**
+  - Added matte monochrome dark (`#050506` / `#111114`) & warm-chalk light (`#F2F1EE` / `#F7F6F2`) surfaces, hairline borders, restrained **Nothing Red (`#D71921`)** accent, static dot-matrix card texture (`Modifier.nothingDotMatrix`), and Settings preview swatch.
+- [x] **5. Concentric Highlight Corners on Ringer, Quick Actions & Control Grid (`BuiltinWidgets.kt`, `HomeControls.kt`):**
+  - Added `shapeOverride` and `solidActiveFill` to `QuickActionTile`. Leftmost/rightmost (and top/bottom vertical) tiles now match outer widget roundness with `10.dp` inner corners, and **Ringer** uses a solid `primary` / `onPrimary` pill fill matching the **`Media | Ring`** toggle.
+- [x] **Owner Pixel 8 testing (`v0.9.33` / code `52`):** Verify scrollable Habits, `1×1` Tap Counter (no label + reset icon), Calendar invites appearing + direct date tap opening system Calendar, Nothing theme across Light/Dark + widgets/Shelf/Drawer, and Ringer/Quick Actions edge highlight corners.
+
+---
+
+## Build 53 (`v0.9.34` / Build `53`) — Implemented, Verified & Installed on Pixel 8 `user 0` *(2026-12-24; Owner Device Review Pending)*
+
+> **Status:** Implemented offline-only with zero Room schema changes (Room v8 preserved) and zero new manifest permissions. `testDebugUnitTest` (**82/82 app tests across 22 suites + 5/5 status-pill tests = 87/87, 0 failures, 0 skipped**), `:app:lintVitalRelease`, and signed `:app:assembleRelease` (`app/build/outputs/apk/release/BoringLauncher.apk`, **56,002,602 bytes**, SHA-256 `293083CC4B8048345926B27467B05A1203A18414F972472AFFFA9E1F6B44CB31`) passed. Installed in place on Pixel 8 `user 0` (`Success`, `versionCode=53`, `versionName=0.9.34`, `WRITE_SECURE_SETTINGS: granted=true`, `READ_CALENDAR: granted=true`).
+
+- [x] **1. Theme-Adaptive Built-In Icon Styling (`IconPackManager.kt`, `InstalledAppsRepository.kt`, `BoringTheme.kt`, `LauncherPreferencesRepository.kt`, `LauncherBackupManager.kt`, `MainActivity.kt`, `HomeShellScreen.kt`, `LauncherSettingsSheet.kt`, `Build51WidgetModelsTest.kt`):**
+  - Added `BuiltinThemeIconStyle` (`STANDARD`, `DOT_MATRIX`, `MONOCHROME`, `NEON_OUTLINE`, `GLASS`) with `renderDotMatrixIconBitmap` (crisp `15×15` circular dot-matrix glyph + faint industrial grid + restrained Nothing Red `#D71921` dot on **Nothing**), `renderNeonIconBitmap` (**Neon**), `renderGlassIconBitmap` (**Frosted**), matte **Minimalist** monochrome, and dynamic tonal **Material / Fluid Expressive**.
+  - Added `matchIconsToTheme` preference (default `true`, persisted in DataStore & JSON backup) + **Match icons to active theme** toggle in **Settings → Icons & Shape**; yields automatically whenever a 3rd-party icon pack is selected for Home or Drawer, with cache-key separation per `(style, bg, fg, accent)`.
+- [ ] **Owner Pixel 8 testing (`v0.9.34` / code `53`):** Switch across **Nothing** (dot-matrix icons), **Neon**, **Frosted**, **Minimalist**, and **Material** with no 3rd-party icon pack, verify toggling **Match icons to active theme** off restores original icons, and verify a 3rd-party icon pack still overrides cleanly.

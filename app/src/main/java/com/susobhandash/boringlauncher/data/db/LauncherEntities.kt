@@ -101,6 +101,36 @@ enum class BuiltinWidgetType(
         description = "Swipeable container holding built-in & 3rd-party widgets",
         defaultSpanCols = 4,
         defaultSpanRows = 2
+    ),
+    TAP_COUNTER(
+        displayName = "Tap Counter",
+        description = "Tap anywhere on the pad to count up, with a quick reset button",
+        defaultSpanCols = 2,
+        defaultSpanRows = 2
+    ),
+    HABIT_TRACKER(
+        displayName = "Habit Tracker",
+        description = "Compact habit grid with green check or red uncheck marks",
+        defaultSpanCols = 3,
+        defaultSpanRows = 2
+    ),
+    CALENDAR_AGENDA(
+        displayName = "Calendar",
+        description = "Month grid, horizontal day strip or sorted month events list",
+        defaultSpanCols = 4,
+        defaultSpanRows = 2
+    ),
+    QUICK_CONTACTS(
+        displayName = "Priority Contacts",
+        description = "Quick-call and message your favorite people",
+        defaultSpanCols = 3,
+        defaultSpanRows = 1
+    ),
+    DAILY_QUOTE(
+        displayName = "Daily Quote",
+        description = "Daily rotating quote or mantra from a curated & custom list",
+        defaultSpanCols = 3,
+        defaultSpanRows = 2
     )
 }
 

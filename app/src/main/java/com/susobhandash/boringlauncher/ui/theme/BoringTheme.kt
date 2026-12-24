@@ -39,6 +39,7 @@ import com.susobhandash.boringlauncher.core.model.IconShapePreset
 import com.susobhandash.boringlauncher.core.model.NeonAccentPreset
 import com.susobhandash.boringlauncher.core.model.SurfaceStyle
 import com.susobhandash.boringlauncher.data.apps.IconRenderConfig
+import com.susobhandash.boringlauncher.data.icons.BuiltinThemeIconStyle
 import kotlin.math.roundToInt
 
 /**
@@ -71,8 +72,10 @@ data class BoringVisualTokens(
     val iconPackPackage: String?,
     val drawerIconPackPackage: String?,
     val themedIconsEnabled: Boolean,
+    val themeIconStyle: BuiltinThemeIconStyle = BuiltinThemeIconStyle.STANDARD,
     val themedBgColorArgb: Int,
     val themedFgColorArgb: Int,
+    val themedAccentColorArgb: Int = 0,
     val showHomeLabels: Boolean
 ) {
     fun renderConfigFor(
@@ -82,8 +85,10 @@ data class BoringVisualTokens(
     ): IconRenderConfig = IconRenderConfig(
         iconPackPackage = if (useDrawerIconPack) drawerIconPackPackage else iconPackPackage,
         themedIconsEnabled = themedIconsEnabled,
+        themeIconStyle = themeIconStyle,
         themedBgColor = themedBgColorArgb,
         themedFgColor = themedFgColorArgb,
+        themedAccentColor = themedAccentColorArgb,
         customIconPack = customIconPack,
         customIconDrawable = customIconDrawable,
         iconShapePreset = iconShapePreset
@@ -311,6 +316,7 @@ fun BoringTheme(
     useSeparateDrawerIconPack: Boolean = false,
     drawerIconPackPackage: String? = null,
     themedIconsEnabled: Boolean = false,
+    matchIconsToTheme: Boolean = true,
     fontPreset: FontFamilyPreset = FontFamilyPreset.SYSTEM,
     customFontFamily: FontFamily? = null,
     fontScale: Float = 1.0f,
@@ -377,6 +383,57 @@ fun BoringTheme(
             if (darkTheme) MinimalistDarkColors else MinimalistLightColors
         }
         SurfaceStyle.NEON -> neonPalette.colorScheme
+        SurfaceStyle.NOTHING -> if (darkTheme) {
+            MinimalistDarkColors.copy(
+                primary = Color(0xFFD71921),
+                onPrimary = Color.White,
+                primaryContainer = Color(0xFF2B1012),
+                onPrimaryContainer = Color(0xFFFFD8D9),
+                secondary = Color(0xFFE5E5E7),
+                onSecondary = Color(0xFF0A0A0B),
+                secondaryContainer = Color(0xFF1F1F23),
+                onSecondaryContainer = Color(0xFFF5F5F7),
+                tertiary = Color(0xFFD71921),
+                onTertiary = Color.White,
+                background = Color(0xFF050506),
+                surface = Color(0xFF0D0D0F),
+                surfaceVariant = Color(0xFF1A1A1E),
+                surfaceContainerLowest = Color(0xFF050506),
+                surfaceContainerLow = Color(0xFF0F0F12),
+                surfaceContainer = Color(0xFF141417),
+                surfaceContainerHigh = Color(0xFF1B1B1F),
+                surfaceContainerHighest = Color(0xFF25252A),
+                onSurface = Color(0xFFF5F5F5),
+                onSurfaceVariant = Color(0xFFA0A0A8),
+                outline = Color(0xFF3E3E44),
+                outlineVariant = Color(0xFF28282D)
+            )
+        } else {
+            MinimalistLightColors.copy(
+                primary = Color(0xFFD71921),
+                onPrimary = Color.White,
+                primaryContainer = Color(0xFFFFE4E5),
+                onPrimaryContainer = Color(0xFF47080B),
+                secondary = Color(0xFF141416),
+                onSecondary = Color.White,
+                secondaryContainer = Color(0xFFE5E4E0),
+                onSecondaryContainer = Color(0xFF141416),
+                tertiary = Color(0xFFD71921),
+                onTertiary = Color.White,
+                background = Color(0xFFF2F1EE),
+                surface = Color(0xFFF7F6F3),
+                surfaceVariant = Color(0xFFE6E4DF),
+                surfaceContainerLowest = Color(0xFFFFFFFF),
+                surfaceContainerLow = Color(0xFFF5F4F1),
+                surfaceContainer = Color(0xFFECEBE7),
+                surfaceContainerHigh = Color(0xFFE3E2DD),
+                surfaceContainerHighest = Color(0xFFD7D5CF),
+                onSurface = Color(0xFF101012),
+                onSurfaceVariant = Color(0xFF55555C),
+                outline = Color(0xFF8A8882),
+                outlineVariant = Color(0xFFCFCBC2)
+            )
+        }
     }
 
     val surfaceTokens = when (surfaceStyle) {
@@ -465,6 +522,35 @@ fun BoringTheme(
 
         // Deep OLED obsidian glass with user-chosen neon primary & derived secondary highlights
         SurfaceStyle.NEON -> neonPalette.surfaceTokens
+
+        // Nothing-inspired industrial monochrome: crisp hairlines, dot-matrix texture & red indicator accent
+        SurfaceStyle.NOTHING -> if (darkTheme) {
+            BoringSurfaceTokens(
+                style = surfaceStyle,
+                dockContainer = Color(0xEB0D0D0F),
+                dockBorder = Color(0x38FFFFFF),
+                cardContainer = Color(0xEE111114),
+                cardBorder = Color(0x33FFFFFF),
+                slotOutline = Color(0x38FFFFFF),
+                badgeContainer = Color(0xFF1F1F24),
+                badgeContent = Color(0xFFF5F5F5),
+                contentOnOverlay = Color(0xFFF5F5F5),
+                mutedOnOverlay = Color(0xFF9F9FA7)
+            )
+        } else {
+            BoringSurfaceTokens(
+                style = surfaceStyle,
+                dockContainer = Color(0xF0F4F3EF),
+                dockBorder = Color(0x33000000),
+                cardContainer = Color(0xF2F7F6F2),
+                cardBorder = Color(0x2B000000),
+                slotOutline = Color(0x2E000000),
+                badgeContainer = Color(0xFFE5E4DF),
+                badgeContent = Color(0xFF111113),
+                contentOnOverlay = Color(0xFF111113),
+                mutedOnOverlay = Color(0xFF57575E)
+            )
+        }
     }
 
     val dynamicLightPalette = remember(context) { dynamicLightColorScheme(context) }
@@ -480,6 +566,57 @@ fun BoringTheme(
         )
     }
 
+    val resolvedThemeIconStyle = if (matchIconsToTheme) {
+        when (surfaceStyle) {
+            SurfaceStyle.NOTHING -> BuiltinThemeIconStyle.DOT_MATRIX
+            SurfaceStyle.NEON -> BuiltinThemeIconStyle.NEON_OUTLINE
+            SurfaceStyle.FROSTED -> BuiltinThemeIconStyle.GLASS
+            SurfaceStyle.MINIMALIST -> BuiltinThemeIconStyle.MONOCHROME
+            SurfaceStyle.MATERIAL, SurfaceStyle.FLUID_EXPRESSIVE -> BuiltinThemeIconStyle.STANDARD
+        }
+    } else {
+        BuiltinThemeIconStyle.STANDARD
+    }
+    val (resolvedIconBg, resolvedIconFg, resolvedIconAccent) = if (matchIconsToTheme) {
+        when (surfaceStyle) {
+            SurfaceStyle.NOTHING -> Triple(
+                if (darkTheme) Color(0xFF111114) else Color(0xFFECEBE7),
+                if (darkTheme) Color(0xFFF5F5F5) else Color(0xFF121214),
+                Color(0xFFD71921)
+            )
+            SurfaceStyle.NEON -> Triple(
+                Color(0xFF080F18),
+                colorScheme.primary,
+                colorScheme.secondary
+            )
+            SurfaceStyle.FROSTED -> {
+                val lightGlass = surfaceTokens.contentOnOverlay.luminance() < 0.5f
+                Triple(
+                    if (lightGlass) Color(0xFFE9EEF5) else Color(0xFF232B36),
+                    if (lightGlass) Color(0xFF141822) else Color(0xFFF2F6FC),
+                    Color.Transparent
+                )
+            }
+            SurfaceStyle.MINIMALIST -> Triple(
+                if (darkTheme) Color(0xFF18181B) else Color(0xFFF0F0F3),
+                if (darkTheme) Color(0xFFF5F5F7) else Color(0xFF161618),
+                Color.Transparent
+            )
+            SurfaceStyle.MATERIAL -> Triple(
+                dynamicPalette.primaryContainer,
+                dynamicPalette.onPrimaryContainer,
+                Color.Transparent
+            )
+            SurfaceStyle.FLUID_EXPRESSIVE -> Triple(
+                colorScheme.secondaryContainer,
+                colorScheme.onSecondaryContainer,
+                Color.Transparent
+            )
+        }
+    } else {
+        Triple(dynamicPalette.primaryContainer, dynamicPalette.onPrimaryContainer, Color.Transparent)
+    }
+
     val visualTokens = BoringVisualTokens(
         iconShapePreset = iconShapePreset,
         iconShape = iconShapePreset.toComposeShape(),
@@ -487,9 +624,11 @@ fun BoringTheme(
         drawerIconScale = drawerIconScale,
         iconPackPackage = iconPackPackage,
         drawerIconPackPackage = if (useSeparateDrawerIconPack) drawerIconPackPackage else iconPackPackage,
-        themedIconsEnabled = themedIconsEnabled,
-        themedBgColorArgb = dynamicPalette.primaryContainer.toArgb(),
-        themedFgColorArgb = dynamicPalette.onPrimaryContainer.toArgb(),
+        themedIconsEnabled = themedIconsEnabled || matchIconsToTheme,
+        themeIconStyle = resolvedThemeIconStyle,
+        themedBgColorArgb = resolvedIconBg.toArgb(),
+        themedFgColorArgb = resolvedIconFg.toArgb(),
+        themedAccentColorArgb = if (resolvedIconAccent == Color.Transparent) 0 else resolvedIconAccent.toArgb(),
         showHomeLabels = showHomeLabels
     )
 

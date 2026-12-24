@@ -1,0 +1,138 @@
+package com.susobhandash.boringlauncher.ui.widgets
+
+import com.susobhandash.boringlauncher.core.model.DailyChecklistItem
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+
+class Build51WidgetModelsTest {
+
+    @Test
+    fun tapCounter_roundTripsIncrementResetAndRename() {
+        val initial = TapCounterConfig(count = 0, label = "Water | Cups", transparentBackground = true)
+            .increment()
+            .increment()
+            .increment()
+        val encoded = initial.toJson()
+        val decoded = TapCounterConfig.parse(encoded)
+
+        assertEquals(3, decoded.count)
+        assertEquals("Water | Cups", decoded.label)
+        assertTrue(decoded.transparentBackground)
+
+        val reset = TapCounterConfig.parse(decoded.reset().toJson())
+        assertEquals(0, reset.count)
+        assertEquals("Water | Cups", reset.label)
+    }
+
+    @Test
+    fun habitTracker_supportsGreenCheckRedCrossAndStreak() {
+        val today = LocalDate.of(2026, 12, 24)
+        var config = HabitTrackerConfig(habits = emptyList())
+            .addHabit("Read")
+            .addHabit("Walk")
+        val readId = config.habits[0].id
+        val walkId = config.habits[1].id
+
+        config = config
+            .setMark(readId, today.minusDays(2), HabitMark.CHECK)
+            .setMark(readId, today.minusDays(1), HabitMark.CHECK)
+            .setMark(readId, today, HabitMark.CHECK)
+            .setMark(walkId, today, HabitMark.CROSS)
+
+        val parsed = HabitTrackerConfig.parse(config.toJson())
+        assertEquals(2, parsed.habits.size)
+        assertEquals(HabitMark.CHECK, parsed.habits[0].markFor(today))
+        assertEquals(3, parsed.habits[0].currentStreak(today))
+        assertEquals(HabitMark.CROSS, parsed.habits[1].markFor(today))
+        assertEquals(0, parsed.habits[1].currentStreak(today))
+
+        // Clearing today drops today's mark while keeping prior 2-day streak intact.
+        val cleared = parsed.clearDate(today)
+        assertEquals(HabitMark.NONE, cleared.habits[0].markFor(today))
+        assertEquals(2, cleared.habits[0].currentStreak(today))
+    }
+
+    @Test
+    fun calendarAgenda_roundTripsAllThreeVariants() {
+        CalendarWidgetVariant.entries.forEach { variant ->
+            val cfg = CalendarAgendaConfig(variant = variant, transparentBackground = true)
+            val parsed = CalendarAgendaConfig.parse(cfg.toJson())
+            assertEquals(variant, parsed.variant)
+            assertTrue(parsed.transparentBackground)
+        }
+        assertEquals(CalendarWidgetVariant.MONTH_GRID, CalendarAgendaConfig.parse("bad json").variant)
+    }
+
+    @Test
+    fun quickContacts_roundTripsInitialsAndLimits() {
+        var config = QuickContactsConfig()
+            .addOrUpdate("Aarav Sharma", "+91 98765 43210", "Home")
+            .addOrUpdate("Maya", "555-0199", "Work")
+
+        val parsed = QuickContactsConfig.parse(config.toJson())
+        assertEquals(2, parsed.contacts.size)
+        assertEquals("AS", parsed.contacts[0].initials)
+        assertEquals("Home", parsed.contacts[0].badge)
+        assertEquals("MA", parsed.contacts[1].initials)
+
+        val removed = parsed.removeContact(parsed.contacts[0].id)
+        assertEquals(1, removed.contacts.size)
+    }
+
+    @Test
+    fun dailyQuote_hasThirtyPreSeededAndRotatesDailyWithoutNext() {
+        assertEquals(30, DailyQuoteLibrary.preSeeded.size)
+
+        val day1 = LocalDate.of(2026, 12, 24)
+        val day2 = day1.plusDays(1)
+        val base = DailyQuoteConfig()
+
+        val q1 = base.resolveActiveQuote(day1)
+        val q2 = base.resolveActiveQuote(day2)
+        assertEquals(q1.id, base.resolveActiveQuote(day1).id)
+        assertNotEquals(q1.id, q2.id)
+
+        // Adding a custom quote selects it for today; next day auto-rotates when dailyRotate = true.
+        val withCustom = base.addCustomQuote("Stay kind, stay curious.", "Me", day1)
+        val parsed = DailyQuoteConfig.parse(withCustom.toJson())
+        assertEquals(1, parsed.customQuotes.size)
+        assertEquals("Stay kind, stay curious.", parsed.resolveActiveQuote(day1).text)
+        assertEquals("Me", parsed.resolveActiveQuote(day1).author)
+
+        // Pinned mode keeps the chosen quote across days.
+        val pinned = parsed.setDailyRotate(false)
+        assertEquals("Stay kind, stay curious.", pinned.resolveActiveQuote(day2).text)
+        assertFalse(pinned.dailyRotate)
+    }
+
+    @Test
+    fun shelfChecklist_roundTripsUpToMaxItems() {
+        val items = (1..15).map { idx ->
+            DailyChecklistItem(id = "i$idx", text = "Task #$idx | note", done = idx % 2 == 0)
+        }
+        val decoded = ShelfChecklistCodec.decode(ShelfChecklistCodec.encode(items))
+        assertEquals(ShelfChecklistCodec.MAX_ITEMS, decoded.size)
+        assertEquals("Task #1 | note", decoded.first().text)
+        assertTrue(decoded[1].done)
+    }
+
+    @Test
+    fun iconRenderConfig_cacheKeyIncludesThemeIconStyleAndAccent() {
+        val base = com.susobhandash.boringlauncher.data.apps.IconRenderConfig(
+            themedIconsEnabled = true,
+            themeIconStyle = com.susobhandash.boringlauncher.data.icons.BuiltinThemeIconStyle.MONOCHROME,
+            themedBgColor = 0xFF111114.toInt(),
+            themedFgColor = 0xFFF5F5F5.toInt(),
+            themedAccentColor = 0
+        )
+        val dotMatrix = base.copy(
+            themeIconStyle = com.susobhandash.boringlauncher.data.icons.BuiltinThemeIconStyle.DOT_MATRIX,
+            themedAccentColor = 0xFFD71921.toInt()
+        )
+        assertNotEquals(base.cacheKeyFor("com.example"), dotMatrix.cacheKeyFor("com.example"))
+    }
+}

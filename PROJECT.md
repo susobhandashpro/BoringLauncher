@@ -291,4 +291,25 @@ Updates `CameraPillTileService` so toggling OFF also disables `CapsuleService` o
 Adds independent `DeviceFormFactor.TABLET_LANDSCAPE` grids and layouts with safe one-time cloning from Portrait, `HomePlacementSolver.reflowPlacementsToGrid` on grid changes, and JSON backup parity, plus device-local atomic **Layout Profiles** (`LayoutProfileStore`, multiple named profiles per orientation, Settings management & Home quick-switching). No Room schema change (v8 preserved) or new permissions.
 
 - Signed APK: `app/build/outputs/apk/release/BoringLauncher.apk`, **55,609,386 bytes**, SHA-256 `A33B3956B6E84D0D41800EB95A60CA9413A18B3BC257E190B40B50B648574C2C`.
-- `testDebugUnitTest` (**80/80 across 22 suites, 0 failures, 0 skipped**), `:app:lintVitalRelease`, and signed `:app:assembleRelease` passed. Installed in place on Pixel 8 `user 0` (`Success`, `versionCode=50`, `versionName=0.9.31`, `WRITE_SECURE_SETTINGS: granted=true`); owner device/GPay verification pending.
+- `testDebugUnitTest` (**80/80 across 22 suites, 0 failures, 0 skipped**), `:app:lintVitalRelease`, and signed `:app:assembleRelease` passed. Installed in place on Pixel 8 `user 0` (`Success`, `versionCode=50`, `versionName=0.9.31`, `WRITE_SECURE_SETTINGS: granted=true`); **owner confirmed GPay compatibility (2026-12-24)** — custom ADB script + Build 50+ work with GPay when users manually turn off Status Pill from Quick Settings. Other widget/tablet/profile checks remain pending.
+
+## v0.9.32 Build 51 — Shelf Checklist, 5 new Built-In Widgets & Built-Ins on Shelf (2026-12-24)
+
+Adds **`ShelfCardType.CHECKLIST`** (up to 12 tasks via `ShelfChecklistCodec`, DataStore + JSON backup parity), enables 11 built-in widgets inside the Left Shelf (`-1` page) via `addShelfBuiltinWidget`, and adds 5 new built-in widgets in `Build51WidgetModels.kt` / `Build51Widgets.kt`: **Tap Counter**, **Habit Tracker** (green check / red uncheck + 7-day dots & streaks), **Calendar** (Month Grid / Day Strip / Month Events List, reusing opt-in `READ_CALENDAR`), **Priority Contacts** (system contact picker, zero `READ_CONTACTS`), and **Daily Quote** (30 pre-seeded + custom entries, daily auto-rotation, no manual "Next" button). Zero Room schema changes (v8 preserved) or new permissions.
+
+- Signed APK: `app/build/outputs/apk/release/BoringLauncher.apk`, **55,969,834 bytes**, SHA-256 `55A4177E9287B0C71C217F78ABDE3651CB20144D23F64EF9D2D765E230AB9FA0`.
+- `testDebugUnitTest` (**81/81 app tests across 22 suites + 5/5 status-pill tests = 86/86, 0 failures, 0 skipped**), `:app:lintVitalRelease`, and signed `:app:assembleRelease` passed. Installed in place on Pixel 8 `user 0` (`Success`, `versionCode=51`, `versionName=0.9.32`, `WRITE_SECURE_SETTINGS: granted=true`); owner device review pending.
+
+## v0.9.33 Build 52 — Nothing Theme, Widget Fixes, Calendar Invites & Concentric Highlights (2026-12-24)
+
+Adds **`SurfaceStyle.NOTHING`** (monochrome dark/chalk-light palettes, hairline borders, Nothing Red `#D71921` accent, static `Modifier.nothingDotMatrix` card texture), makes **Habit Tracker** vertically scrollable, adds label-free **`1×1` Tap Counter**, fixes missing **Calendar invites** (drops `VISIBLE = 1`, pads `±1` day, expands multi-day events, skips only canceled/declined, bumps cap `120` → `320`, refreshes on `ON_RESUME`) + opens clicked dates directly in system Calendar, and matches **Ringer / Quick Actions / Control Grid** edge highlight corners (plus solid `primary`/`onPrimary` active fill on **Ringer**) to **`Media | Ring`**. Zero Room schema changes (v8 preserved) or new permissions.
+
+- Signed APK: `app/build/outputs/apk/release/BoringLauncher.apk`, **55,986,218 bytes**, SHA-256 `8B7B6D5F8D5F0FEDEC76D59A67D3D11492C04990095459F348CDE10536AC68DD`.
+- `testDebugUnitTest` (**81/81 app tests across 22 suites + 5/5 status-pill tests = 86/86, 0 failures, 0 skipped**), `:app:lintVitalRelease`, and signed `:app:assembleRelease` passed. Installed in place on Pixel 8 `user 0` (`Success`, `versionCode=52`, `versionName=0.9.33`, `WRITE_SECURE_SETTINGS: granted=true`, `READ_CALENDAR: granted=true`); **owner marked all items through Build 52 tested (`2026-12-24`).**
+
+## v0.9.34 Build 53 — Theme-Adaptive & Dot-Matrix Built-In Icon Styling (2026-12-24)
+
+Adds **`BuiltinThemeIconStyle`** (`DOT_MATRIX`, `NEON_OUTLINE`, `GLASS`, `MONOCHROME`, `STANDARD`) in `IconPackManager.kt` + **`matchIconsToTheme`** toggle (default `true`, DataStore + JSON backup parity). Whenever no 3rd-party icon pack is set for Home or Drawer, icons render to match the active `SurfaceStyle` (including crisp `15×15` dot-matrix glyphs with Nothing Red accent dot on **Nothing**), with cache-key separation per `(style, bg, fg, accent)`. Zero Room schema changes (v8 preserved) or new permissions.
+
+- Signed APK: `app/build/outputs/apk/release/BoringLauncher.apk`, **56,002,602 bytes**, SHA-256 `293083CC4B8048345926B27467B05A1203A18414F972472AFFFA9E1F6B44CB31`.
+- `testDebugUnitTest` (**82/82 app tests across 22 suites + 5/5 status-pill tests = 87/87, 0 failures, 0 skipped**), `:app:lintVitalRelease`, and signed `:app:assembleRelease` passed. Installed in place on Pixel 8 `user 0` (`Success`, `versionCode=53`, `versionName=0.9.34`, `WRITE_SECURE_SETTINGS: granted=true`, `READ_CALENDAR: granted=true`); owner device review pending.

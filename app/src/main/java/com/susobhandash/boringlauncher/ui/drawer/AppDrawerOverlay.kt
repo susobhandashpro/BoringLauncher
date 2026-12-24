@@ -167,6 +167,7 @@ import com.susobhandash.boringlauncher.ui.theme.FrostedGlassBackdropLayer
 import com.susobhandash.boringlauncher.ui.theme.ProvideFrostedSurfaceContrast
 import com.susobhandash.boringlauncher.ui.theme.ThemedActionPill
 import com.susobhandash.boringlauncher.ui.theme.neonGlowBorder
+import com.susobhandash.boringlauncher.ui.theme.nothingDotMatrix
 import com.susobhandash.boringlauncher.ui.theme.ThemedLauncherDialog
 import com.susobhandash.boringlauncher.ui.theme.adaptiveCardCorner
 import com.susobhandash.boringlauncher.ui.theme.rememberBoringHaptics
@@ -705,9 +706,10 @@ fun AppDrawerOverlay(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
-                        if (isFrosted || tokens.style == SurfaceStyle.NEON) drawerBrushes.cardFill
+                        if (isFrosted || tokens.style == SurfaceStyle.NEON || tokens.style == SurfaceStyle.NOTHING) drawerBrushes.cardFill
                         else androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.surfaceContainerLow)
                     )
+                    .nothingDotMatrix(enabled = true)
             ) {
             ProvideFrostedSurfaceContrast(drawerFrostedState?.plan ?: BoringThemeTokens.frostedGlobalPlan) {
             val tokens = BoringThemeTokens.surfaces
@@ -3289,10 +3291,10 @@ private fun DrawerCategoryFolderCard(
             SurfaceStyle.NEON -> tokens.badgeContainer.copy(alpha = 0.86f)
             SurfaceStyle.FLUID_EXPRESSIVE -> MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.86f)
             SurfaceStyle.MATERIAL -> MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.90f)
-            SurfaceStyle.MINIMALIST -> tokens.badgeContainer.copy(alpha = 0.88f)
+            SurfaceStyle.MINIMALIST, SurfaceStyle.NOTHING -> tokens.badgeContainer.copy(alpha = 0.88f)
         }
         val labelPillInk = when (tokens.style) {
-            SurfaceStyle.FROSTED, SurfaceStyle.NEON, SurfaceStyle.MINIMALIST -> tokens.badgeContent
+            SurfaceStyle.FROSTED, SurfaceStyle.NEON, SurfaceStyle.MINIMALIST, SurfaceStyle.NOTHING -> tokens.badgeContent
             SurfaceStyle.FLUID_EXPRESSIVE, SurfaceStyle.MATERIAL -> MaterialTheme.colorScheme.onSurface
         }
         val labelPillBorder = if (isFrostedOrNeon) tokens.cardBorder else controls.border.copy(alpha = 0.75f)

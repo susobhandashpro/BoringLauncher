@@ -84,6 +84,13 @@ fun rememberSurfaceBrushes(tokens: BoringSurfaceTokens): BoringSurfaceBrushes {
         SolidColor(MaterialTheme.colorScheme.surfaceContainerHigh), SolidColor(tokens.cardBorder.copy(alpha = 0.16f))
     )
     return when (tokens.style) {
+        SurfaceStyle.NOTHING -> BoringSurfaceBrushes(
+            dockFill = SolidColor(tokens.dockContainer),
+            dockBorder = SolidColor(tokens.dockBorder),
+            cardFill = SolidColor(tokens.cardContainer),
+            cardBorder = SolidColor(tokens.cardBorder)
+        )
+
         SurfaceStyle.FROSTED -> {
             // Glass identity follows appearance. The backdrop owns contrast protection;
             // the decorative film must not add a second heavy smoke layer.
@@ -614,6 +621,33 @@ fun Modifier.neonGlowBorder(
             canvas.drawPath(path, outerPaint)
             canvas.drawPath(path, innerBloomPaint)
             canvas.drawPath(path, corePaint)
+        }
+    }
+}
+
+/**
+ * Renders a subtle monochrome dot-matrix texture on cards when [SurfaceStyle.NOTHING] is active.
+ */
+@Composable
+fun Modifier.nothingDotMatrix(
+    enabled: Boolean = true,
+    dotSpacing: Dp = 10.dp,
+    dotRadius: Dp = 0.85.dp
+): Modifier {
+    val tokens = BoringThemeTokens.surfaces
+    if (!enabled || tokens.style != SurfaceStyle.NOTHING) return this
+    val dotColor = tokens.contentOnOverlay.copy(alpha = 0.065f)
+    return drawBehind {
+        val step = dotSpacing.toPx().coerceAtLeast(6f)
+        val radius = dotRadius.toPx().coerceAtLeast(1f)
+        var y = step / 2f
+        while (y < size.height) {
+            var x = step / 2f
+            while (x < size.width) {
+                drawCircle(color = dotColor, radius = radius, center = Offset(x, y))
+                x += step
+            }
+            y += step
         }
     }
 }

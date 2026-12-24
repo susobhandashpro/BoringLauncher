@@ -100,6 +100,7 @@ fun WidgetStackCard(
     onRefreshUsage: () -> Unit,
     onSearchSubmit: (String, SearchEnginePreset) -> Unit = { _, _ -> },
     onSearchEditingChanged: (Boolean, androidx.compose.ui.geometry.Rect?) -> Unit = { _, _ -> },
+    onUpdateStackItemConfig: (Long, String) -> Unit = { _, _ -> },
     appliedImeShiftPx: Float = 0f,
     modifier: Modifier = Modifier
 ) {
@@ -381,6 +382,51 @@ fun WidgetStackCard(
                                     onRefreshUsage = {
                                         if (inMoveMode) onSelectMoveTarget() else onRefreshUsage()
                                     },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+
+                                BuiltinWidgetType.TAP_COUNTER -> TapCounterWidgetCard(
+                                    config = TapCounterConfig.parse(childConfigJson),
+                                    isMoveSource = false,
+                                    inMoveMode = inMoveMode,
+                                    onMoveSelect = onSelectMoveTarget,
+                                    onUpdateConfig = { onUpdateStackItemConfig(item.id, it.toJson()) },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+
+                                BuiltinWidgetType.HABIT_TRACKER -> HabitTrackerWidgetCard(
+                                    config = HabitTrackerConfig.parse(childConfigJson),
+                                    isMoveSource = false,
+                                    inMoveMode = inMoveMode,
+                                    onMoveSelect = onSelectMoveTarget,
+                                    onUpdateConfig = { onUpdateStackItemConfig(item.id, it.toJson()) },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+
+                                BuiltinWidgetType.CALENDAR_AGENDA -> CalendarAgendaWidgetCard(
+                                    config = CalendarAgendaConfig.parse(childConfigJson),
+                                    isMoveSource = false,
+                                    inMoveMode = inMoveMode,
+                                    onMoveSelect = onSelectMoveTarget,
+                                    onUpdateConfig = { onUpdateStackItemConfig(item.id, it.toJson()) },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+
+                                BuiltinWidgetType.QUICK_CONTACTS -> QuickContactsWidgetCard(
+                                    config = QuickContactsConfig.parse(childConfigJson),
+                                    isMoveSource = false,
+                                    inMoveMode = inMoveMode,
+                                    onMoveSelect = onSelectMoveTarget,
+                                    onUpdateConfig = { onUpdateStackItemConfig(item.id, it.toJson()) },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+
+                                BuiltinWidgetType.DAILY_QUOTE -> DailyQuoteWidgetCard(
+                                    config = DailyQuoteConfig.parse(childConfigJson),
+                                    isMoveSource = false,
+                                    inMoveMode = inMoveMode,
+                                    onMoveSelect = onSelectMoveTarget,
+                                    onUpdateConfig = { onUpdateStackItemConfig(item.id, it.toJson()) },
                                     modifier = Modifier.fillMaxSize()
                                 )
                             }

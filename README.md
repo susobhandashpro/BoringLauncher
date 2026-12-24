@@ -6,7 +6,10 @@ A **100% offline, privacy-focused Android 14+ (API 34+) launcher** built in Kotl
 
 - **Package:** `com.susobhandash.boringlauncher`
 - **Minimum Android:** Android 14 (API 34) · **Target:** API 36 · **Compile:** API 37
-- **Current Build** — v0.9.31 (Build 50) removes extra 3rd-party widget host padding, fixes blank-after-transparent toggle + adds optional Themed Background for transparent 3rd-party widgets, turns off Status Pill overlays from the Camera Pill QS tile + adds Finance App Readiness diagnostics, adds separate tablet Portrait/Landscape grids & layouts with reflow, and adds saved orientation-scoped Layout Profiles.
+- **Current Build** — v0.9.34 (Build 53) adds **Match icons to active theme** (`matchIconsToTheme`), automatically rendering theme-matched built-in icons whenever no 3rd-party icon pack is set — including crisp **dot-matrix icons on Nothing**, glowing dark icons on **Neon**, translucent glass plates on **Frosted**, matte monochrome on **Minimalist**, and tonal dynamic styling on **Material / Fluid Expressive**.
+- **Previous Build** — v0.9.33 (Build 52) adds the **Nothing-inspired theme** (`SurfaceStyle.NOTHING` — monochrome industrial surfaces, dot-matrix card texture & Nothing Red accent), makes **Habit Tracker** scrollable, adds label-free `1×1` **Tap Counter** support, fixes missing **Calendar invites** and opens clicked dates directly in system Calendar, and aligns **Ringer / Quick Actions / Control Grid** edge highlight corners with `Media | Ring`.
+- **Previous Build** — v0.9.32 (Build 51) adds the **Checklist** Left Shelf card, enables built-in widgets inside the Left Shelf, and adds 5 new theme-synced built-in widgets: **Tap Counter**, **Habit Tracker** (green check / red uncheck + streaks), **Calendar** (Month Grid / Day Strip / Current-Month Events List), **Priority Contacts** (system picker, no `READ_CONTACTS`), and **Daily Quote** (30 curated + custom, daily auto-rotation, no Next button).
+- **Previous Build** — v0.9.31 (Build 50) removes extra 3rd-party widget host padding, fixes blank-after-transparent toggle + adds optional Themed Background for transparent 3rd-party widgets, turns off Status Pill overlays from the Camera Pill QS tile + adds Finance App Readiness diagnostics, adds separate tablet Portrait/Landscape grids & layouts with reflow, and adds saved orientation-scoped Layout Profiles.
 - **Main** — v0.9.30 (Build 49) adds Control Grid, Volume Dial and Ringer. Home folders align with widgets, folder editing stays rectangular, stack dots float over content and Shelf widget titles match the other headings.
 - **Status Pill** — Build 48 joined main in 493d4f0 with dual activities, contextual controls and motion refinements.
 - **Privacy Stance:** Zero `INTERNET` permission, zero analytics/telemetry, zero location permissions.
@@ -132,6 +135,7 @@ BoringLauncher requests permissions **strictly opt-in** when you enable the corr
    - BoringLauncher **does not require Accessibility** for core launcher features — screen lock uses minimal Device Admin (`force-lock`) and App Lock uses Usage Access + Overlay. Keep `BoringAccessibilityService` **disabled** if GPay or your banking app flags it.
    - Two optional conveniences can use Accessibility if you choose to turn it on: (a) notification-shade pull-down on ROMs that block `EXPAND_STATUS_BAR`, and (b) **Camera-area interaction for the Status Pill** (`TYPE_ACCESSIBILITY_OVERLAY`, which allows touches directly over the camera cutout area that Android's StatusBar window otherwise intercepts). Even in that mode, `canRetrieveWindowContent` is `false` and no screen content is read.
    - **Always install a signed Release APK for daily-driver use:** Google Pay also blocks contactless payments when a `debug`-signed APK is installed.
+   - **Confirmed GPay compatibility (`v0.9.31` Build 50+):** Starting from **`v0.9.31` (Build 50)** together with the **one-time ADB setup script** below (`WRITE_SECURE_SETTINGS` + `ACCESS_RESTRICTED_SETTINGS`), BoringLauncher is **compatible with Google Pay (GPay)**. Users need to **manually turn off the Status Pill (`Camera Pill` tile) from Quick Settings** before using GPay (which disables both the Accessibility service and the Status Pill overlay windows).
 2. **Device Admin Lock & Biometrics:** Locking the screen via Device Admin `lockNow()` immediately secures the device; depending on your Android ROM/security policy, the next unlock may require your PIN/pattern/password rather than fingerprint/face unlock.
 3. **Status Pill Platform Limits:**
    - Without optional Accessibility-overlay mode enabled, Android places `TYPE_APPLICATION_OVERLAY` below the status bar, so the Status Pill uses a safe below-status-bar fallback for interactive touches.
@@ -283,6 +287,8 @@ Active and upcoming items are tracked in [docs/NEXT-BUILD-CHECKLIST.md](./docs/N
 ## One-Time Setup for Biometric-Safe Lock & Camera Pill Controls (No Root)
 
 To enable **biometric-safe ephemeral double-tap lock**, the **1-tap `Camera Pill` Quick Settings tile**, and **Auto-pause for payment apps**, grant `WRITE_SECURE_SETTINGS` once. Both grants **persist across reboots and in-place updates** unless you uninstall the app, and you can turn **Wireless debugging / Developer options** back **OFF** right after.
+
+> **Google Pay (GPay) note:** Confirmed working from **`v0.9.31` (Build 50)** onwards when this one-time ADB setup is applied. Users still need to **manually turn off the Status Pill (`Camera Pill` tile) from Quick Settings** before using GPay.
 
 ### Option 1 (Preferred — On Phone, No Computer): Shizuku + aShell
 1. Install **Shizuku** and **aShell** (from GitHub, F-Droid, or Play Store).

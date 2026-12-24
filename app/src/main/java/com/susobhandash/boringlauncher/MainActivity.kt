@@ -659,6 +659,7 @@ class MainActivity : ComponentActivity() {
                     useSeparateDrawerIconPack = preferences.useSeparateDrawerIconPack,
                     drawerIconPackPackage = preferences.drawerIconPackPackage,
                     themedIconsEnabled = preferences.themedIconsEnabled,
+                    matchIconsToTheme = preferences.matchIconsToTheme,
                     fontPreset = preferences.fontPreset,
                     customFontFamily = customFontFamily,
                     fontScale = preferences.fontScale,
@@ -700,6 +701,9 @@ class MainActivity : ComponentActivity() {
                         },
                         onSetThemedIcons = { enabled ->
                             scope.launch { preferencesRepository.setThemedIconsEnabled(enabled) }
+                        },
+                        onSetMatchIconsToTheme = { enabled ->
+                            scope.launch { preferencesRepository.setMatchIconsToTheme(enabled) }
                         },
                         onSelectIconShape = { shape ->
                             scope.launch { preferencesRepository.setIconShape(shape) }
@@ -826,6 +830,9 @@ class MainActivity : ComponentActivity() {
                         },
                         onToggleShelfCardHidden = { cardId, hidden ->
                             scope.launch { preferencesRepository.setShelfCardHidden(cardId, hidden) }
+                        },
+                        onUpdateShelfChecklist = { items ->
+                            scope.launch { preferencesRepository.setShelfChecklist(items) }
                         },
                         onUpdateGrid = { formFactor, grid ->
                             scope.launch {

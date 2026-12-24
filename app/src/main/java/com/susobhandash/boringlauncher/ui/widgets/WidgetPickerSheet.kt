@@ -43,6 +43,11 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.ViewCarousel
 import androidx.compose.material.icons.outlined.Wallpaper
 import androidx.compose.material.icons.outlined.Widgets
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Contacts
+import androidx.compose.material.icons.outlined.FormatQuote
+import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -86,6 +91,7 @@ fun WidgetPickerSheet(
     widgetHost: LauncherWidgetHost,
     includeBuiltins: Boolean = true,
     excludeStackContainer: Boolean = false,
+    excludedBuiltinTypes: Set<BuiltinWidgetType> = emptySet(),
     onSelectBuiltinWidget: (BuiltinWidgetType) -> Unit,
     onSelectAppWidget: (WidgetProviderEntry) -> Unit,
     onDismiss: () -> Unit
@@ -105,12 +111,13 @@ fun WidgetPickerSheet(
     val trimmedQuery = searchQuery.trim()
     val isSearching = trimmedQuery.isNotEmpty()
 
-    val filteredBuiltins = remember(trimmedQuery, includeBuiltins, excludeStackContainer) {
+    val filteredBuiltins = remember(trimmedQuery, includeBuiltins, excludeStackContainer, excludedBuiltinTypes) {
         if (!includeBuiltins) {
             emptyList()
         } else {
             val allowed = BuiltinWidgetType.entries.filter { type ->
-                !excludeStackContainer || type != BuiltinWidgetType.WIDGET_STACK
+                (!excludeStackContainer || type != BuiltinWidgetType.WIDGET_STACK) &&
+                    type !in excludedBuiltinTypes
             }
             if (trimmedQuery.isEmpty()) {
                 allowed
@@ -221,6 +228,11 @@ fun WidgetPickerSheet(
                                     BuiltinWidgetType.USAGE_INSIGHTS -> Icons.Outlined.HourglassBottom
                                     BuiltinWidgetType.SCREEN_TIME -> Icons.Outlined.HourglassBottom
                                     BuiltinWidgetType.WIDGET_STACK -> Icons.Outlined.ViewCarousel
+                                    BuiltinWidgetType.TAP_COUNTER -> Icons.Outlined.TouchApp
+                                    BuiltinWidgetType.HABIT_TRACKER -> Icons.Outlined.CheckCircle
+                                    BuiltinWidgetType.CALENDAR_AGENDA -> Icons.Outlined.CalendarMonth
+                                    BuiltinWidgetType.QUICK_CONTACTS -> Icons.Outlined.Contacts
+                                    BuiltinWidgetType.DAILY_QUOTE -> Icons.Outlined.FormatQuote
                                 }
                                 Surface(
                                     shape = RoundedCornerShape(16.dp),

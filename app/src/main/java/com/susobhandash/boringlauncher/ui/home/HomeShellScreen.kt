@@ -211,6 +211,16 @@ import com.susobhandash.boringlauncher.ui.widgets.SearchWidgetCard
 import com.susobhandash.boringlauncher.ui.widgets.SearchWidgetConfig
 import com.susobhandash.boringlauncher.ui.widgets.ScribbleEditorDialog
 import com.susobhandash.boringlauncher.ui.widgets.ScribblePadWidgetCard
+import com.susobhandash.boringlauncher.ui.widgets.CalendarAgendaConfig
+import com.susobhandash.boringlauncher.ui.widgets.CalendarAgendaWidgetCard
+import com.susobhandash.boringlauncher.ui.widgets.DailyQuoteConfig
+import com.susobhandash.boringlauncher.ui.widgets.DailyQuoteWidgetCard
+import com.susobhandash.boringlauncher.ui.widgets.HabitTrackerConfig
+import com.susobhandash.boringlauncher.ui.widgets.HabitTrackerWidgetCard
+import com.susobhandash.boringlauncher.ui.widgets.QuickContactsConfig
+import com.susobhandash.boringlauncher.ui.widgets.QuickContactsWidgetCard
+import com.susobhandash.boringlauncher.ui.widgets.TapCounterConfig
+import com.susobhandash.boringlauncher.ui.widgets.TapCounterWidgetCard
 import com.susobhandash.boringlauncher.ui.widgets.WidgetActionSheet
 import com.susobhandash.boringlauncher.ui.widgets.WidgetAppearanceConfig
 import com.susobhandash.boringlauncher.ui.widgets.WidgetPickerSheet
@@ -363,6 +373,7 @@ fun HomeShellScreen(
     onSetUseSeparateDrawerIconPack: (Boolean) -> Unit,
     onSelectDrawerIconPack: (String?) -> Unit,
     onSetThemedIcons: (Boolean) -> Unit,
+    onSetMatchIconsToTheme: (Boolean) -> Unit = {},
     onSelectIconShape: (IconShapePreset) -> Unit,
     onSetIconScale: (Float) -> Unit,
     onSetDrawerIconScale: (Float) -> Unit,
@@ -394,6 +405,7 @@ fun HomeShellScreen(
     onApplyWallpaperNow: () -> Unit,
     onSetShelfEnabled: (Boolean) -> Unit,
     onToggleShelfCardHidden: (String, Boolean) -> Unit,
+    onUpdateShelfChecklist: (List<com.susobhandash.boringlauncher.core.model.DailyChecklistItem>) -> Unit = {},
     onUpdateGrid: (DeviceFormFactor, GridSpec) -> Unit,
     onSetDoubleTapToLock: (Boolean) -> Unit,
     onSetSwipeDownNotifications: (Boolean) -> Unit,
@@ -1437,6 +1449,15 @@ fun HomeShellScreen(
                             shelfWidgets = shelfPlacements,
                             scribbleNoteContent = scribbleNotes[SHELF_NOTE_PLACEMENT_ID]?.content.orEmpty(),
                             scribbleUpdatedAtMs = scribbleNotes[SHELF_NOTE_PLACEMENT_ID]?.updatedAtEpochMs ?: 0L,
+                            shelfChecklist = preferences.shelfChecklist,
+                            onUpdateShelfChecklist = onUpdateShelfChecklist,
+                            onUpdateShelfWidgetConfig = { placement, json ->
+                                scope.launch { workspaceRepository.updateWidgetConfig(placement.id, json) }
+                            },
+                            onConfigureShelfWidget = { placement -> widgetActionTarget = placement },
+                            onNextWallpaper = triggerNextWallpaperAction,
+                            onLockFromWidget = { triggerLockFromWidget() },
+                            onEnterMinimalMode = onEnterMinimalMode,
                             isTorchOn = isTorchOn,
                             torchAvailable = torchController.isAvailable,
                             onToggleCardHidden = onToggleShelfCardHidden,
@@ -1631,6 +1652,12 @@ fun HomeShellScreen(
                             pendingWidgetStackTargetId = stackPlacementId
                             widgetPickerForShelf = false
                             showWidgetPicker = true
+                        },
+                        onUpdateBuiltinWidgetConfig = { placementId, json ->
+                            scope.launch { workspaceRepository.updateWidgetConfig(placementId, json) }
+                        },
+                        onUpdateStackItemConfig = { stackItemId, json ->
+                            scope.launch { workspaceRepository.updateWidgetStackItemConfig(stackItemId, json) }
                         },
                         onNextWallpaper = triggerNextWallpaperAction,
                         onRequestNotificationAccess = {
@@ -2268,6 +2295,7 @@ fun HomeShellScreen(
                 onSetUseSeparateDrawerIconPack = onSetUseSeparateDrawerIconPack,
                 onSelectDrawerIconPack = onSelectDrawerIconPack,
                 onSetThemedIcons = onSetThemedIcons,
+                onSetMatchIconsToTheme = onSetMatchIconsToTheme,
                 onSelectIconShape = onSelectIconShape,
                 onSetIconScale = onSetIconScale,
                 onSetDrawerIconScale = onSetDrawerIconScale,
@@ -2350,21 +2378,39 @@ fun HomeShellScreen(
             WidgetPickerSheet(
                 activeGrid = activeGrid,
                 widgetHost = widgetHost,
-                includeBuiltins = !widgetPickerForShelf,
-                excludeStackContainer = targetStackId != null,
+                includeBuiltins = true,
+                excludeStackContainer = targetStackId != null || widgetPickerForShelf,
+                excludedBuiltinTypes = if (widgetPickerForShelf) {
+                    setOf(
+                        BuiltinWidgetType.SEARCH,
+                        BuiltinWidgetType.SCRIBBLE_PAD,
+                        BuiltinWidgetType.LINK_NOTES,
+                        BuiltinWidgetType.PHOTO_SLIDER,
+                        BuiltinWidgetType.NEXT_WALLPAPER,
+                        BuiltinWidgetType.MEDIA_PLAYER,
+                        BuiltinWidgetType.SCREEN_TIME
+                    )
+                } else emptySet(),
                 onSelectBuiltinWidget = { type ->
+                    val forShelf = widgetPickerForShelf
                     scope.launch {
-                        if (targetStackId != null) {
-                            workspaceRepository.addBuiltinToWidgetStack(targetStackId, type)
-                        } else {
-                            val id = workspaceRepository.addBuiltinWidget(
-                                type = type,
-                                formFactor = formFactor,
-                                grid = activeGrid,
-                                preferredPage = currentHomePage
-                            )
-                            if (id == null) {
-                                snackbarHostState.showSnackbar("No free home grid space for ${type.displayName}")
+                        when {
+                            targetStackId != null -> {
+                                workspaceRepository.addBuiltinToWidgetStack(targetStackId, type)
+                            }
+                            forShelf -> {
+                                workspaceRepository.addShelfBuiltinWidget(type, formFactor)
+                            }
+                            else -> {
+                                val id = workspaceRepository.addBuiltinWidget(
+                                    type = type,
+                                    formFactor = formFactor,
+                                    grid = activeGrid,
+                                    preferredPage = currentHomePage
+                                )
+                                if (id == null) {
+                                    snackbarHostState.showSnackbar("No free home grid space for ${type.displayName}")
+                                }
                             }
                         }
                     }
@@ -2631,6 +2677,11 @@ fun HomeShellScreen(
                     }
                 },
                 onUpdateSearchConfig = { newConfig ->
+                    scope.launch {
+                        workspaceRepository.updateWidgetConfig(livePlacement.id, newConfig.toJson())
+                    }
+                },
+                onUpdateCalendarConfig = { newConfig ->
                     scope.launch {
                         workspaceRepository.updateWidgetConfig(livePlacement.id, newConfig.toJson())
                     }
@@ -3338,6 +3389,8 @@ private fun HomeGridPage(
     onPersistPhotoSliderPosition: (HomePlacementEntity, Int, String?) -> Unit = { _, _, _ -> },
     onPersistStackPhotoPosition: (Long, Int, String?) -> Unit = { _, _, _ -> },
     onOpenAddWidgetToStack: (Long) -> Unit,
+    onUpdateBuiltinWidgetConfig: (Long, String) -> Unit = { _, _ -> },
+    onUpdateStackItemConfig: (Long, String) -> Unit = { _, _ -> },
     onNextWallpaper: () -> Unit,
     onRequestNotificationAccess: () -> Unit,
     onOpenMediaSessionApp: (String?) -> Unit,
@@ -3893,6 +3946,61 @@ private fun HomeGridPage(
                                     modifier = Modifier.fillMaxSize()
                                 )
 
+                                BuiltinWidgetType.TAP_COUNTER -> TapCounterWidgetCard(
+                                    config = TapCounterConfig.parse(placement.widgetConfigJson),
+                                    isMoveSource = isMoveSource,
+                                    inMoveMode = inMoveMode,
+                                    onMoveSelect = {
+                                        onSelectMoveTarget(placement.column, placement.row, placement)
+                                    },
+                                    onUpdateConfig = { onUpdateBuiltinWidgetConfig(placement.id, it.toJson()) },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+
+                                BuiltinWidgetType.HABIT_TRACKER -> HabitTrackerWidgetCard(
+                                    config = HabitTrackerConfig.parse(placement.widgetConfigJson),
+                                    isMoveSource = isMoveSource,
+                                    inMoveMode = inMoveMode,
+                                    onMoveSelect = {
+                                        onSelectMoveTarget(placement.column, placement.row, placement)
+                                    },
+                                    onUpdateConfig = { onUpdateBuiltinWidgetConfig(placement.id, it.toJson()) },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+
+                                BuiltinWidgetType.CALENDAR_AGENDA -> CalendarAgendaWidgetCard(
+                                    config = CalendarAgendaConfig.parse(placement.widgetConfigJson),
+                                    isMoveSource = isMoveSource,
+                                    inMoveMode = inMoveMode,
+                                    onMoveSelect = {
+                                        onSelectMoveTarget(placement.column, placement.row, placement)
+                                    },
+                                    onUpdateConfig = { onUpdateBuiltinWidgetConfig(placement.id, it.toJson()) },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+
+                                BuiltinWidgetType.QUICK_CONTACTS -> QuickContactsWidgetCard(
+                                    config = QuickContactsConfig.parse(placement.widgetConfigJson),
+                                    isMoveSource = isMoveSource,
+                                    inMoveMode = inMoveMode,
+                                    onMoveSelect = {
+                                        onSelectMoveTarget(placement.column, placement.row, placement)
+                                    },
+                                    onUpdateConfig = { onUpdateBuiltinWidgetConfig(placement.id, it.toJson()) },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+
+                                BuiltinWidgetType.DAILY_QUOTE -> DailyQuoteWidgetCard(
+                                    config = DailyQuoteConfig.parse(placement.widgetConfigJson),
+                                    isMoveSource = isMoveSource,
+                                    inMoveMode = inMoveMode,
+                                    onMoveSelect = {
+                                        onSelectMoveTarget(placement.column, placement.row, placement)
+                                    },
+                                    onUpdateConfig = { onUpdateBuiltinWidgetConfig(placement.id, it.toJson()) },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+
                                 BuiltinWidgetType.WIDGET_STACK -> {
                                     val isStackDropTarget = isDraggingWidget &&
                                         !isDraggingThis &&
@@ -3958,6 +4066,7 @@ private fun HomeGridPage(
                                             onRefreshUsage = onRefreshUsage,
                                             onSearchSubmit = onSearchSubmit,
                                             onSearchEditingChanged = onSearchEditingChanged,
+                                            onUpdateStackItemConfig = onUpdateStackItemConfig,
                                             appliedImeShiftPx = appliedSearchImeShiftPx,
                                             modifier = Modifier.fillMaxSize()
                                         )

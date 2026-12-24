@@ -182,6 +182,7 @@ fun LauncherSettingsSheet(
     onSetUseSeparateDrawerIconPack: (Boolean) -> Unit,
     onSelectDrawerIconPack: (String?) -> Unit,
     onSetThemedIcons: (Boolean) -> Unit,
+    onSetMatchIconsToTheme: (Boolean) -> Unit = {},
     onSelectIconShape: (IconShapePreset) -> Unit,
     onSetIconScale: (Float) -> Unit,
     onSetDrawerIconScale: (Float) -> Unit,
@@ -448,10 +449,18 @@ fun LauncherSettingsSheet(
 
             // 1. Icons & Shapes
             val homePackLabel = iconPacks.firstOrNull { it.packageName == preferences.iconPackPackage }?.label
-                ?: if (preferences.themedIconsEnabled) "Themed System" else "Default"
+                ?: when {
+                    preferences.matchIconsToTheme -> "Match ${preferences.surfaceStyle.displayName}"
+                    preferences.themedIconsEnabled -> "Themed System"
+                    else -> "Default"
+                }
             val drawerPackLabel = if (preferences.useSeparateDrawerIconPack) {
                 iconPacks.firstOrNull { it.packageName == preferences.drawerIconPackPackage }?.label
-                    ?: if (preferences.themedIconsEnabled) "Themed System" else "Default"
+                    ?: when {
+                        preferences.matchIconsToTheme -> "Match ${preferences.surfaceStyle.displayName}"
+                        preferences.themedIconsEnabled -> "Themed System"
+                        else -> "Default"
+                    }
             } else null
             val packSummary = if (drawerPackLabel != null) {
                 "Home: $homePackLabel • Drawer: $drawerPackLabel"
@@ -568,6 +577,30 @@ fun LauncherSettingsSheet(
                         checked = preferences.themedIconsEnabled,
                         enabled = hasSystemIconsActive,
                         onCheckedChange = onSetThemedIcons
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Match icons to active theme", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            text = if (hasSystemIconsActive) {
+                                "Auto-style icons (e.g. dot-matrix on Nothing) when no 3rd-party pack is set"
+                            } else {
+                                "Switch Home or Drawer to Default System icons to enable"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = preferences.matchIconsToTheme,
+                        enabled = hasSystemIconsActive,
+                        onCheckedChange = onSetMatchIconsToTheme
                     )
                 }
 
@@ -1780,6 +1813,7 @@ private fun SurfaceStyleMiniPreview(style: SurfaceStyle) {
         )
         SurfaceStyle.FROSTED -> Brush.linearGradient(listOf(Color(0xFF3E4959), Color(0xFF7B8CA5)))
         SurfaceStyle.NEON -> Brush.linearGradient(listOf(Color(0xFF05080D), Color(0xFF0E1D2D)))
+        SurfaceStyle.NOTHING -> Brush.linearGradient(listOf(Color(0xFF0B0B0D), Color(0xFF1A1A1F)))
     }
     val dockColor = when (style) {
         SurfaceStyle.MINIMALIST -> Color(0xE6141416)
@@ -1787,11 +1821,13 @@ private fun SurfaceStyleMiniPreview(style: SurfaceStyle) {
         SurfaceStyle.FLUID_EXPRESSIVE -> MaterialTheme.colorScheme.secondaryContainer
         SurfaceStyle.FROSTED -> Color(0xB8F2F6FC)
         SurfaceStyle.NEON -> Color(0xE60B1522)
+        SurfaceStyle.NOTHING -> Color(0xFF121215)
     }
     val borderColor = when (style) {
         SurfaceStyle.FLUID_EXPRESSIVE -> MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
         SurfaceStyle.FROSTED -> Color.White.copy(alpha = 0.80f)
         SurfaceStyle.NEON -> Color(0xFF00E5FF)
+        SurfaceStyle.NOTHING -> Color(0xFFD71921)
         else -> Color.White.copy(alpha = 0.25f)
     }
 
@@ -1812,6 +1848,24 @@ private fun SurfaceStyleMiniPreview(style: SurfaceStyle) {
                 .background(dockColor)
                 .border(0.75.dp, borderColor, RoundedCornerShape(if (style == SurfaceStyle.FLUID_EXPRESSIVE) 999.dp else 4.dp))
         )
+        if (style == SurfaceStyle.NOTHING) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(2.dp)
+                    .size(5.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(Color(0xFFD71921))
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(2.dp)
+                    .size(4.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(Color.White.copy(alpha = 0.72f))
+            )
+        }
     }
 }
 

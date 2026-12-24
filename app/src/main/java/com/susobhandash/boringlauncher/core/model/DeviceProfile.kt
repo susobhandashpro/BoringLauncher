@@ -30,7 +30,8 @@ enum class SurfaceStyle(val displayName: String, val description: String) {
     MATERIAL("Material", "Flat tonal Material 3 surfaces with crisp dynamic colour"),
     FLUID_EXPRESSIVE("Fluid Expressive", "Lively M3 Expressive motion, shape morphing & glowing accents"),
     FROSTED("Frosted", "Smoky translucent glass with live backdrop blur & specular rims"),
-    NEON("Neon", "Deep OLED obsidian glass with luminous neon borders & derived accents")
+    NEON("Neon", "Deep OLED obsidian glass with luminous neon borders & derived accents"),
+    NOTHING("Nothing", "Monochrome industrial precision, dot-matrix texture & red accent")
 }
 
 /**

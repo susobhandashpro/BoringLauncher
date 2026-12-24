@@ -110,6 +110,7 @@ fun WidgetActionSheet(
     onUpdatePhotoSliderConfig: (PhotoSliderConfig) -> Unit,
     onUpdateScreenTimeConfig: (ScreenTimeWidgetConfig) -> Unit = {},
     onUpdateSearchConfig: (SearchWidgetConfig) -> Unit = {},
+    onUpdateCalendarConfig: (CalendarAgendaConfig) -> Unit = {},
     onSaveGrid: (WidgetStackItemEntity?, String) -> Unit = { _, _ -> },
     onUpdateQuickActionsConfig: (QuickActionsWidgetConfig) -> Unit = {},
     onUpdateMediaPlayerConfig: (MediaPlayerWidgetConfig) -> Unit = {},
@@ -146,6 +147,8 @@ fun WidgetActionSheet(
         placement.builtinWidgetType == BuiltinWidgetType.MEDIA_PLAYER.name
     val isWidgetStack = placement.itemType == PlacementItemType.BUILTIN_WIDGET.name &&
         placement.builtinWidgetType == BuiltinWidgetType.WIDGET_STACK.name
+    val isCalendarAgenda = placement.itemType == PlacementItemType.BUILTIN_WIDGET.name &&
+        placement.builtinWidgetType == BuiltinWidgetType.CALENDAR_AGENDA.name
     val appearance = WidgetAppearanceConfig.parse(placement.widgetConfigJson)
 
     var showSizeSteppers by remember { mutableStateOf(false) }
@@ -536,6 +539,35 @@ fun WidgetActionSheet(
             if (placement.builtinWidgetType == BuiltinWidgetType.CONTROL_GRID.name) {
                 androidx.compose.material3.Button(onClick = { showGrid = true }) {
                     Text("Customize control grid")
+                }
+            }
+
+            if (isCalendarAgenda) {
+                val calConfig = CalendarAgendaConfig.parse(placement.widgetConfigJson)
+                HorizontalDivider()
+                Text(
+                    text = "Calendar Style",
+                    style = MaterialTheme.typography.labelLarge
+                )
+                Text(
+                    text = "Choose a month grid, horizontal day strip, or sorted month events list.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    CalendarWidgetVariant.entries.forEach { variant ->
+                        FilterChip(
+                            selected = calConfig.variant == variant,
+                            onClick = {
+                                haptics.tap()
+                                onUpdateCalendarConfig(calConfig.copy(variant = variant))
+                            },
+                            label = { Text(variant.displayName) }
+                        )
+                    }
                 }
             }
 

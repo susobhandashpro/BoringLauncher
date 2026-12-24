@@ -80,15 +80,20 @@
 
 ## Phase 6 — Notification Stack, Polish & Multi-Device Backup
 **Goal:** Advanced awareness features and multi-device portability.
-- **Notification Integration (`NotificationListenerService`):**
-  - **Notification dots** on icons.
-  - **Notification Stack Widget:** Active + persisted past notifications directly on home screen; tap launches the source app / notification action.
-- **Advanced Polish (Optional Enhancements):**
-  - Optional biometric lock on Hidden Apps.
-  - Icon/folder swipe-up secondary launch actions.
-- **Export / Import Backup:** Portable JSON export/import of Phone & Tablet layouts, categories, folders, and preferences + quick snapshots.
+- **Done:**
+  - Portable JSON export/import backup of Phone & Tablet layouts, categories, folders, and preferences (`LauncherBackupManager`).
+  - Release signing config + GitHub Actions CI release workflow.
+  - Opt-in `NotificationListenerService` (`ShelfNotificationTracker`) and **Left Shelf** Notifications card.
+  - Device-local **Layout Profiles** (`LayoutProfileStore`, multiple named profiles per orientation).
+- **Deferred to future builds *(not in Build 51)*:**
+  - Notification **dots / unread badges** on Home, Dock, Folder, and Drawer icons.
+  - Optional **Biometric Gate (`BiometricPrompt`)** for Hidden Apps.
+- **Discarded *(owner decision, 2026-12-24)*:**
+  - **Notification Stack Built-In Home Widget** — already lives on the Left Shelf; duplicating it as a Home widget loses Shelf card value.
+  - **Optional swipe-up secondary launch actions** on Home/Dock icons or folders — clashes with generic launcher gestures.
+  - **Automatic quick undo / layout snapshot** before experimenting or shrinking grids — not needed (Layout Profiles cover this).
 
-**Exit Criteria:** Full-featured v1 across phone and tablet, ready to lock for GitHub.
+**Status:** Phase 6 is largely closed; active development continues through post-roadmap builds (`v0.9.x`, Build 51+ widgets & Shelf upgrades, Build 52 candidate: **Nothing-inspired theme**).
 
 
 ## Premium refinement / drag reliability — Build 2 (2026-12-05)

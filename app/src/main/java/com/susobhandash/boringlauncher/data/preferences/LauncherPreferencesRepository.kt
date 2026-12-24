@@ -38,6 +38,7 @@ import com.susobhandash.boringlauncher.core.model.VolumeStreamTarget
 import com.susobhandash.boringlauncher.core.model.WallpaperScheduleMode
 import com.susobhandash.boringlauncher.core.model.WallpaperSourceMode
 import com.susobhandash.boringlauncher.core.model.WallpaperTarget
+import com.susobhandash.boringlauncher.ui.widgets.ShelfChecklistCodec
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -63,6 +64,7 @@ data class LauncherPreferences(
     val useSeparateDrawerIconPack: Boolean = false,
     val drawerIconPackPackage: String? = null,
     val themedIconsEnabled: Boolean = false,
+    val matchIconsToTheme: Boolean = true,
     val iconShape: IconShapePreset = IconShapePreset.DEFAULT,
     val iconScale: Float = 1.0f,
     val drawerIconScale: Float = 1.0f,
@@ -100,6 +102,7 @@ data class LauncherPreferences(
     val neonPrimaryArgb: Long = NeonAccentPreset.ELECTRIC_CYAN.primaryArgb,
     val shelfEnabled: Boolean = true,
     val shelfHiddenCardIds: Set<String> = emptySet(),
+    val shelfChecklist: List<DailyChecklistItem> = emptyList(),
     val launcherMode: LauncherMode = LauncherMode.REGULAR,
     val minimal: MinimalPreferences = MinimalPreferences(),
     val autoMinimalRulesEnabled: Boolean = false,
@@ -235,6 +238,7 @@ class LauncherPreferencesRepository(private val context: Context) {
             useSeparateDrawerIconPack = prefs[KEY_SEPARATE_DRAWER_ICON_PACK] ?: false,
             drawerIconPackPackage = prefs[KEY_DRAWER_ICON_PACK]?.takeIf { it.isNotBlank() },
             themedIconsEnabled = prefs[KEY_THEMED_ICONS] ?: false,
+            matchIconsToTheme = prefs[KEY_MATCH_ICONS_TO_THEME] ?: true,
             iconShape = iconShape,
             iconScale = (prefs[KEY_ICON_SCALE] ?: 1.0f).coerceIn(0.75f, 1.25f),
             drawerIconScale = (prefs[KEY_DRAWER_ICON_SCALE] ?: prefs[KEY_ICON_SCALE] ?: 1.0f).coerceIn(0.75f, 1.25f),
@@ -277,6 +281,7 @@ class LauncherPreferencesRepository(private val context: Context) {
                 ?.filter { it.isNotEmpty() }
                 ?.toSet()
                 ?: emptySet(),
+            shelfChecklist = ShelfChecklistCodec.decode(prefs[KEY_SHELF_CHECKLIST]),
             launcherMode = launcherMode,
             minimal = minimalPrefs,
             autoMinimalRulesEnabled = prefs[KEY_AUTO_MINIMAL_ENABLED] ?: false,
@@ -366,6 +371,12 @@ class LauncherPreferencesRepository(private val context: Context) {
     suspend fun setThemedIconsEnabled(enabled: Boolean) {
         context.launcherDataStore.edit { prefs ->
             prefs[KEY_THEMED_ICONS] = enabled
+        }
+    }
+
+    suspend fun setMatchIconsToTheme(enabled: Boolean) {
+        context.launcherDataStore.edit { prefs ->
+            prefs[KEY_MATCH_ICONS_TO_THEME] = enabled
         }
     }
 
@@ -707,6 +718,17 @@ class LauncherPreferencesRepository(private val context: Context) {
         }
     }
 
+    suspend fun setShelfChecklist(items: List<DailyChecklistItem>) {
+        context.launcherDataStore.edit { prefs ->
+            val sanitized = ShelfChecklistCodec.sanitize(items)
+            if (sanitized.isEmpty()) {
+                prefs.remove(KEY_SHELF_CHECKLIST)
+            } else {
+                prefs[KEY_SHELF_CHECKLIST] = ShelfChecklistCodec.encode(sanitized)
+            }
+        }
+    }
+
     suspend fun setMinimalAppTimeLimits(rules: List<AppTimeLimitRule>) {
         context.launcherDataStore.edit { prefs ->
             val sanitized = AppTimeLimitCodec.sanitize(rules)
@@ -967,6 +989,7 @@ class LauncherPreferencesRepository(private val context: Context) {
             prefs[KEY_SEPARATE_DRAWER_ICON_PACK] = restored.useSeparateDrawerIconPack
             restored.drawerIconPackPackage?.let { prefs[KEY_DRAWER_ICON_PACK] = it }
             prefs[KEY_THEMED_ICONS] = restored.themedIconsEnabled
+            prefs[KEY_MATCH_ICONS_TO_THEME] = restored.matchIconsToTheme
             prefs[KEY_ICON_SHAPE] = restored.iconShape.name
             prefs[KEY_ICON_SCALE] = restored.iconScale.coerceIn(0.75f, 1.25f)
             prefs[KEY_DRAWER_ICON_SCALE] = restored.drawerIconScale.coerceIn(0.75f, 1.25f)
@@ -1004,6 +1027,12 @@ class LauncherPreferencesRepository(private val context: Context) {
             prefs[KEY_SHELF_ENABLED] = restored.shelfEnabled
             if (restored.shelfHiddenCardIds.isNotEmpty()) {
                 prefs[KEY_SHELF_HIDDEN_CARDS] = restored.shelfHiddenCardIds.joinToString(",")
+            }
+            val restoredShelfChecklist = ShelfChecklistCodec.sanitize(restored.shelfChecklist)
+            if (restoredShelfChecklist.isEmpty()) {
+                prefs.remove(KEY_SHELF_CHECKLIST)
+            } else {
+                prefs[KEY_SHELF_CHECKLIST] = ShelfChecklistCodec.encode(restoredShelfChecklist)
             }
             prefs[KEY_LAUNCHER_MODE] = restored.launcherMode.name
             prefs[KEY_MINIMAL_APPEARANCE] = restored.minimal.appearance.name
@@ -1064,6 +1093,7 @@ class LauncherPreferencesRepository(private val context: Context) {
         private val KEY_SEPARATE_DRAWER_ICON_PACK = booleanPreferencesKey("separate_drawer_icon_pack")
         private val KEY_DRAWER_ICON_PACK = stringPreferencesKey("drawer_icon_pack_package")
         private val KEY_THEMED_ICONS = booleanPreferencesKey("themed_icons_enabled")
+    private val KEY_MATCH_ICONS_TO_THEME = booleanPreferencesKey("match_icons_to_theme")
         private val KEY_ICON_SHAPE = stringPreferencesKey("icon_shape")
         private val KEY_ICON_SCALE = floatPreferencesKey("icon_scale")
         private val KEY_DRAWER_ICON_SCALE = floatPreferencesKey("drawer_icon_scale")
@@ -1101,6 +1131,7 @@ class LauncherPreferencesRepository(private val context: Context) {
         private val KEY_NEON_PRIMARY_ARGB = longPreferencesKey("neon_primary_argb")
         private val KEY_SHELF_ENABLED = booleanPreferencesKey("shelf_enabled")
         private val KEY_SHELF_HIDDEN_CARDS = stringPreferencesKey("shelf_hidden_cards")
+    private val KEY_SHELF_CHECKLIST = stringPreferencesKey("shelf_checklist")
         private val KEY_LAUNCHER_MODE = stringPreferencesKey("launcher_mode")
         private val KEY_MINIMAL_APPEARANCE = stringPreferencesKey("minimal_appearance")
         private val KEY_MINIMAL_ACTIVE_SCREEN = stringPreferencesKey("minimal_active_screen")

@@ -37,6 +37,7 @@ import com.susobhandash.boringlauncher.core.model.LinkNotesCodec
 import com.susobhandash.boringlauncher.data.db.AppCategoryEntity
 import com.susobhandash.boringlauncher.data.db.AppOverrideEntity
 import com.susobhandash.boringlauncher.data.db.LauncherDao
+import com.susobhandash.boringlauncher.data.icons.BuiltinThemeIconStyle
 import com.susobhandash.boringlauncher.data.icons.IconPackManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -51,15 +52,17 @@ import java.util.concurrent.ConcurrentHashMap
 data class IconRenderConfig(
     val iconPackPackage: String? = null,
     val themedIconsEnabled: Boolean = false,
+    val themeIconStyle: BuiltinThemeIconStyle = BuiltinThemeIconStyle.STANDARD,
     val themedBgColor: Int = 0,
     val themedFgColor: Int = 0,
+    val themedAccentColor: Int = 0,
     val customIconPack: String? = null,
     val customIconDrawable: String? = null,
     val iconShapePreset: IconShapePreset = IconShapePreset.DEFAULT
 ) {
     fun cacheKeyFor(appKey: String): String {
         val shaped = iconShapePreset != IconShapePreset.DEFAULT
-        return "$appKey|pack=$iconPackPackage|themed=$themedIconsEnabled|bg=$themedBgColor|fg=$themedFgColor|cp=$customIconPack|cd=$customIconDrawable|shaped=$shaped"
+        return "$appKey|pack=$iconPackPackage|themed=$themedIconsEnabled|tstyle=${themeIconStyle.name}|bg=$themedBgColor|fg=$themedFgColor|ac=$themedAccentColor|cp=$customIconPack|cd=$customIconDrawable|shaped=$shaped"
     }
 }
 
@@ -302,10 +305,12 @@ class InstalledAppsRepository(
             } ?: return@withContext null
 
             val baseBitmap = if (config.iconPackPackage.isNullOrBlank() && config.themedIconsEnabled) {
-                iconPackManager.renderThemedIconBitmap(
+                iconPackManager.renderThemeStyledIconBitmap(
+                    style = config.themeIconStyle,
                     drawable = drawable,
                     backgroundColor = config.themedBgColor,
                     foregroundTint = config.themedFgColor,
+                    accentColor = config.themedAccentColor,
                     sizePx = 192
                 )
             } else if (useCustomShape) {

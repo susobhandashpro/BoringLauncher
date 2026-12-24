@@ -802,7 +802,7 @@ Adds independent `DeviceFormFactor.TABLET_LANDSCAPE` grids and layouts (one-time
 
 - Signed APK: `app/build/outputs/apk/release/BoringLauncher.apk`, **55,609,386 bytes**, SHA-256 `A33B3956B6E84D0D41800EB95A60CA9413A18B3BC257E190B40B50B648574C2C`.
 - Verified: `testDebugUnitTest` (**80/80 tests across 22 suites, 0 failures, 0 skipped**), `:app:lintVitalRelease`, and signed `:app:assembleRelease` passed.
-- Installed in place on Pixel 8 (`user 0`, `adb install --user 0 -r`, `Success`); verified `versionCode=50`, `versionName=0.9.31`, and `WRITE_SECURE_SETTINGS: granted=true` preserved. Owner GPay / widget / tablet / profile checks pending.
+- Installed in place on Pixel 8 (`user 0`, `adb install --user 0 -r`, `Success`); verified `versionCode=50`, `versionName=0.9.31`, and `WRITE_SECURE_SETTINGS: granted=true` preserved. **Owner confirmed GPay compatibility (2026-12-24):** the Build 50 Accessibility/overlay shutdown change + one-time custom ADB script make BoringLauncher GPay compatible, provided users manually turn off Status Pill from Quick Settings. Remaining widget/tablet/profile checks pending.
 
 ### Changed files
 
@@ -832,5 +832,105 @@ Adds independent `DeviceFormFactor.TABLET_LANDSCAPE` grids and layouts (one-time
 - `app/src/main/java/com/susobhandash/boringlauncher/ui/widgets/WidgetActionSheet.kt`
 - `app/src/main/java/com/susobhandash/boringlauncher/ui/widgets/WidgetStackCard.kt`
 - `app/src/test/java/com/susobhandash/boringlauncher/core/model/Build50CoreTest.kt`
+- `docs/NEXT-BUILD-CHECKLIST.md`
+- `docs/PHASE-LOG.md`
+
+## v0.9.32 Build 51 — Shelf Checklist, 5 new Built-In Widgets & Built-Ins on Shelf (2026-12-24)
+
+Adds the **Shelf Checklist** card (`ShelfCardType.CHECKLIST`, up to 12 tasks persisted in DataStore `shelf_checklist` and JSON backup via `ShelfChecklistCodec`), enables supported **built-in widgets inside the Left Shelf (`-1` page)** alongside 3rd-party `AppWidgetHost` widgets, and adds **5 new built-in widgets** usable on Home, Widget Stacks, and Shelf (with zero Room migration — v8 preserved — and zero new manifest permissions):
+
+- **Tap Counter** — generous empty tap area (`+1` per tap with animated bump & haptics), rename dialog, and dedicated **Reset** button.
+- **Habit Tracker** — compact habit rows with explicit **green check** / **red uncheck** buttons, 7-day dot history, streak counter, and Manage dialog (up to 8 habits, 14-day bounded history).
+- **Calendar** — reuses opt-in `READ_CALENDAR` permission with 3 selectable variants (**Month Grid**, **Horizontal Day Strip** with event dots, and **Current-Month Events List**).
+- **Priority Contacts** — circular accented monogram avatars with star badges, Call (`ACTION_DIAL`) / SMS (`ACTION_SENDTO`) dialog, and Android system contact picker URI (no `READ_CONTACTS` permission).
+- **Daily Quote** — 30 pre-seeded curated quotes/mantras across 5 categories, browse/select + custom quotes, and automatic daily rotation with **no manual "Next" button**.
+
+Also updates `docs/ROADMAP.md` and `docs/NEXT-BUILD-CHECKLIST.md` with owner Phase 6 decisions (Notification dots & Biometric gate deferred; Notification Stack widget, swipe-up icon actions, and auto-undo snapshots discarded; Build 52 candidate: Nothing-inspired theme).
+
+- Signed APK: `app/build/outputs/apk/release/BoringLauncher.apk`, **55,969,834 bytes**, SHA-256 `55A4177E9287B0C71C217F78ABDE3651CB20144D23F64EF9D2D765E230AB9FA0`.
+- Verified: `testDebugUnitTest` (**81/81 app tests across 22 suites + 5/5 status-pill tests across 1 suite = 86/86, 0 failures, 0 skipped**, including `Build51WidgetModelsTest` 6/6), `:app:lintVitalRelease`, and signed `:app:assembleRelease` passed.
+- Installed in place on Pixel 8 (`user 0`, `adb install --user 0 -r`, `Success`); verified `versionCode=51`, `versionName=0.9.32`, and `WRITE_SECURE_SETTINGS: granted=true` preserved (no `INTERNET` or location permissions). Owner device review pending.
+
+### Changed files
+
+- `PROJECT.md`
+- `README.md`
+- `app/build.gradle.kts`
+- `app/src/main/java/com/susobhandash/boringlauncher/MainActivity.kt`
+- `app/src/main/java/com/susobhandash/boringlauncher/data/backup/LauncherBackupManager.kt`
+- `app/src/main/java/com/susobhandash/boringlauncher/data/db/LauncherEntities.kt`
+- `app/src/main/java/com/susobhandash/boringlauncher/data/preferences/LauncherPreferencesRepository.kt`
+- `app/src/main/java/com/susobhandash/boringlauncher/data/workspace/LauncherWorkspaceRepository.kt`
+- `app/src/main/java/com/susobhandash/boringlauncher/ui/home/HomeShellScreen.kt`
+- `app/src/main/java/com/susobhandash/boringlauncher/ui/shelf/LeftShelfPage.kt`
+- `app/src/main/java/com/susobhandash/boringlauncher/ui/widgets/Build51WidgetModels.kt`
+- `app/src/main/java/com/susobhandash/boringlauncher/ui/widgets/Build51Widgets.kt`
+- `app/src/main/java/com/susobhandash/boringlauncher/ui/widgets/WidgetActionSheet.kt`
+- `app/src/main/java/com/susobhandash/boringlauncher/ui/widgets/WidgetPickerSheet.kt`
+- `app/src/main/java/com/susobhandash/boringlauncher/ui/widgets/WidgetStackCard.kt`
+- `app/src/test/java/com/susobhandash/boringlauncher/ui/widgets/Build51WidgetModelsTest.kt`
+- `docs/NEXT-BUILD-CHECKLIST.md`
+- `docs/PHASE-LOG.md`
+- `docs/ROADMAP.md`
+
+## v0.9.33 Build 52 — Nothing Theme, Widget Fixes, Calendar Invites & Concentric Highlights (2026-12-24)
+
+Adds the **Nothing-inspired theme (`SurfaceStyle.NOTHING`)** (matte monochrome dark `#050506`/`#111114` and warm-chalk light `#F2F1EE`/`#F7F6F2` palettes, crisp hairline borders, restrained **Nothing Red `#D71921`** accent, static `Modifier.nothingDotMatrix` card texture across built-in widgets, Left Shelf, and App Drawer, plus Settings preview swatch).
+
+Fixes Build 51 follow-ups and visual alignment:
+- **Habit Tracker:** vertically scrollable list so habits beyond widget height remain accessible.
+- **Tap Counter:** dedicated label-free `1×1` extra-small layout with full-cell `+1` tap pad and compact top-end reset icon.
+- **Calendar widget & invites:** tapping the selected date, preview strip, or month-events row opens system Calendar on that exact date (`CalendarContract` `time/<epochMs>`). Dropped `VISIBLE = 1` gate (widget + Shelf), padded query window `±1` day, expanded multi-day events across month days, skipped only canceled/declined entries, fell back to `"Busy"` for blank-title invites, raised instance cap `120` → `320`, and added `ON_RESUME` refresh.
+- **Ringer, Quick Actions & Control Grid:** added `shapeOverride` and `solidActiveFill` to `QuickActionTile` so edge highlights match the outer pill/rounded widget curve with `10.dp` inner corners; **Ringer** now uses solid `primary`/`onPrimary` active fill matching **`Media | Ring`**.
+
+- Signed APK: `app/build/outputs/apk/release/BoringLauncher.apk`, **55,986,218 bytes**, SHA-256 `8B7B6D5F8D5F0FEDEC76D59A67D3D11492C04990095459F348CDE10536AC68DD`.
+- Verified: `testDebugUnitTest` (**81/81 app tests across 22 suites + 5/5 status-pill tests = 86/86, 0 failures, 0 skipped**), `:app:lintVitalRelease`, and signed `:app:assembleRelease` passed.
+- Installed in place on Pixel 8 (`user 0`, `adb install --user 0 -r`, `Success`); verified `versionCode=52`, `versionName=0.9.33`, `WRITE_SECURE_SETTINGS: granted=true`, and `READ_CALENDAR: granted=true`. **Owner marked all items through Build 52 tested (`2026-12-24`).**
+
+### Changed files
+
+- `PROJECT.md`
+- `README.md`
+- `app/build.gradle.kts`
+- `app/src/main/java/com/susobhandash/boringlauncher/core/model/DeviceProfile.kt`
+- `app/src/main/java/com/susobhandash/boringlauncher/ui/drawer/AppDrawerOverlay.kt`
+- `app/src/main/java/com/susobhandash/boringlauncher/ui/settings/LauncherSettingsSheet.kt`
+- `app/src/main/java/com/susobhandash/boringlauncher/ui/shelf/LeftShelfPage.kt`
+- `app/src/main/java/com/susobhandash/boringlauncher/ui/theme/BoringSurfaceEffects.kt`
+- `app/src/main/java/com/susobhandash/boringlauncher/ui/theme/BoringTheme.kt`
+- `app/src/main/java/com/susobhandash/boringlauncher/ui/widgets/Build51Widgets.kt`
+- `app/src/main/java/com/susobhandash/boringlauncher/ui/widgets/BuiltinWidgets.kt`
+- `app/src/main/java/com/susobhandash/boringlauncher/ui/widgets/HomeControls.kt`
+- `docs/NEXT-BUILD-CHECKLIST.md`
+- `docs/PHASE-LOG.md`
+
+## v0.9.34 Build 53 — Theme-Adaptive & Dot-Matrix Built-In Icon Styling (2026-12-24)
+
+Adds automatic built-in icon styling (`BuiltinThemeIconStyle`: `DOT_MATRIX`, `MONOCHROME`, `NEON_OUTLINE`, `GLASS`, `STANDARD`) driven by the active `SurfaceStyle` whenever **no 3rd-party icon pack** is selected for Home or Drawer:
+
+- **Nothing (`DOT_MATRIX`):** renders a crisp `15×15` circular dot-matrix glyph from `AdaptiveIconDrawable.monochrome` (with high-contrast luminance fallback) over matte `#111114` dark / `#ECEBE7` light backing, faint matrix dots, and a tiny Nothing Red (`#D71921`) corner dot.
+- **Neon (`NEON_OUTLINE`):** deep `#080F18` obsidian tile with glowing accent-tinted glyph.
+- **Frosted (`GLASS`):** subtle pearl/smoke gradient tile with contrast-paired glyph.
+- **Minimalist (`MONOCHROME`)** and **Material / Fluid Expressive (`STANDARD`):** clean matte neutral or dynamic tonal containers.
+- Adds **`matchIconsToTheme`** (default `true`, persisted in DataStore and JSON backup), cache-key isolation per `(style, bg, fg, accent)`, and a **Match icons to active theme** switch in **Settings → Icons & Shape**. Zero Room migration (v8 preserved) or new permissions.
+
+- Signed APK: `app/build/outputs/apk/release/BoringLauncher.apk`, **56,002,602 bytes**, SHA-256 `293083CC4B8048345926B27467B05A1203A18414F972472AFFFA9E1F6B44CB31`.
+- Verified: `testDebugUnitTest` (**82/82 app tests across 22 suites + 5/5 status-pill tests = 87/87, 0 failures, 0 skipped**), `:app:lintVitalRelease`, and signed `:app:assembleRelease` passed.
+- Installed in place on Pixel 8 (`user 0`, `adb install --user 0 -r`, `Success`); verified `versionCode=53`, `versionName=0.9.34`, `WRITE_SECURE_SETTINGS: granted=true`, and `READ_CALENDAR: granted=true`. Owner device review pending.
+
+### Changed files
+
+- `PROJECT.md`
+- `README.md`
+- `app/build.gradle.kts`
+- `app/src/main/java/com/susobhandash/boringlauncher/MainActivity.kt`
+- `app/src/main/java/com/susobhandash/boringlauncher/data/apps/InstalledAppsRepository.kt`
+- `app/src/main/java/com/susobhandash/boringlauncher/data/backup/LauncherBackupManager.kt`
+- `app/src/main/java/com/susobhandash/boringlauncher/data/icons/IconPackManager.kt`
+- `app/src/main/java/com/susobhandash/boringlauncher/data/preferences/LauncherPreferencesRepository.kt`
+- `app/src/main/java/com/susobhandash/boringlauncher/ui/home/HomeShellScreen.kt`
+- `app/src/main/java/com/susobhandash/boringlauncher/ui/settings/LauncherSettingsSheet.kt`
+- `app/src/main/java/com/susobhandash/boringlauncher/ui/theme/BoringTheme.kt`
+- `app/src/test/java/com/susobhandash/boringlauncher/ui/widgets/Build51WidgetModelsTest.kt`
 - `docs/NEXT-BUILD-CHECKLIST.md`
 - `docs/PHASE-LOG.md`

@@ -125,6 +125,7 @@ import com.susobhandash.boringlauncher.ui.theme.BoringSurfaceTokens
 import com.susobhandash.boringlauncher.ui.theme.FrostedGlassBackdropLayer
 import com.susobhandash.boringlauncher.ui.theme.ProvideFrostedSurfaceContrast
 import com.susobhandash.boringlauncher.ui.theme.neonGlowBorder
+import com.susobhandash.boringlauncher.ui.theme.nothingDotMatrix
 import com.susobhandash.boringlauncher.ui.theme.rememberBoringHaptics
 import com.susobhandash.boringlauncher.ui.theme.rememberExpressivePressShape
 import com.susobhandash.boringlauncher.ui.theme.rememberFrostedLayerState
@@ -315,7 +316,37 @@ fun QuickActionsWidgetCard(
                     )
             ) {
                 @Composable
-                fun renderActionTile(item: QuickActionItem, tileModifier: Modifier) {
+                fun segmentShapeFor(index: Int): Shape {
+                    val isFirst = index == 0
+                    val isLast = index == actions.lastIndex
+                    val outerCorner = if (tokens.style == SurfaceStyle.MATERIAL) {
+                        if (useVertical) 16.dp else 18.dp
+                    } else {
+                        if (useVertical) 32.dp else 999.dp
+                    }
+                    val innerCorner = 10.dp
+                    return if (actionCount == 1) {
+                        shape
+                    } else if (useVertical) {
+                        RoundedCornerShape(
+                            topStart = if (isFirst) outerCorner else innerCorner,
+                            topEnd = if (isFirst) outerCorner else innerCorner,
+                            bottomStart = if (isLast) outerCorner else innerCorner,
+                            bottomEnd = if (isLast) outerCorner else innerCorner
+                        )
+                    } else {
+                        RoundedCornerShape(
+                            topStart = if (isFirst) outerCorner else innerCorner,
+                            bottomStart = if (isFirst) outerCorner else innerCorner,
+                            topEnd = if (isLast) outerCorner else innerCorner,
+                            bottomEnd = if (isLast) outerCorner else innerCorner
+                        )
+                    }
+                }
+
+                @Composable
+                fun renderActionTile(item: QuickActionItem, index: Int, tileModifier: Modifier) {
+                    val segShape = segmentShapeFor(index)
                     when (item) {
                         QuickActionItem.TORCH -> QuickActionTile(
                             icon = if (isTorchOn) Icons.Outlined.FlashlightOn else Icons.Outlined.FlashlightOff,
@@ -325,6 +356,7 @@ fun QuickActionsWidgetCard(
                             enabled = torchAvailable,
                             showLabel = showLabels,
                             transparentSurface = effectiveTransparentBg,
+                            shapeOverride = segShape,
                             onClick = {
                                 haptics.tap()
                                 onToggleTorch()
@@ -340,6 +372,7 @@ fun QuickActionsWidgetCard(
                             enabled = true,
                             showLabel = showLabels,
                             transparentSurface = effectiveTransparentBg,
+                            shapeOverride = segShape,
                             onClick = {
                                 haptics.tap()
                                 onOpenSystemSettings()
@@ -355,6 +388,7 @@ fun QuickActionsWidgetCard(
                             enabled = true,
                             showLabel = showLabels,
                             transparentSurface = effectiveTransparentBg,
+                            shapeOverride = segShape,
                             onClick = {
                                 haptics.tap()
                                 onLockScreen()
@@ -370,6 +404,7 @@ fun QuickActionsWidgetCard(
                             enabled = true,
                             showLabel = showLabels,
                             transparentSurface = effectiveTransparentBg,
+                            shapeOverride = segShape,
                             onClick = {
                                 haptics.tap()
                                 onOpenAccessibilitySettings()
@@ -385,6 +420,7 @@ fun QuickActionsWidgetCard(
                             enabled = true,
                             showLabel = showLabels,
                             transparentSurface = effectiveTransparentBg,
+                            shapeOverride = segShape,
                             onClick = {
                                 haptics.tap()
                                 onEnterMinimalMode()
@@ -397,7 +433,7 @@ fun QuickActionsWidgetCard(
                 if (useVertical) {
                     Column(modifier = Modifier.fillMaxSize()) {
                         actions.forEachIndexed { index, item ->
-                            renderActionTile(item, Modifier.weight(1f).fillMaxWidth())
+                            renderActionTile(item, index, Modifier.weight(1f).fillMaxWidth())
                             if (showDividers && index < actions.lastIndex) {
                                 Box(modifier = Modifier.fillMaxWidth().height(0.75.dp).background(dividerColor))
                             }
@@ -409,7 +445,7 @@ fun QuickActionsWidgetCard(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         actions.forEachIndexed { index, item ->
-                            renderActionTile(item, Modifier.weight(1f).fillMaxHeight())
+                            renderActionTile(item, index, Modifier.weight(1f).fillMaxHeight())
                             if (showDividers && index < actions.lastIndex) {
                                 Box(
                                     modifier = Modifier
@@ -441,25 +477,35 @@ internal fun QuickActionTile(
     enabled: Boolean,
     showLabel: Boolean,
     transparentSurface: Boolean = false,
+    shapeOverride: Shape? = null,
+    solidActiveFill: Boolean = false,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val tokens = BoringThemeTokens.surfaces
     val interactionSource = remember { MutableInteractionSource() }
-    val tileShape = rememberExpressivePressShape(
+    val tileShape = shapeOverride ?: rememberExpressivePressShape(
         interactionSource = interactionSource,
         restingCorner = 18.dp,
         pressedCorner = 11.dp,
         flatCorner = 12.dp
     )
     val bg by animateColorAsState(
-        targetValue = if (active) activeColor.copy(alpha = 0.24f) else Color.Transparent,
+        targetValue = when {
+            !active -> Color.Transparent
+            solidActiveFill -> activeColor
+            else -> activeColor.copy(alpha = 0.24f)
+        },
         animationSpec = tween(200),
         label = "quickActionBg"
     )
     val baseInk = resolveWidgetOverlayInk(tokens, transparentSurface).first
     val fg by animateColorAsState(
-        targetValue = if (active) activeColor else baseInk,
+        targetValue = when {
+            !active -> baseInk
+            solidActiveFill -> MaterialTheme.colorScheme.onPrimary
+            else -> activeColor
+        },
         animationSpec = tween(200),
         label = "quickActionFg"
     )
@@ -566,7 +612,9 @@ fun ScribblePadWidgetCard(
                         if (transparentBackground) {
                             Modifier.background(Color.Transparent)
                         } else {
-                            Modifier.background(brushes.cardFill)
+                            Modifier
+                                .background(brushes.cardFill)
+                                .nothingDotMatrix(enabled = true)
                         }
                     )
                     .then(
@@ -871,7 +919,9 @@ fun ThemeWidgetSurface(
                         if (transparentBackground) {
                             Modifier.background(Color.Transparent)
                         } else {
-                            Modifier.background(brushes.cardFill)
+                            Modifier
+                                .background(brushes.cardFill)
+                                .nothingDotMatrix(enabled = true)
                         }
                     )
                     .then(

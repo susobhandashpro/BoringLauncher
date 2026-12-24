@@ -20,6 +20,7 @@ import com.susobhandash.boringlauncher.core.model.LauncherMode
 import com.susobhandash.boringlauncher.core.model.MinimalAppearance
 import com.susobhandash.boringlauncher.core.model.DailyChecklistItem
 import com.susobhandash.boringlauncher.core.model.MinimalChecklistCodec
+import com.susobhandash.boringlauncher.ui.widgets.ShelfChecklistCodec
 import com.susobhandash.boringlauncher.core.model.MinimalDestination
 import com.susobhandash.boringlauncher.core.model.MinimalPreferences
 import com.susobhandash.boringlauncher.core.model.NeonAccentPreset
@@ -403,6 +404,7 @@ class LauncherBackupManager(
         put("useSeparateDrawerIconPack", prefs.useSeparateDrawerIconPack)
         putNullableString("drawerIconPackPackage", prefs.drawerIconPackPackage)
         put("themedIconsEnabled", prefs.themedIconsEnabled)
+        put("matchIconsToTheme", prefs.matchIconsToTheme)
         put("iconShape", prefs.iconShape.name)
         put("iconScale", prefs.iconScale.toDouble())
         put("drawerIconScale", prefs.drawerIconScale.toDouble())
@@ -439,6 +441,20 @@ class LauncherBackupManager(
         put("neonPrimaryArgb", prefs.neonPrimaryArgb)
         put("shelfEnabled", prefs.shelfEnabled)
         put("shelfHiddenCardIds", JSONArray(prefs.shelfHiddenCardIds.toList()))
+        put(
+            "shelfChecklist",
+            JSONArray().apply {
+                prefs.shelfChecklist.take(ShelfChecklistCodec.MAX_ITEMS).forEach { item ->
+                    put(
+                        JSONObject().apply {
+                            put("id", item.id)
+                            put("text", item.text)
+                            put("done", item.done)
+                        }
+                    )
+                }
+            }
+        )
         put("launcherMode", prefs.launcherMode.name)
         put("minimal", JSONObject().apply {
             put("appearance", prefs.minimal.appearance.name)
@@ -607,6 +623,7 @@ class LauncherBackupManager(
             ),
             drawerIconPackPackage = obj.optStringOrNull("drawerIconPackPackage"),
             themedIconsEnabled = obj.optBoolean("themedIconsEnabled", defaultPrefs.themedIconsEnabled),
+            matchIconsToTheme = obj.optBoolean("matchIconsToTheme", defaultPrefs.matchIconsToTheme),
             iconShape = obj.optEnum("iconShape", defaultPrefs.iconShape),
             iconScale = obj.optDouble("iconScale", defaultPrefs.iconScale.toDouble()).toFloat().coerceIn(0.75f, 1.25f),
             drawerIconScale = obj.optDouble(
@@ -655,6 +672,18 @@ class LauncherBackupManager(
             neonPrimaryArgb = obj.optLong("neonPrimaryArgb", NeonAccentPreset.ELECTRIC_CYAN.primaryArgb),
             shelfEnabled = obj.optBoolean("shelfEnabled", defaultPrefs.shelfEnabled),
             shelfHiddenCardIds = hiddenCards,
+            shelfChecklist = buildList {
+                val arr = obj.optJSONArray("shelfChecklist")
+                if (arr != null) {
+                    for (i in 0 until arr.length()) {
+                        if (size >= ShelfChecklistCodec.MAX_ITEMS) break
+                        val itemObj = arr.optJSONObject(i) ?: continue
+                        val id = itemObj.optString("id").trim().takeIf { it.isNotEmpty() } ?: continue
+                        val text = itemObj.optString("text").trim().takeIf { it.isNotEmpty() } ?: continue
+                        add(DailyChecklistItem(id = id, text = text, done = itemObj.optBoolean("done", false)))
+                    }
+                }
+            },
             launcherMode = obj.optEnum("launcherMode", defaultPrefs.launcherMode),
             minimal = minimal,
             autoMinimalRulesEnabled = obj.optBoolean("autoMinimalRulesEnabled", false),

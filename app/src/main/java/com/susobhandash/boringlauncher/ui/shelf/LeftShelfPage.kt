@@ -90,11 +90,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.susobhandash.boringlauncher.core.model.DailyChecklistItem
 import com.susobhandash.boringlauncher.core.model.InstalledApp
 import com.susobhandash.boringlauncher.core.model.SurfaceStyle
 import com.susobhandash.boringlauncher.data.apps.InstalledAppsRepository
 import com.susobhandash.boringlauncher.data.db.AppOverrideEntity
+import com.susobhandash.boringlauncher.data.db.BuiltinWidgetType
 import com.susobhandash.boringlauncher.data.db.HomePlacementEntity
+import com.susobhandash.boringlauncher.data.db.PlacementItemType
 import com.susobhandash.boringlauncher.data.notifications.ShelfNotificationTracker
 import com.susobhandash.boringlauncher.data.widgets.LauncherWidgetHost
 import com.susobhandash.boringlauncher.ui.components.AppIconTile
@@ -103,6 +106,7 @@ import com.susobhandash.boringlauncher.ui.theme.FrostedGlassBackdropLayer
 import com.susobhandash.boringlauncher.ui.theme.ProvideFrostedSurfaceContrast
 import com.susobhandash.boringlauncher.ui.theme.adaptiveCardCorner
 import com.susobhandash.boringlauncher.ui.theme.neonGlowBorder
+import com.susobhandash.boringlauncher.ui.theme.nothingDotMatrix
 import com.susobhandash.boringlauncher.ui.theme.overlayFilterChipBorder
 import com.susobhandash.boringlauncher.ui.theme.overlayFilterChipColors
 import com.susobhandash.boringlauncher.ui.theme.rememberAdaptiveCardShape
@@ -112,7 +116,24 @@ import com.susobhandash.boringlauncher.ui.theme.rememberFrostedLayerState
 import com.susobhandash.boringlauncher.ui.theme.rememberResolvedSurfaceTokensAndBrushes
 import com.susobhandash.boringlauncher.ui.theme.rememberSurfaceBrushes
 import com.susobhandash.boringlauncher.ui.theme.tactilePressScale
+import com.susobhandash.boringlauncher.ui.widgets.CalendarAgendaConfig
+import com.susobhandash.boringlauncher.ui.widgets.CalendarAgendaWidgetCard
+import com.susobhandash.boringlauncher.ui.widgets.ClockWidgetCard
+import com.susobhandash.boringlauncher.ui.widgets.ClockWidgetConfig
+import com.susobhandash.boringlauncher.ui.widgets.DailyQuoteConfig
+import com.susobhandash.boringlauncher.ui.widgets.DailyQuoteWidgetCard
+import com.susobhandash.boringlauncher.ui.widgets.HabitTrackerConfig
+import com.susobhandash.boringlauncher.ui.widgets.HabitTrackerWidgetCard
+import com.susobhandash.boringlauncher.ui.widgets.HomeControls
 import com.susobhandash.boringlauncher.ui.widgets.HostedAppWidgetCard
+import com.susobhandash.boringlauncher.ui.widgets.QuickActionsWidgetCard
+import com.susobhandash.boringlauncher.ui.widgets.QuickActionsWidgetConfig
+import com.susobhandash.boringlauncher.ui.widgets.QuickContactsConfig
+import com.susobhandash.boringlauncher.ui.widgets.QuickContactsWidgetCard
+import com.susobhandash.boringlauncher.ui.widgets.ShelfChecklistCardContent
+import com.susobhandash.boringlauncher.ui.widgets.TapCounterConfig
+import com.susobhandash.boringlauncher.ui.widgets.TapCounterWidgetCard
+import com.susobhandash.boringlauncher.ui.widgets.UsageInsightsWidgetCard
 import com.susobhandash.boringlauncher.ui.widgets.WidgetAppearanceConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -127,6 +148,7 @@ const val SHELF_NOTE_PLACEMENT_ID = -100L
 enum class ShelfCardType(val id: String, val label: String) {
     TODAY("today", "Today & Calendar"),
     NOTIFICATIONS("notifs", "Notifications"),
+    CHECKLIST("checklist", "Checklist"),
     NOTES("notes", "Scribble Notes"),
     CONTROLS("controls", "Controls & Battery"),
     RECENT_APPS("recent", "Recent Apps"),
@@ -154,6 +176,13 @@ fun LeftShelfPage(
     shelfWidgets: List<HomePlacementEntity>,
     scribbleNoteContent: String,
     scribbleUpdatedAtMs: Long,
+    shelfChecklist: List<DailyChecklistItem> = emptyList(),
+    onUpdateShelfChecklist: (List<DailyChecklistItem>) -> Unit = {},
+    onUpdateShelfWidgetConfig: (HomePlacementEntity, String) -> Unit = { _, _ -> },
+    onConfigureShelfWidget: (HomePlacementEntity) -> Unit = {},
+    onNextWallpaper: () -> Unit = {},
+    onLockFromWidget: () -> Unit = {},
+    onEnterMinimalMode: () -> Unit = {},
     isTorchOn: Boolean,
     torchAvailable: Boolean,
     onToggleCardHidden: (String, Boolean) -> Unit,
@@ -690,6 +719,17 @@ fun LeftShelfPage(
             }
         }
 
+        if (ShelfCardType.CHECKLIST.id !in hiddenCardIds) {
+            item(key = ShelfCardType.CHECKLIST.id) {
+                ShelfCardContainer {
+                    ShelfChecklistCardContent(
+                        items = shelfChecklist,
+                        onUpdateItems = onUpdateShelfChecklist
+                    )
+                }
+            }
+        }
+
         if (ShelfCardType.CONTROLS.id !in hiddenCardIds) {
             item(key = ShelfCardType.CONTROLS.id) {
                 ShelfCardContainer {
@@ -929,12 +969,19 @@ fun LeftShelfPage(
                     3 -> "L"
                     else -> "XL"
                 }
-                val widgetLabel = remember(placement.appWidgetId, placement.packageName) {
-                    widgetHost.getAppWidgetInfo(placement.appWidgetId)
-                        ?.loadLabel(context.packageManager)
-                        ?.toString()
-                        ?.takeIf { it.isNotBlank() }
-                        ?: placement.packageName.substringAfterLast('.')
+                val builtinType = if (placement.itemType == PlacementItemType.BUILTIN_WIDGET.name) {
+                    BuiltinWidgetType.entries.firstOrNull { it.name == placement.builtinWidgetType }
+                } else null
+                val widgetLabel = remember(placement.appWidgetId, placement.packageName, builtinType) {
+                    if (builtinType != null) {
+                        builtinType.displayName
+                    } else {
+                        widgetHost.getAppWidgetInfo(placement.appWidgetId)
+                            ?.loadLabel(context.packageManager)
+                            ?.toString()
+                            ?.takeIf { it.isNotBlank() }
+                            ?: placement.packageName.substringAfterLast('.')
+                    }
                 }
                 ShelfCardContainer(padding = 8.dp) {
                     val cardTokens = BoringThemeTokens.surfaces
@@ -1007,6 +1054,32 @@ fun LeftShelfPage(
                                     )
                                 }
                             }
+                            if (builtinType != null && builtinType in setOf(
+                                    BuiltinWidgetType.CLOCK,
+                                    BuiltinWidgetType.CALENDAR_AGENDA,
+                                    BuiltinWidgetType.QUICK_ACTIONS,
+                                    BuiltinWidgetType.CONTROL_GRID,
+                                    BuiltinWidgetType.MEDIA_PLAYER,
+                                    BuiltinWidgetType.SEARCH,
+                                    BuiltinWidgetType.SCREEN_TIME,
+                                    BuiltinWidgetType.PHOTO_SLIDER
+                                )
+                            ) {
+                                IconButton(
+                                    onClick = {
+                                        haptics.tap()
+                                        onConfigureShelfWidget(placement)
+                                    },
+                                    modifier = Modifier.size(30.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Tune,
+                                        contentDescription = "Configure shelf widget",
+                                        tint = cardTokens.contentOnOverlay,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
                             IconButton(
                                 onClick = {
                                     haptics.tap()
@@ -1029,20 +1102,111 @@ fun LeftShelfPage(
                             .height(heightDp)
                             .clip(RoundedCornerShape(14.dp))
                     ) {
-                        HostedAppWidgetCard(
-                            appWidgetId = placement.appWidgetId,
-                            widgetHost = widgetHost,
-                            inMoveMode = false,
-                            isMoveSource = false,
-                            dragAndMenuEnabled = false,
-                            transparentBackground = appearance.transparentBackground,
-                            onMoveSelect = {},
-                            onLongPress = {},
-                            onDragStart = { _, _ -> },
-                            onDragMove = { _, _ -> },
-                            onDragEnd = { _, _ -> },
-                            modifier = Modifier.fillMaxSize()
-                        )
+                        if (builtinType == null) {
+                            HostedAppWidgetCard(
+                                appWidgetId = placement.appWidgetId,
+                                widgetHost = widgetHost,
+                                inMoveMode = false,
+                                isMoveSource = false,
+                                dragAndMenuEnabled = false,
+                                transparentBackground = appearance.transparentBackground,
+                                onMoveSelect = {},
+                                onLongPress = {},
+                                onDragStart = { _, _ -> },
+                                onDragMove = { _, _ -> },
+                                onDragEnd = { _, _ -> },
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            when (builtinType) {
+                                BuiltinWidgetType.CLOCK -> ClockWidgetCard(
+                                    config = ClockWidgetConfig.parse(placement.widgetConfigJson),
+                                    isMoveSource = false,
+                                    onOpenSystemClock = onOpenSystemClock,
+                                    onLongPress = {},
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                                BuiltinWidgetType.TAP_COUNTER -> TapCounterWidgetCard(
+                                    config = TapCounterConfig.parse(placement.widgetConfigJson),
+                                    isMoveSource = false,
+                                    onUpdateConfig = { onUpdateShelfWidgetConfig(placement, it.toJson()) },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                                BuiltinWidgetType.HABIT_TRACKER -> HabitTrackerWidgetCard(
+                                    config = HabitTrackerConfig.parse(placement.widgetConfigJson),
+                                    isMoveSource = false,
+                                    onUpdateConfig = { onUpdateShelfWidgetConfig(placement, it.toJson()) },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                                BuiltinWidgetType.CALENDAR_AGENDA -> CalendarAgendaWidgetCard(
+                                    config = CalendarAgendaConfig.parse(placement.widgetConfigJson),
+                                    isMoveSource = false,
+                                    onUpdateConfig = { onUpdateShelfWidgetConfig(placement, it.toJson()) },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                                BuiltinWidgetType.QUICK_CONTACTS -> QuickContactsWidgetCard(
+                                    config = QuickContactsConfig.parse(placement.widgetConfigJson),
+                                    isMoveSource = false,
+                                    onUpdateConfig = { onUpdateShelfWidgetConfig(placement, it.toJson()) },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                                BuiltinWidgetType.DAILY_QUOTE -> DailyQuoteWidgetCard(
+                                    config = DailyQuoteConfig.parse(placement.widgetConfigJson),
+                                    isMoveSource = false,
+                                    onUpdateConfig = { onUpdateShelfWidgetConfig(placement, it.toJson()) },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                                BuiltinWidgetType.QUICK_ACTIONS -> QuickActionsWidgetCard(
+                                    spanCols = 4,
+                                    spanRows = clampedRows,
+                                    config = QuickActionsWidgetConfig.parse(placement.widgetConfigJson),
+                                    isTorchOn = isTorchOn,
+                                    torchAvailable = torchAvailable,
+                                    isMoveSource = false,
+                                    transparentBackground = appearance.transparentBackground,
+                                    onToggleTorch = onToggleTorch,
+                                    onOpenSystemSettings = onOpenSystemSettings,
+                                    onLockScreen = onLockFromWidget,
+                                    onEnterMinimalMode = onEnterMinimalMode,
+                                    onLongPress = {},
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                                BuiltinWidgetType.CONTROL_GRID,
+                                BuiltinWidgetType.VOLUME_DIAL,
+                                BuiltinWidgetType.RINGER -> HomeControls(
+                                    type = builtinType,
+                                    raw = placement.widgetConfigJson,
+                                    columns = 4,
+                                    rows = clampedRows,
+                                    moving = false,
+                                    moveSource = false,
+                                    transparent = appearance.transparentBackground,
+                                    torchOn = isTorchOn,
+                                    torchAvailable = torchAvailable,
+                                    onTorch = onToggleTorch,
+                                    onLock = onLockFromWidget,
+                                    onFocus = onEnterMinimalMode,
+                                    onWallpaper = onNextWallpaper
+                                )
+                                BuiltinWidgetType.USAGE_INSIGHTS -> UsageInsightsWidgetCard(
+                                    isMoveSource = false,
+                                    enabled = true,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                                else -> Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .clickable { onConfigureShelfWidget(placement) },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "${builtinType.displayName} (tap to configure or add on Home)",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = cardTokens.mutedOnOverlay
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -1118,6 +1282,7 @@ private fun ShelfCardContainer(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(brushes.cardFill)
+                    .nothingDotMatrix(enabled = true)
                     .border(
                         if (panelTokens.style == SurfaceStyle.FROSTED) 0.85.dp else 1.dp,
                         brushes.cardBorder,
@@ -1218,7 +1383,7 @@ private fun queryUpcomingCalendarEvents(context: android.content.Context): List<
         context.contentResolver.query(
             builder.build(),
             projection,
-            "${CalendarContract.Instances.VISIBLE} = 1",
+            null,
             null,
             "${CalendarContract.Instances.BEGIN} ASC"
         )?.use { cursor ->
