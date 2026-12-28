@@ -754,27 +754,6 @@ Files changed across the feature branch
 - `app/src/main/java/com/susobhandash/boringlauncher/data/notifications/ShelfNotificationTracker.kt`
 - `utility/status-pill/build.gradle.kts`
 - `utility/status-pill/src/main/java/com/susobhandash/utilities/capsule/CapsuleContent.kt`
-
-## v0.9.36 Build 55 — Tablet Landscape Drawer & Folders Layout Fix (2026-12-28)
-
-Fixes oversized folder cards and phone-density fallbacks in tablet Landscape (`DeviceFormFactor.TABLET_LANDSCAPE`) across the App Drawer (zero Room schema changes — v8 preserved — and zero new permissions):
-
-- **Tablet-Aware Width & Modifier Order (`AppDrawerOverlay.kt`):** Switches `AppDrawerOverlay` and `OpenedCategoryFolderOverlay` checks from `formFactor == DeviceFormFactor.TABLET` to `formFactor.isTablet` (fixing `1040.dp` max width and `28.dp` horizontal padding in tablet landscape), and places `.widthIn(max = ...)` before `.fillMaxWidth()` on `.fillMaxHeight()` columns so centering caps actually constrain wide windows.
-- **Responsive Drawer & Folder Columns (`resolveDrawerAppColumns`, `resolveDrawerFolderColumns`):** Scales `A–Z`, `Categories`, `Search`, and opened folders to `8` columns in tablet landscape (`6` portrait, `4` phone), and computes folder columns responsively via `BoxWithConstraints` (`5` columns at `>= 900.dp` width / `4` at `>= 660.dp` in tablet landscape, `3` in phone landscape `>= 460.dp`, while preserving `3` in tablet portrait and `2` in phone portrait).
-
-- Signed APK: `app/build/outputs/apk/release/BoringLauncher.apk`, **56,035,370 bytes**, SHA-256 `BDBA78DB4226243D70842DCC3C07F270CB9F5E6EEBD37E561F441B3A8C630702`.
-- Verified: `testDebugUnitTest` (**84/84 app tests across 22 suites + 5/5 status-pill tests = 89/89, 0 failures, 0 skipped**), `:app:lintVitalRelease`, signed `:app:assembleRelease`, and `apksigner verify` (SHA-256 `133fac6d3c608b07d835108a2c1cea7e54033629f7056f7e4ba70caab0867667`) passed.
-- Installed in place on connected Android tablet (`adb install -r`, `Success`, `versionCode=55`, `versionName=0.9.36`) and visually verified in both Landscape (5-column two-row fit) and Portrait (3-column layout preserved).
-
-### Changed files
-
-- `PROJECT.md`
-- `README.md`
-- `app/build.gradle.kts`
-- `app/src/main/java/com/susobhandash/boringlauncher/ui/drawer/AppDrawerOverlay.kt`
-- `app/src/test/java/com/susobhandash/boringlauncher/core/model/DeviceProfileTest.kt`
-- `docs/NEXT-BUILD-CHECKLIST.md`
-- `docs/PHASE-LOG.md`
 - `utility/status-pill/src/main/java/com/susobhandash/utilities/capsule/CapsuleMusic.kt`
 - `utility/status-pill/src/main/java/com/susobhandash/utilities/capsule/CapsuleRuntime.kt`
 - `utility/status-pill/src/main/java/com/susobhandash/utilities/capsule/CapsuleService.kt`
@@ -1000,5 +979,28 @@ Fixes oversized folder cards and phone-density fallbacks in tablet Landscape (`D
 - `app/build.gradle.kts`
 - `app/src/main/java/com/susobhandash/boringlauncher/ui/drawer/AppDrawerOverlay.kt`
 - `app/src/test/java/com/susobhandash/boringlauncher/core/model/DeviceProfileTest.kt`
+- `docs/NEXT-BUILD-CHECKLIST.md`
+- `docs/PHASE-LOG.md`
+
+
+## v0.9.37 Build 56 — Next Wallpaper Preview-to-Apply Sync Fix (2026-12-28)
+
+Fixes a Build 54 regression where **Rotate Wallpaper Now** in Settings and the **Next Wallpaper** widget applied a newly pulled Muzei artwork instead of the artwork shown in the preview (zero Room schema changes — v8 preserved — and zero new permissions):
+
+- **Preview-First Selection (`WallpaperEngine.kt`, `WallpaperPlanner.kt`):** Stops calling `requestAndAwaitNewMuzeiArtwork()` ahead of `applyNextWallpaper()` selection, tracks `lastPreviewCandidateUri` cleanly in unified preview refreshes, and promotes it via `WallpaperPlanner.prioritizeUri(...)` when present so the applied wallpaper matches Settings and widget previews even if Muzei's pool changes.
+- **Post-Apply Top-Up & Index Re-Anchoring (`WallpaperPlanner.resolveIndexForUri`):** Tops up small Muzei pools (`< 20`) only *after* applying the previewed wallpaper, re-anchors `wallpaperLastIndex` in the sorted pool, and refreshes the next preview once without flicker.
+
+- Signed APK: `app/build/outputs/apk/release/BoringLauncher.apk`, **56,035,370 bytes**, SHA-256 `A3FF0D123FF490995C329AC68CA72262A32DF829584817E89A113F2B5C89B194`.
+- Verified: `testDebugUnitTest` (**86/86 app tests across 22 suites + 5/5 status-pill tests = 91/91, 0 failures, 0 skipped**), `:app:lintVitalRelease`, signed `:app:assembleRelease`, and `apksigner verify` passed.
+- Installed in place on connected Android tablet (`adb install -r`, `Success`, `versionCode=56`, `versionName=0.9.37`).
+
+### Changed files
+
+- `PROJECT.md`
+- `README.md`
+- `app/build.gradle.kts`
+- `app/src/main/java/com/susobhandash/boringlauncher/data/wallpaper/WallpaperEngine.kt`
+- `app/src/main/java/com/susobhandash/boringlauncher/data/wallpaper/WallpaperPlanner.kt`
+- `app/src/test/java/com/susobhandash/boringlauncher/data/wallpaper/WallpaperPlannerTest.kt`
 - `docs/NEXT-BUILD-CHECKLIST.md`
 - `docs/PHASE-LOG.md`

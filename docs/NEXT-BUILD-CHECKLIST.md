@@ -1048,3 +1048,14 @@ Known limitation — System heads-up banners can crowd the Pill highlight.
   - Fixed Compose modifier ordering on centered drawer content `Column`s (`.fillMaxHeight().widthIn(max = ...).fillMaxWidth()` instead of `.fillMaxSize()...widthIn(...)` which ignored `widthIn(max)`).
   - Added `resolveDrawerAppColumns(formFactor)` (`8` columns in tablet landscape vs `6` in tablet portrait and `4` on phone) and `resolveDrawerFolderColumns(formFactor, availableWidthDp, availableHeightDp)` (`5` columns at `>= 900dp` width and `4` columns at `>= 660dp` in tablet landscape, `3` on phone landscape `>= 460dp`, while preserving `3` columns in tablet portrait and `2` in phone portrait).
 - [ ] **Deferred / Existing Optional Items:** Notification dots/unread badges, optional Biometric Gate for Hidden Apps, 13 pre-existing full `lintRelease` errors (`WallpaperEngine`, `CameraPillTileService`, `ReferenceClockFaces`), and deprecated Compose/Activity API cleanup.
+
+---
+
+## Build 56 (`v0.9.37` / Build `56`) — Implemented, Verified & Installed on Connected Tablet *(2026-12-28)*
+
+> **Status:** Offline-only fix with zero Room schema changes (Room v8 preserved) and zero new manifest permissions (`INTERNET` and Location absent). `testDebugUnitTest` (**86/86 app tests across 22 suites + 5/5 status-pill tests = 91/91, 0 failures, 0 skipped**, including `prioritizeUri_promotesPreviewedCandidateEvenWhenPoolShifts` and `resolveIndexForUri_findsUpdatedPoolIndexAfterAdditions`), `:app:lintVitalRelease`, signed `:app:assembleRelease` (`app/build/outputs/apk/release/BoringLauncher.apk`, **56,035,370 bytes**, SHA-256 `A3FF0D123FF490995C329AC68CA72262A32DF829584817E89A113F2B5C89B194`, signer `133fac6d3c608b07d835108a2c1cea7e54033629f7056f7e4ba70caab0867667`), and `aapt2` metadata check passed. Installed in place on connected Android tablet (`Success`, `versionCode=56`, `versionName=0.9.37`).
+
+- [x] **1. Muzei Next Wallpaper Preview vs. Applied Mismatch Fix (`WallpaperEngine.kt`, `WallpaperPlanner.kt`, `WallpaperPlannerTest.kt`):**
+  - Removed eager pre-selection `requestAndAwaitNewMuzeiArtwork()` + newly-fetched priority override inside `applyNextWallpaper()`, which previously jumped past the cached candidate already displayed in Settings' `Next wallpaper preview` and `NextWallpaperWidgetCard`.
+  - Tracked `lastPreviewCandidateUri` across unified preview refreshes (`refreshNextWallpaperPreview` / `refreshNextWallpaperPreviewFromCandidates`) and promoted it via `WallpaperPlanner.prioritizeUri(...)` so manual advances apply the exact previewed artwork even if Muzei inserts/reorders rows asynchronously.
+  - Moved automatic `< 20`-pool Muzei top-up after `setBitmap(...)` succeeds and re-anchored `wallpaperLastIndex` via `WallpaperPlanner.resolveIndexForUri(...)` before updating the next preview.

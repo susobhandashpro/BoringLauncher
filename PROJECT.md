@@ -327,3 +327,10 @@ Fixes `DeviceFormFactor.TABLET_LANDSCAPE` falling back to phone drawer dimension
 
 - Signed APK: `app/build/outputs/apk/release/BoringLauncher.apk`, **56,035,370 bytes**, SHA-256 `BDBA78DB4226243D70842DCC3C07F270CB9F5E6EEBD37E561F441B3A8C630702`.
 - `testDebugUnitTest` (**84/84 app tests across 22 suites + 5/5 status-pill tests = 89/89, 0 failures, 0 skipped**), `:app:lintVitalRelease`, signed `:app:assembleRelease`, and `apksigner verify` passed. Installed in place on connected Android tablet (`Success`, `versionCode=55`, `versionName=0.9.36`) and verified in Landscape & Portrait.
+
+## v0.9.37 Build 56 — Next Wallpaper Preview-to-Apply Sync Fix (2026-12-28)
+
+Fixes `applyNextWallpaper` jumping past the artwork shown in Settings and Next Wallpaper widget previews after Muzei pool loading: tracks `lastPreviewCandidateUri` across unified preview refreshes, promotes it with `WallpaperPlanner.prioritizeUri(...)`, and moves automatic `< 20`-pool Muzei fetching + `WallpaperPlanner.resolveIndexForUri(...)` index re-anchoring to run *after* applying the previewed wallpaper. Zero Room schema changes (v8 preserved) or new permissions.
+
+- Signed APK: `app/build/outputs/apk/release/BoringLauncher.apk`, **56,035,370 bytes**, SHA-256 `A3FF0D123FF490995C329AC68CA72262A32DF829584817E89A113F2B5C89B194`.
+- `testDebugUnitTest` (**86/86 app tests across 22 suites + 5/5 status-pill tests = 91/91, 0 failures, 0 skipped**), `:app:lintVitalRelease`, signed `:app:assembleRelease`, and `apksigner verify` passed. Installed in place on connected Android tablet (`Success`, `versionCode=56`, `versionName=0.9.37`).

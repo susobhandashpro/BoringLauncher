@@ -161,4 +161,39 @@ class WallpaperPlannerTest {
         )
         assertEquals(WallpaperSyncDecision.EXTERNAL_RESET_TO_MANUAL, external)
     }
+
+    @Test
+    fun prioritizeUri_promotesPreviewedCandidateEvenWhenPoolShifts() {
+        val candidates = listOf(
+            WallpaperCandidate("u0", "00_new.jpg"),
+            WallpaperCandidate("u1", "01_first.jpg"),
+            WallpaperCandidate("u2", "02_previewed.jpg")
+        )
+        val base = WallpaperPlanner.pickWallpaperAttemptOrder(
+            candidates = candidates,
+            mode = WallpaperScheduleMode.INTERVAL,
+            hourOfDay = 12,
+            lastIndex = 0
+        )
+        val prioritized = WallpaperPlanner.prioritizeUri(base, "u2")
+        assertEquals(listOf("u2", "u1", "u0"), prioritized.map { it.candidate.uriString })
+    }
+
+    @Test
+    fun resolveIndexForUri_findsUpdatedPoolIndexAfterAdditions() {
+        val candidates = listOf(
+            WallpaperCandidate("u3", "Alpha.jpg"),
+            WallpaperCandidate("u1", "Beta.jpg"),
+            WallpaperCandidate("u2", "Gamma.jpg")
+        )
+        assertEquals(
+            1,
+            WallpaperPlanner.resolveIndexForUri(
+                candidates = candidates,
+                mode = WallpaperScheduleMode.INTERVAL,
+                hourOfDay = 12,
+                uriString = "u1"
+            )
+        )
+    }
 }

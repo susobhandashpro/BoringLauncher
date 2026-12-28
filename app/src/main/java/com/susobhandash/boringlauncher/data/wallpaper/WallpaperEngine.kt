@@ -200,6 +200,8 @@ class WallpaperEngine(
     private var lastInternalApplyRealtimeMs: Long = -1L
     @Volatile
     private var lastPreviewKey: String? = null
+    @Volatile
+    private var lastPreviewCandidateUri: String? = null
 
     private val colorsChangedListener = WallpaperManager.OnColorsChangedListener { colors, which ->
         if (which and WallpaperManager.FLAG_SYSTEM != 0) {
@@ -540,6 +542,7 @@ class WallpaperEngine(
                 val prefs = overridePrefs ?: preferencesRepository.preferences.first()
                 if (prefs.wallpaperSourceMode == WallpaperSourceMode.MANUAL) {
                     lastPreviewKey = null
+                    lastPreviewCandidateUri = null
                     _nextWallpaperPreview.value = null
                     return@withLock
                 }
@@ -555,39 +558,11 @@ class WallpaperEngine(
                         listMuzeiArtworks(authority)
                     }
                 }
-                if (candidates.isEmpty()) {
-                    lastPreviewKey = null
-                    _nextWallpaperPreview.value = null
-                    return@withLock
-                }
-
-                val attempts = WallpaperPlanner.pickWallpaperAttemptOrder(
+                refreshNextWallpaperPreviewFromCandidates(
                     candidates = candidates,
-                    mode = prefs.wallpaperScheduleMode,
-                    hourOfDay = LocalTime.now().hour,
-                    lastIndex = prefs.wallpaperLastIndex,
-                    forceAdvanceInSameSlot = true,
-                    lastSlot = prefs.wallpaperLastSlot
+                    prefs = prefs,
+                    skipIfCached = true
                 )
-                val firstCandidate = attempts.firstOrNull()?.candidate ?: return@withLock
-                val expectedKey = "${prefs.wallpaperSourceMode}|${firstCandidate.uriString}|${prefs.wallpaperLastIndex}"
-                if (expectedKey == lastPreviewKey && _nextWallpaperPreview.value != null) {
-                    return@withLock
-                }
-
-                for (attempt in attempts.take(6)) {
-                    val thumb = decodeScaledBitmap(
-                        uri = Uri.parse(attempt.candidate.uriString),
-                        maxDimPx = NEXT_PREVIEW_MAX_DIM_PX
-                    )
-                    if (thumb != null) {
-                        lastPreviewKey = expectedKey
-                        _nextWallpaperPreview.value = thumb.asImageBitmap()
-                        return@withLock
-                    }
-                }
-                lastPreviewKey = null
-                _nextWallpaperPreview.value = null
             }
         }
 
@@ -625,8 +600,7 @@ class WallpaperEngine(
                 }
             }
 
-            var freshlyFetchedMuzeiId: Long? = null
-            val candidates = when (prefs.wallpaperSourceMode) {
+            var candidates = when (prefs.wallpaperSourceMode) {
                 WallpaperSourceMode.MANUAL -> emptyList()
                 WallpaperSourceMode.LOCAL_FOLDER -> {
                     val folderUri = prefs.wallpaperFolderUri
@@ -636,10 +610,14 @@ class WallpaperEngine(
                 WallpaperSourceMode.MUZEI_PROVIDER -> {
                     val authority = prefs.wallpaperMuzeiAuthority
                         ?: return@withLock Result.failure(IllegalStateException("Select Muzei (Backdrops) source in Settings"))
-                    if (forceAdvance || (queryMuzeiState()?.count ?: 0) < MUZEI_AUTO_FEED_THRESHOLD) {
-                        freshlyFetchedMuzeiId = requestAndAwaitNewMuzeiArtwork(timeoutMs = MUZEI_SINGLE_ADVANCE_WAIT_MS)
-                    }
                     listMuzeiArtworks(authority)
+                }
+            }
+
+            if (candidates.isEmpty() && prefs.wallpaperSourceMode == WallpaperSourceMode.MUZEI_PROVIDER) {
+                val authority = prefs.wallpaperMuzeiAuthority ?: MUZEI_PUBLIC_AUTHORITY
+                if (requestAndAwaitNewMuzeiArtwork(timeoutMs = MUZEI_SINGLE_ADVANCE_WAIT_MS) != null) {
+                    candidates = listMuzeiArtworks(authority)
                 }
             }
 
@@ -652,6 +630,7 @@ class WallpaperEngine(
                 return@withLock Result.failure(IllegalStateException(errMsg))
             }
 
+            val previewUriSnapshot = if (forceAdvance) lastPreviewCandidateUri else null
             val baseAttempts = WallpaperPlanner.pickWallpaperAttemptOrder(
                 candidates = candidates,
                 mode = prefs.wallpaperScheduleMode,
@@ -660,17 +639,7 @@ class WallpaperEngine(
                 forceAdvanceInSameSlot = forceAdvance,
                 lastSlot = prefs.wallpaperLastSlot
             )
-            val attempts = if (freshlyFetchedMuzeiId != null) {
-                val targetSuffix = "/$freshlyFetchedMuzeiId"
-                val freshIdx = baseAttempts.indexOfFirst { it.candidate.uriString.endsWith(targetSuffix) }
-                if (freshIdx > 0) {
-                    listOf(baseAttempts[freshIdx]) + baseAttempts.filterIndexed { i, _ -> i != freshIdx }
-                } else {
-                    baseAttempts
-                }
-            } else {
-                baseAttempts
-            }
+            val attempts = WallpaperPlanner.prioritizeUri(baseAttempts, previewUriSnapshot)
             if (attempts.isEmpty()) {
                 return@withLock Result.failure(IllegalStateException("Unable to select wallpaper"))
             }
@@ -683,6 +652,31 @@ class WallpaperEngine(
                     pick = attempt
                     bitmap = decoded
                     break
+                }
+            }
+            if ((pick == null || bitmap == null) && prefs.wallpaperSourceMode == WallpaperSourceMode.MUZEI_PROVIDER) {
+                val authority = prefs.wallpaperMuzeiAuthority ?: MUZEI_PUBLIC_AUTHORITY
+                if (requestAndAwaitNewMuzeiArtwork(timeoutMs = MUZEI_SINGLE_ADVANCE_WAIT_MS) != null) {
+                    val retriedCandidates = listMuzeiArtworks(authority)
+                    if (retriedCandidates.isNotEmpty()) {
+                        candidates = retriedCandidates
+                        val retryAttempts = WallpaperPlanner.pickWallpaperAttemptOrder(
+                            candidates = retriedCandidates,
+                            mode = prefs.wallpaperScheduleMode,
+                            hourOfDay = currentHour,
+                            lastIndex = prefs.wallpaperLastIndex,
+                            forceAdvanceInSameSlot = forceAdvance,
+                            lastSlot = prefs.wallpaperLastSlot
+                        )
+                        for (attempt in retryAttempts) {
+                            val decoded = decodeScaledBitmap(Uri.parse(attempt.candidate.uriString))
+                            if (decoded != null) {
+                                pick = attempt
+                                bitmap = decoded
+                                break
+                            }
+                        }
+                    }
                 }
             }
             if (pick == null || bitmap == null) {
@@ -728,22 +722,9 @@ class WallpaperEngine(
                 if (trackedId > 0) {
                     lastAppliedWallpaperId = trackedId
                 }
-                preferencesRepository.recordWallpaperApplied(
-                    slot = pick.slotTag,
-                    index = pick.indexInPool,
-                    appliedAtEpochMs = nowMs,
-                    systemWallpaperId = trackedId.takeIf { it > 0 }
-                )
                 runCatching { cacheFrostedBackdrop(bitmap) }.onFailure { purgeFrostedBackdropCache() }
                 updateAmbientColorsFrom(
                     runCatching { wallpaperManager.getWallpaperColors(WallpaperManager.FLAG_SYSTEM) }.getOrNull()
-                )
-            } else {
-                preferencesRepository.recordWallpaperApplied(
-                    slot = pick.slotTag,
-                    index = pick.indexInPool,
-                    appliedAtEpochMs = nowMs,
-                    systemWallpaperId = null
                 )
             }
             if (prefs.wallpaperTarget != WallpaperTarget.LOCK) publishFrostedSnapshot()
@@ -751,15 +732,50 @@ class WallpaperEngine(
             if (historyFailure != null) runCatching { library.invalidateHistory() }
             bitmap.recycle()
 
+            // Top up small Muzei pools AFTER applying the previewed wallpaper, then re-anchor the index.
+            var finalCandidates = candidates
+            var resolvedIndex = pick.indexInPool
+            if (prefs.wallpaperSourceMode == WallpaperSourceMode.MUZEI_PROVIDER &&
+                candidates.size < MUZEI_AUTO_FEED_THRESHOLD
+            ) {
+                val authority = prefs.wallpaperMuzeiAuthority ?: MUZEI_PUBLIC_AUTHORITY
+                if (requestAndAwaitNewMuzeiArtwork(timeoutMs = MUZEI_SINGLE_ADVANCE_WAIT_MS) != null) {
+                    val reloaded = listMuzeiArtworks(authority)
+                    if (reloaded.isNotEmpty()) {
+                        finalCandidates = reloaded
+                        WallpaperPlanner.resolveIndexForUri(
+                            candidates = reloaded,
+                            mode = prefs.wallpaperScheduleMode,
+                            hourOfDay = currentHour,
+                            uriString = pick.candidate.uriString
+                        )?.let { resolvedIndex = it }
+                    }
+                }
+            }
+
+            lastPreviewKey = null
+            lastPreviewCandidateUri = null
+            preferencesRepository.recordWallpaperApplied(
+                slot = pick.slotTag,
+                index = resolvedIndex,
+                appliedAtEpochMs = nowMs,
+                systemWallpaperId = if (home) trackedId.takeIf { it > 0 } else null
+            )
+
             val updatedPrefs = prefs.copy(
                 wallpaperLastSlot = pick.slotTag,
-                wallpaperLastIndex = pick.indexInPool,
+                wallpaperLastIndex = resolvedIndex,
                 wallpaperLastAppliedEpochMs = nowMs
             )
-            lastPreviewKey = null
             backdropScope.launch {
                 previewMutex.withLock {
-                    runCatching { refreshNextWallpaperPreviewFromCandidates(candidates, updatedPrefs) }
+                    runCatching {
+                        refreshNextWallpaperPreviewFromCandidates(
+                            candidates = finalCandidates,
+                            prefs = updatedPrefs,
+                            skipIfCached = true
+                        )
+                    }
                 }
             }
 
@@ -769,9 +785,12 @@ class WallpaperEngine(
 
     private fun refreshNextWallpaperPreviewFromCandidates(
         candidates: List<WallpaperCandidate>,
-        prefs: LauncherPreferences
+        prefs: LauncherPreferences,
+        skipIfCached: Boolean = false
     ) {
         if (candidates.isEmpty() || prefs.wallpaperSourceMode == WallpaperSourceMode.MANUAL) {
+            lastPreviewKey = null
+            lastPreviewCandidateUri = null
             _nextWallpaperPreview.value = null
             return
         }
@@ -785,6 +804,9 @@ class WallpaperEngine(
         )
         val firstCandidate = attempts.firstOrNull()?.candidate ?: return
         val expectedKey = "${prefs.wallpaperSourceMode}|${firstCandidate.uriString}|${prefs.wallpaperLastIndex}"
+        if (skipIfCached && expectedKey == lastPreviewKey && _nextWallpaperPreview.value != null) {
+            return
+        }
         for (attempt in attempts.take(6)) {
             val thumb = decodeScaledBitmap(
                 uri = Uri.parse(attempt.candidate.uriString),
@@ -792,10 +814,14 @@ class WallpaperEngine(
             )
             if (thumb != null) {
                 lastPreviewKey = expectedKey
+                lastPreviewCandidateUri = attempt.candidate.uriString
                 _nextWallpaperPreview.value = thumb.asImageBitmap()
                 return
             }
         }
+        lastPreviewKey = null
+        lastPreviewCandidateUri = null
+        _nextWallpaperPreview.value = null
     }
 
     fun syncSchedule(prefs: LauncherPreferences) {

@@ -68,29 +68,14 @@ object WallpaperPlanner {
         lastSlot: String? = null
     ): List<WallpaperPick> {
         if (candidates.isEmpty()) return emptyList()
-        val sorted = candidates.sortedWith(
-            compareBy<WallpaperCandidate, String>(String.CASE_INSENSITIVE_ORDER) { it.displayName }
-                .thenBy { it.uriString }
-        )
-
-        val (pool, slotTag, startIndex) = when (mode) {
+        val (pool, slotTag) = resolvePoolAndTag(candidates, mode, hourOfDay)
+        val startIndex = when (mode) {
             WallpaperScheduleMode.DAY_NIGHT -> {
-                val slot = resolveDayNightSlot(hourOfDay)
-                val dayNightPool = resolvePoolForDayNight(sorted, slot)
-                val tag = slot.name
-                val shouldKeepIndex = !forceAdvanceInSameSlot && lastSlot == tag && lastIndex in dayNightPool.indices
-                val nextIndex = if (shouldKeepIndex) {
-                    lastIndex
-                } else {
-                    (lastIndex + 1).mod(dayNightPool.size)
-                }
-                Triple(dayNightPool, tag, nextIndex)
+                val shouldKeepIndex = !forceAdvanceInSameSlot && lastSlot == slotTag && lastIndex in pool.indices
+                if (shouldKeepIndex) lastIndex else (lastIndex + 1).mod(pool.size)
             }
 
-            WallpaperScheduleMode.INTERVAL -> {
-                val nextIndex = (lastIndex + 1).mod(sorted.size)
-                Triple(sorted, "INTERVAL", nextIndex)
-            }
+            WallpaperScheduleMode.INTERVAL -> (lastIndex + 1).mod(pool.size)
         }
 
         return List(pool.size) { offset ->
@@ -100,6 +85,56 @@ object WallpaperPlanner {
                 slotTag = slotTag,
                 indexInPool = idx
             )
+        }
+    }
+
+    /**
+     * Promotes [preferredUri] to the front of [attempts] when still present in the candidate pool,
+     * ensuring a user tap applies the exact artwork already shown in Next Wallpaper previews.
+     */
+    fun prioritizeUri(
+        attempts: List<WallpaperPick>,
+        preferredUri: String?
+    ): List<WallpaperPick> {
+        if (preferredUri.isNullOrBlank() || attempts.size <= 1) return attempts
+        val matchIdx = attempts.indexOfFirst { it.candidate.uriString == preferredUri }
+        return if (matchIdx > 0) {
+            listOf(attempts[matchIdx]) + attempts.filterIndexed { index, _ -> index != matchIdx }
+        } else {
+            attempts
+        }
+    }
+
+    /**
+     * Resolves the canonical pool index of [uriString] after pool membership changes.
+     */
+    fun resolveIndexForUri(
+        candidates: List<WallpaperCandidate>,
+        mode: WallpaperScheduleMode,
+        hourOfDay: Int,
+        uriString: String
+    ): Int? {
+        if (candidates.isEmpty()) return null
+        val (pool, _) = resolvePoolAndTag(candidates, mode, hourOfDay)
+        return pool.indexOfFirst { it.uriString == uriString }.takeIf { it >= 0 }
+    }
+
+    private fun resolvePoolAndTag(
+        candidates: List<WallpaperCandidate>,
+        mode: WallpaperScheduleMode,
+        hourOfDay: Int
+    ): Pair<List<WallpaperCandidate>, String> {
+        val sorted = candidates.sortedWith(
+            compareBy<WallpaperCandidate, String>(String.CASE_INSENSITIVE_ORDER) { it.displayName }
+                .thenBy { it.uriString }
+        )
+        return when (mode) {
+            WallpaperScheduleMode.DAY_NIGHT -> {
+                val slot = resolveDayNightSlot(hourOfDay)
+                resolvePoolForDayNight(sorted, slot) to slot.name
+            }
+
+            WallpaperScheduleMode.INTERVAL -> sorted to "INTERVAL"
         }
     }
 
