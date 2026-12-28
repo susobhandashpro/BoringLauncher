@@ -1037,5 +1037,5 @@ Fixes a Build 54 regression where **Rotate Wallpaper Now** in Settings and the *
 
 - **Version:** `0.9.42` (`versionCode = 61`)
 - **APK:** `app/build/outputs/apk/release/BoringLauncher.apk` (`56,241,134` bytes, SHA-256 `CB67766D7588639FF1CFEDC0C09FC48D7AE2DFD678BE9B08ED55748F01D1BBC5`)
-- **Verified:** `testDebugUnitTest` (`89/89` app tests across `22` suites + `5/5` status-pill tests = `94/94`, 0 failures, 0 skipped), `:app:lintVitalRelease`, signed `:app:assembleRelease`, and in-place Pixel 8 install (`46271VDJH01202`, user `0`, `Success`, `TotalTime: 841ms`, `PIXEL8_PID_AFTER_SCROLL=21834`, zero crashes). Owner visual review pending.
+- **Verified:** `testDebugUnitTest` (`89/89` app tests across `22` suites + `5/5` status-pill tests = `94/94`, 0 failures, 0 skipped), `:app:lintVitalRelease`, signed `:app:assembleRelease`, and in-place Pixel 8 install (`46271VDJH01202`, user `0`, `Success`, `TotalTime: 841ms`, `PIXEL8_PID_AFTER_SCROLL=21834`, zero crashes). **Owner confirmed (`2026-12-28`):** Nothing `Doto` typography change works; dark-puck LED icons & `#D71921` red accents visual review pending.
 - **Files changed:** `app/build.gradle.kts`, `IconPackManager.kt`, `AppIconTile.kt`, `BoringTheme.kt`, `BoringSurfaceEffects.kt`, `BuiltinWidgets.kt`, `HomeShellScreen.kt`, `README.md`, `PROJECT.md`, `docs/PHASE-LOG.md`, `docs/NEXT-BUILD-CHECKLIST.md`.
