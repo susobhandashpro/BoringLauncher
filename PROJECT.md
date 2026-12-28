@@ -348,3 +348,10 @@ Removes 7 unsafe `.recycle()` calls on shared `BitmapDrawable` bitmaps returned 
 
 - Signed APK: `app/build/outputs/apk/release/BoringLauncher.apk`, **56,241,134 bytes**, SHA-256 `8BB1991476A858C4AB77930730E8376CDC8BFDC1A69F8582577D850A882A9D05`.
 - `:app:testDebugUnitTest`, `:app:lintVitalRelease`, and signed `:app:assembleRelease` passed. Installed in place on connected tablet (`a1ecb572`, user `0`, `Success`, `versionCode=58`, `versionName=0.9.39`) and verified crash-free launch (`TotalTime: 397ms`, `PID_AFTER_4S=30868`, empty crash buffer).
+
+## v0.9.40 Build 59 — Drawer Scroll `getPixels()` Bounds Fix (2026-12-28)
+
+Draws `rawComposite` onto an exact software `ARGB_8888` `96×96` analysis canvas before calling `getPixels()` inside `IconPackManager.extractUnifiedGlyphMask`, preventing `IllegalArgumentException: x + width must be <= bitmap.width()` on legacy `<96×96` or non-square icons when scrolling the drawer, and guards `renderShapeReadyIconBitmap` against `Bitmap.Config.HARDWARE` / non-square sources.
+
+- Signed APK: `app/build/outputs/apk/release/BoringLauncher.apk`, **56,241,134 bytes**, SHA-256 `ACF56E20EBDBB8134AABDFA1A6B4C82806D9E214A063D65034D41994AC9CDD03`.
+- `:app:testDebugUnitTest`, `:app:lintVitalRelease`, and signed `:app:assembleRelease` passed. Installed in place on connected tablet (`a1ecb572`, user `0`, `Success`, `versionCode=59`, `versionName=0.9.40`) and verified crash-free launch + full drawer scroll (`PID_AFTER_FULL_SCROLL=32539`, empty crash buffer).

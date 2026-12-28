@@ -618,11 +618,20 @@ class IconPackManager(private val context: Context) {
         }
         candidate.mask.recycle()
 
-        // Fallback: render full composite icon at a compact analysis size and extract contrast glyph.
+        // Fallback: render full composite icon onto an exact software ARGB_8888 sampleSize×sampleSize
+        // canvas so non-square, tiny, oversized, or HARDWARE BitmapDrawables never fail getPixels().
         val sampleSize = 96
-        val composite = renderShapeReadyIconBitmap(drawable, targetSizePx = sampleSize, normalizeLegacy = false)
+        val rawComposite = renderShapeReadyIconBitmap(drawable, targetSizePx = sampleSize, normalizeLegacy = false)
+        val analysisBmp = Bitmap.createBitmap(sampleSize, sampleSize, Bitmap.Config.ARGB_8888)
+        Canvas(analysisBmp).drawBitmap(
+            rawComposite,
+            null,
+            RectF(0f, 0f, sampleSize.toFloat(), sampleSize.toFloat()),
+            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        )
         val pixels = IntArray(sampleSize * sampleSize)
-        composite.getPixels(pixels, 0, sampleSize, 0, 0, sampleSize, sampleSize)
+        analysisBmp.getPixels(pixels, 0, sampleSize, 0, 0, sampleSize, sampleSize)
+        analysisBmp.recycle()
         val extracted = IconGlyphExtractor.extractContrastMask(pixels, sampleSize, sampleSize)
         if (extracted == null) return null
 
@@ -1173,8 +1182,15 @@ class IconPackManager(private val context: Context) {
         val raw = drawableToBitmap(drawable, targetSizePx)
         if (!normalizeLegacy) return raw
 
-        val scaledRaw = if (raw.width != targetSizePx || raw.height != targetSizePx) {
-            Bitmap.createScaledBitmap(raw, targetSizePx, targetSizePx, true)
+        val scaledRaw = if (raw.width != targetSizePx || raw.height != targetSizePx || raw.config == Bitmap.Config.HARDWARE) {
+            val soft = Bitmap.createBitmap(targetSizePx, targetSizePx, Bitmap.Config.ARGB_8888)
+            Canvas(soft).drawBitmap(
+                raw,
+                null,
+                RectF(0f, 0f, targetSizePx.toFloat(), targetSizePx.toFloat()),
+                Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            )
+            soft
         } else {
             raw
         }

@@ -1018,3 +1018,10 @@ Fixes a Build 54 regression where **Rotate Wallpaper Now** in Settings and the *
 - **APK:** `app/build/outputs/apk/release/BoringLauncher.apk` (`56,241,134` bytes, SHA-256 `8BB1991476A858C4AB77930730E8376CDC8BFDC1A69F8582577D850A882A9D05`)
 - **Verified:** `:app:testDebugUnitTest`, `:app:lintVitalRelease`, signed `:app:assembleRelease`, and in-place tablet install (`a1ecb572`, user `0`, `TotalTime: 397ms`, `PID_AFTER_4S=30868`, zero crashes).
 - **Files changed:** `app/build.gradle.kts`, `IconPackManager.kt`, `README.md`, `PROJECT.md`, `docs/PHASE-LOG.md`, `docs/NEXT-BUILD-CHECKLIST.md`.
+
+## v0.9.40 Build 59 — Drawer Scroll `getPixels()` Bounds Fix (2026-12-28)
+
+- **Version:** `0.9.40` (`versionCode = 59`)
+- **APK:** `app/build/outputs/apk/release/BoringLauncher.apk` (`56,241,134` bytes, SHA-256 `ACF56E20EBDBB8134AABDFA1A6B4C82806D9E214A063D65034D41994AC9CDD03`)
+- **Verified:** `:app:testDebugUnitTest`, `:app:lintVitalRelease`, signed `:app:assembleRelease`, and in-place tablet install (`a1ecb572`, user `0`, `PID_AFTER_FULL_SCROLL=32539`, zero crashes).
+- **Files changed:** `app/build.gradle.kts`, `IconPackManager.kt`, `README.md`, `PROJECT.md`, `docs/PHASE-LOG.md`, `docs/NEXT-BUILD-CHECKLIST.md`.

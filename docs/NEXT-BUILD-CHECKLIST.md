@@ -1082,3 +1082,9 @@ Known limitation — System heads-up banners can crowd the Pill highlight.
 ## Build 58 (`v0.9.39` / Build `58`) — Crash Fix Installed & Verified on Tablet *(2026-12-28)*
 
 - [x] **1. Fix Recycled `BitmapDrawable` Crash (`IconPackManager.kt`):** Removed 7 unsafe `.recycle()` calls on bitmaps returned by `renderOriginalIconAsIs` / `renderShapeReadyIconBitmap` (which share `BitmapDrawable.bitmap` directly). Installed in place on tablet `a1ecb572` (`Success`, `TotalTime: 397ms`, `PID_AFTER_4S=30868`, zero crashes in `logcat -b crash`).
+
+---
+
+## Build 59 (`v0.9.40` / Build `59`) — Drawer Scroll `getPixels()` Bounds Fix *(2026-12-28)*
+
+- [x] **1. Fix `x + width must be <= bitmap.width()` Crash (`IconPackManager.kt`):** `extractUnifiedGlyphMask` now draws the composite icon onto an exact software `ARGB_8888` `96×96` analysis canvas before `getPixels()`, and `renderShapeReadyIconBitmap` guards against `HARDWARE` / non-square bitmaps. Installed in place on tablet `a1ecb572` and verified with repeated full-height drawer scrolls (`PID_AFTER_FULL_SCROLL=32539`, zero crashes in `logcat -b crash`).
