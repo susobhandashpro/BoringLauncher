@@ -355,3 +355,10 @@ Draws `rawComposite` onto an exact software `ARGB_8888` `96×96` analysis canvas
 
 - Signed APK: `app/build/outputs/apk/release/BoringLauncher.apk`, **56,241,134 bytes**, SHA-256 `ACF56E20EBDBB8134AABDFA1A6B4C82806D9E214A063D65034D41994AC9CDD03`.
 - `:app:testDebugUnitTest`, `:app:lintVitalRelease`, and signed `:app:assembleRelease` passed. Installed in place on connected tablet (`a1ecb572`, user `0`, `Success`, `versionCode=59`, `versionName=0.9.40`) and verified crash-free launch + full drawer scroll (`PID_AFTER_FULL_SCROLL=32539`, empty crash buffer).
+
+## v0.9.41 Build 60 — Dynamic Wallpaper Icon Color Sync Fix (2026-12-28)
+
+Keys `dynamicLightPalette` and `dynamicPalette` in `BoringTheme.kt` on `(context, configuration, darkTheme, wallpaperAmbientColors, frostedBackdrop)` instead of `remember(context)` alone, and uses `colorScheme.primaryContainer` / `colorScheme.onPrimaryContainer` directly for `SurfaceStyle.MATERIAL` icons so icons and `Bubble Time` never retain the previous wallpaper's palette when widgets update.
+
+- Signed APK: `app/build/outputs/apk/release/BoringLauncher.apk`, **56,241,134 bytes**, SHA-256 `79DE7E5A1F8680A0FFC24286694773B47779F3251CED24247539FBA89DA9EBAC`.
+- `:app:testDebugUnitTest`, `:app:lintVitalRelease`, and signed `:app:assembleRelease` passed. Owner wallpaper-change verification pending.

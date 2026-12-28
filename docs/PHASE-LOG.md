@@ -1025,3 +1025,10 @@ Fixes a Build 54 regression where **Rotate Wallpaper Now** in Settings and the *
 - **APK:** `app/build/outputs/apk/release/BoringLauncher.apk` (`56,241,134` bytes, SHA-256 `ACF56E20EBDBB8134AABDFA1A6B4C82806D9E214A063D65034D41994AC9CDD03`)
 - **Verified:** `:app:testDebugUnitTest`, `:app:lintVitalRelease`, signed `:app:assembleRelease`, and in-place tablet install (`a1ecb572`, user `0`, `PID_AFTER_FULL_SCROLL=32539`, zero crashes).
 - **Files changed:** `app/build.gradle.kts`, `IconPackManager.kt`, `README.md`, `PROJECT.md`, `docs/PHASE-LOG.md`, `docs/NEXT-BUILD-CHECKLIST.md`.
+
+## v0.9.41 Build 60 — Dynamic Wallpaper Icon Color Sync Fix (2026-12-28)
+
+- **Version:** `0.9.41` (`versionCode = 60`)
+- **APK:** `app/build/outputs/apk/release/BoringLauncher.apk` (`56,241,134` bytes, SHA-256 `79DE7E5A1F8680A0FFC24286694773B47779F3251CED24247539FBA89DA9EBAC`)
+- **Verified:** `:app:testDebugUnitTest`, `:app:lintVitalRelease`, signed `:app:assembleRelease`. Installing on tablet `a1ecb572`.
+- **Files changed:** `app/build.gradle.kts`, `BoringTheme.kt`, `README.md`, `PROJECT.md`, `docs/PHASE-LOG.md`, `docs/NEXT-BUILD-CHECKLIST.md`.

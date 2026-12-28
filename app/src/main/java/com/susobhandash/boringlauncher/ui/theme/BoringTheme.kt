@@ -559,8 +559,11 @@ fun BoringTheme(
         }
     }
 
-    val dynamicLightPalette = remember(context) { dynamicLightColorScheme(context) }
-    val dynamicPalette = remember(context, darkTheme, dynamicLightPalette) {
+    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    val dynamicLightPalette = remember(context, configuration, wallpaperAmbientColors, frostedBackdrop) {
+        dynamicLightColorScheme(context)
+    }
+    val dynamicPalette = remember(context, configuration, darkTheme, wallpaperAmbientColors, frostedBackdrop, dynamicLightPalette) {
         if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightPalette
     }
     val dynamicContainers = remember(dynamicLightPalette, dynamicPalette) {
@@ -610,8 +613,8 @@ fun BoringTheme(
                 Color.Transparent
             )
             SurfaceStyle.MATERIAL -> Triple(
-                dynamicPalette.primaryContainer,
-                dynamicPalette.onPrimaryContainer,
+                colorScheme.primaryContainer,
+                colorScheme.onPrimaryContainer,
                 Color.Transparent
             )
             SurfaceStyle.FLUID_EXPRESSIVE -> Triple(

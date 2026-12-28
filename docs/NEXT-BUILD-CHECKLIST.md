@@ -1088,3 +1088,9 @@ Known limitation — System heads-up banners can crowd the Pill highlight.
 ## Build 59 (`v0.9.40` / Build `59`) — Drawer Scroll `getPixels()` Bounds Fix *(2026-12-28)*
 
 - [x] **1. Fix `x + width must be <= bitmap.width()` Crash (`IconPackManager.kt`):** `extractUnifiedGlyphMask` now draws the composite icon onto an exact software `ARGB_8888` `96×96` analysis canvas before `getPixels()`, and `renderShapeReadyIconBitmap` guards against `HARDWARE` / non-square bitmaps. Installed in place on tablet `a1ecb572` and verified with repeated full-height drawer scrolls (`PID_AFTER_FULL_SCROLL=32539`, zero crashes in `logcat -b crash`).
+
+---
+
+## Build 60 (`v0.9.41` / Build `60`) — Dynamic Wallpaper Icon Color Sync Fix *(2026-12-28)*
+
+- [x] **1. Fix Stale Dynamic Icon & `Bubble Time` Colors (`BoringTheme.kt`):** Keyed `dynamicLightPalette`/`dynamicPalette` on `(context, configuration, darkTheme, wallpaperAmbientColors, frostedBackdrop)` instead of `remember(context)`, and pointed `SurfaceStyle.MATERIAL` icons directly at `colorScheme.primaryContainer`/`onPrimaryContainer` so icons always match widgets on wallpaper changes.
