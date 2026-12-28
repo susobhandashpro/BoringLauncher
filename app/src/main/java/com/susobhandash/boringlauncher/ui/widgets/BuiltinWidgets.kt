@@ -304,7 +304,9 @@ fun QuickActionsWidgetCard(
                         if (effectiveTransparentBg) {
                             Modifier.background(Color.Transparent)
                         } else {
-                            Modifier.background(brushes.cardFill)
+                            Modifier
+                                .background(brushes.cardFill)
+                                .nothingDotMatrix(enabled = true)
                         }
                     )
                     .then(

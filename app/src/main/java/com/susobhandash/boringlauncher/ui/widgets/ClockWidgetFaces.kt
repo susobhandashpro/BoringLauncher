@@ -64,6 +64,7 @@ enum class ClockStyle(
     // Digital styles
     EDITORIAL_BAR("Split Bar", "Minimal", false),
     SWISS_STACK("Big Stack", "Modern", false),
+    NDOT_DIGITAL("NDot Matrix", "Nothing", false),
     RETRO_LCD("Retro 7-Seg", "Tacky", false),
     FUNKY_STICKER("Pop Sticker", "Funky", false),
     NEON_CYBER("Cyber HUD", "Cool", false),
@@ -76,6 +77,7 @@ enum class ClockStyle(
     // Analog styles
     CLASSIC_SWISS("Swiss Dial", "Modern", true),
     MINIMAL_DOT("Pure Dot", "Minimal", true),
+    NDOT_DIAL("Glyph Dial", "Nothing", true),
     FUNKY_BAUHAUS("Bauhaus Pop", "Funky", true),
     RETRO_SUNBURST("Disco Gold", "Tacky", true),
     COOL_CHRONO("Aero Chrono", "Cool", true),
@@ -262,6 +264,7 @@ fun ClockFaceContent(
             when (config.style) {
                 ClockStyle.EDITORIAL_BAR -> DigitalEditorialBarFace(now, config.use24Hour, previewMode)
                 ClockStyle.SWISS_STACK -> DigitalSwissStackFace(now, config.use24Hour, previewMode)
+                ClockStyle.NDOT_DIGITAL -> DigitalNDotMatrixFace(now, config.use24Hour, previewMode)
                 ClockStyle.RETRO_LCD -> DigitalRetroLcdFace(now, config.use24Hour, previewMode)
                 ClockStyle.FUNKY_STICKER -> DigitalFunkyStickerFace(now, config.use24Hour, previewMode)
                 ClockStyle.NEON_CYBER -> DigitalNeonCyberFace(now, config.use24Hour, previewMode)
@@ -270,6 +273,7 @@ fun ClockFaceContent(
 
                 ClockStyle.CLASSIC_SWISS -> AnalogClassicSwissFace(now, previewMode, config.transparentBackground)
                 ClockStyle.MINIMAL_DOT -> AnalogMinimalDotFace(now)
+                ClockStyle.NDOT_DIAL -> AnalogNDotGlyphDialFace(now, previewMode)
                 ClockStyle.FUNKY_BAUHAUS -> AnalogBauhausFace(now, previewMode)
                 ClockStyle.RETRO_SUNBURST -> AnalogRetroSunburstFace(now)
                 ClockStyle.COOL_CHRONO -> AnalogAeroChronoFace(now, previewMode)
@@ -1215,4 +1219,272 @@ private fun DrawScope.drawStandardHands(
     }
     drawCircle(color = secondColor, radius = if (previewMode) 2.5.dp.toPx() else 3.5.dp.toPx(), center = center)
     drawCircle(color = centerCapBg, radius = if (previewMode) 1.dp.toPx() else 1.3.dp.toPx(), center = center)
+}
+
+/** Iconic Nothing-inspired digital dot-matrix clock with red pulse colon & technical date line. */
+@Composable
+private fun DigitalNDotMatrixFace(
+    now: LocalDateTime,
+    use24Hour: Boolean,
+    previewMode: Boolean
+) {
+    val tokens = BoringThemeTokens.surfaces
+    val displayFont = com.susobhandash.boringlauncher.ui.theme.DotoFontFamily
+    val monoFont = com.susobhandash.boringlauncher.ui.theme.SpaceMonoFontFamily
+    val nothingRed = Color(0xFFD71921)
+    val ink = tokens.contentOnOverlay
+    val muted = tokens.mutedOnOverlay
+    val hourStr = now.format(DateTimeFormatter.ofPattern(if (use24Hour) "HH" else "hh"))
+    val minStr = now.format(DateTimeFormatter.ofPattern("mm"))
+    val dateStr = now.format(DateTimeFormatter.ofPattern("EEE · dd MMM")).uppercase()
+    val period = if (use24Hour) "24H" else now.format(DateTimeFormatter.ofPattern("a")).uppercase()
+    val showRedColon = (now.second % 2 == 0) || previewMode
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = if (previewMode) 8.dp else 14.dp, vertical = if (previewMode) 6.dp else 10.dp)
+    ) {
+        val wide = maxWidth >= maxHeight * 1.45f
+        val digitSp = if (wide) {
+            min(maxHeight.value * 0.56f, maxWidth.value * 0.24f).coerceIn(22f, 76f).sp
+        } else {
+            min(maxHeight.value * 0.34f, maxWidth.value * 0.42f).coerceIn(20f, 64f).sp
+        }
+        val metaSp = (digitSp.value * 0.21f).coerceIn(8f, 12f).sp
+
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.SpaceBetween,
+            horizontalAlignment = if (wide) Alignment.Start else Alignment.CenterHorizontally
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(if (previewMode) 5.dp else 6.dp)
+                        .clip(CircleShape)
+                        .background(nothingRed)
+                )
+                Text(
+                    text = dateStr,
+                    color = muted,
+                    fontFamily = monoFont,
+                    fontSize = metaSp,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = 1.2.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            if (wide) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = hourStr,
+                        color = ink,
+                        fontFamily = displayFont,
+                        fontSize = digitSp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy((digitSp.value * 0.14f).dp),
+                        modifier = Modifier.padding(horizontal = 3.dp)
+                    ) {
+                        Box(
+                            Modifier
+                                .size((digitSp.value * 0.12f).coerceAtLeast(3.5f).dp)
+                                .clip(CircleShape)
+                                .background(if (showRedColon) nothingRed else muted.copy(alpha = 0.28f))
+                        )
+                        Box(
+                            Modifier
+                                .size((digitSp.value * 0.12f).coerceAtLeast(3.5f).dp)
+                                .clip(CircleShape)
+                                .background(if (showRedColon) nothingRed else muted.copy(alpha = 0.28f))
+                        )
+                    }
+                    Text(
+                        text = minStr,
+                        color = ink,
+                        fontFamily = displayFont,
+                        fontSize = digitSp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = period,
+                        color = muted,
+                        fontFamily = monoFont,
+                        fontSize = metaSp,
+                        letterSpacing = 0.8.sp,
+                        maxLines = 1,
+                        modifier = Modifier.padding(top = (digitSp.value * 0.28f).dp)
+                    )
+                }
+            } else {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy((-6).dp)
+                ) {
+                    Text(
+                        text = hourStr,
+                        color = ink,
+                        fontFamily = displayFont,
+                        fontSize = digitSp,
+                        lineHeight = digitSp * 0.94f,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = minStr,
+                        color = if (previewMode) ink else ink.copy(alpha = 0.92f),
+                        fontFamily = displayFont,
+                        fontSize = digitSp,
+                        lineHeight = digitSp * 0.94f,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
+            }
+
+            if (!wide) {
+                Text(
+                    text = period,
+                    color = muted,
+                    fontFamily = monoFont,
+                    fontSize = metaSp,
+                    letterSpacing = 1.4.sp,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+/** Iconic Nothing-inspired precision dot-matrix analog dial with red sweep second hand. */
+@Composable
+private fun AnalogNDotGlyphDialFace(
+    now: LocalDateTime,
+    previewMode: Boolean
+) {
+    val tokens = BoringThemeTokens.surfaces
+    val ink = tokens.contentOnOverlay
+    val muted = tokens.mutedOnOverlay
+    val nothingRed = Color(0xFFD71921)
+    val hour = (now.hour % 12) + now.minute / 60f
+    val minute = now.minute + now.second / 60f
+    val second = now.second.toFloat()
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(if (previewMode) 6.dp else 10.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val radius = (min(size.width, size.height) / 2f) * 0.94f
+            val center = Offset(size.width / 2f, size.height / 2f)
+
+            drawCircle(
+                color = ink.copy(alpha = 0.24f),
+                radius = radius,
+                center = center,
+                style = Stroke(width = (radius * 0.024f).coerceAtLeast(1.1f))
+            )
+
+            val ringRadius = radius * 0.85f
+            for (i in 0 until 60) {
+                val angle = ((i * 6f) - 90f) * (PI / 180.0)
+                val isHour = i % 5 == 0
+                val isCardinal = i % 15 == 0
+                val pos = Offset(
+                    center.x + (cos(angle) * ringRadius).toFloat(),
+                    center.y + (sin(angle) * ringRadius).toFloat()
+                )
+                drawCircle(
+                    color = when {
+                        i == 0 -> nothingRed
+                        isCardinal -> ink
+                        isHour -> ink.copy(alpha = 0.78f)
+                        else -> muted.copy(alpha = 0.30f)
+                    },
+                    radius = when {
+                        isCardinal -> radius * 0.048f
+                        isHour -> radius * 0.030f
+                        else -> radius * 0.015f
+                    }.coerceAtLeast(1.2f),
+                    center = pos
+                )
+            }
+
+            drawDialHand(
+                center = center,
+                angleDeg = hour * 30f - 90f,
+                length = radius * 0.46f,
+                width = (radius * 0.068f).coerceAtLeast(2.6f),
+                color = ink
+            )
+            drawDialHand(
+                center = center,
+                angleDeg = minute * 6f - 90f,
+                length = radius * 0.68f,
+                width = (radius * 0.046f).coerceAtLeast(2f),
+                color = ink.copy(alpha = 0.90f)
+            )
+            val secAngle = (second * 6f - 90f) * (PI / 180.0)
+            val secEnd = Offset(
+                center.x + (cos(secAngle) * radius * 0.78f).toFloat(),
+                center.y + (sin(secAngle) * radius * 0.78f).toFloat()
+            )
+            val secTail = Offset(
+                center.x - (cos(secAngle) * radius * 0.16f).toFloat(),
+                center.y - (sin(secAngle) * radius * 0.16f).toFloat()
+            )
+            drawLine(
+                color = nothingRed,
+                start = secTail,
+                end = secEnd,
+                strokeWidth = (radius * 0.025f).coerceAtLeast(1.3f),
+                cap = StrokeCap.Round
+            )
+            drawCircle(
+                color = nothingRed,
+                radius = (radius * 0.055f).coerceAtLeast(2.8f),
+                center = center
+            )
+            drawCircle(
+                color = tokens.cardContainer,
+                radius = (radius * 0.022f).coerceAtLeast(1.2f),
+                center = center
+            )
+        }
+    }
+}
+
+private fun DrawScope.drawDialHand(
+    center: Offset,
+    angleDeg: Float,
+    length: Float,
+    width: Float,
+    color: Color
+) {
+    val rad = angleDeg * (PI / 180.0)
+    drawLine(
+        color = color,
+        start = center,
+        end = Offset(
+            center.x + (cos(rad) * length).toFloat(),
+            center.y + (sin(rad) * length).toFloat()
+        ),
+        strokeWidth = width,
+        cap = StrokeCap.Round
+    )
 }

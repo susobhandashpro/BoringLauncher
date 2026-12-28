@@ -626,17 +626,18 @@ fun Modifier.neonGlowBorder(
 }
 
 /**
- * Renders a subtle monochrome dot-matrix texture on cards when [SurfaceStyle.NOTHING] is active.
+ * Renders a crisp monochrome dot-matrix texture on cards when [SurfaceStyle.NOTHING] is active.
  */
 @Composable
 fun Modifier.nothingDotMatrix(
     enabled: Boolean = true,
-    dotSpacing: Dp = 10.dp,
-    dotRadius: Dp = 0.85.dp
+    dotSpacing: Dp = 11.dp,
+    dotRadius: Dp = 0.95.dp
 ): Modifier {
     val tokens = BoringThemeTokens.surfaces
     if (!enabled || tokens.style != SurfaceStyle.NOTHING) return this
-    val dotColor = tokens.contentOnOverlay.copy(alpha = 0.065f)
+    val isDark = tokens.contentOnOverlay.luminance() > 0.5f
+    val dotColor = tokens.contentOnOverlay.copy(alpha = if (isDark) 0.115f else 0.095f)
     return drawBehind {
         val step = dotSpacing.toPx().coerceAtLeast(6f)
         val radius = dotRadius.toPx().coerceAtLeast(1f)

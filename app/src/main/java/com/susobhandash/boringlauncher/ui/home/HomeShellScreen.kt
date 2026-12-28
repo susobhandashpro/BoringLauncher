@@ -187,6 +187,7 @@ import com.susobhandash.boringlauncher.ui.theme.FrostedGlassBackdropLayer
 import com.susobhandash.boringlauncher.ui.theme.ProvideSurfaceTokens
 import com.susobhandash.boringlauncher.ui.theme.adaptiveCardCorner
 import com.susobhandash.boringlauncher.ui.theme.neonGlowBorder
+import com.susobhandash.boringlauncher.ui.theme.nothingDotMatrix
 import com.susobhandash.boringlauncher.ui.theme.rememberBoringHaptics
 import com.susobhandash.boringlauncher.ui.theme.rememberExpressivePressShape
 import com.susobhandash.boringlauncher.ui.theme.rememberFrostedLayerState
@@ -4521,6 +4522,7 @@ private fun AdaptiveDockBar(
             modifier = Modifier
                 .fillMaxSize()
                 .background(dockFillBrush)
+                .nothingDotMatrix(enabled = clampedOpacity > 0.04f)
         )
         if (dockStyle == DockStylePreset.EDGE_SHELF && clampedOpacity > 0.04f) {
             Box(

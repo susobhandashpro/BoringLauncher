@@ -334,3 +334,10 @@ Fixes `applyNextWallpaper` jumping past the artwork shown in Settings and Next W
 
 - Signed APK: `app/build/outputs/apk/release/BoringLauncher.apk`, **56,035,370 bytes**, SHA-256 `A3FF0D123FF490995C329AC68CA72262A32DF829584817E89A113F2B5C89B194`.
 - `testDebugUnitTest` (**86/86 app tests across 22 suites + 5/5 status-pill tests = 91/91, 0 failures, 0 skipped**), `:app:lintVitalRelease`, signed `:app:assembleRelease`, and `apksigner verify` passed. Installed in place on connected Android tablet (`Success`, `versionCode=56`, `versionName=0.9.37`), pushed as `v0.9.37-build56`, and confirmed working by owner (`2026-12-28`).
+
+## v0.9.38 Build 57 — Distinct Surface Aesthetic Icons & Nothing Theme Overhaul (2026-12-28)
+
+Differentiates every built-in `BuiltinThemeIconStyle` (`MATERIAL_TONAL`, `EXPRESSIVE_DUOTONE`, `MONOCHROME`, `GLASS`, `NEON_OUTLINE`, `DOT_MATRIX`) with shape-aware rims in `AppIconTile.kt`; adds `IconGlyphExtractor` (plate-contrast silhouette extraction, inner-logo badge isolation, and alpha-driven `computeDotStrengths` fixing two-tone logos like Netflix's red `N` turning into a single slanted line) with cohesive theme-matched fallbacks; bundles SIL OFL `Doto`, `Space Grotesk`, and `Space Mono` fonts (`FontFamilyPreset.DOT_MATRIX`, `SPACE_GROTESK`, `SPACE_MONO`) auto-paired on `SurfaceStyle.NOTHING`; sharpens OLED void/chalk contrast and `nothingDotMatrix` across widgets, Quick Actions, Dock, Folders, Shelf, Drawer, and previews; and adds `NDOT_DIGITAL` (`NDot Matrix`) and `NDOT_DIAL` (`Glyph Dial`) clock faces. Zero Room schema changes (v8 preserved) or new permissions.
+
+- Signed APK: `app/build/outputs/apk/release/BoringLauncher.apk`, **56,241,134 bytes**, SHA-256 `F9311D3A6542781087725D917FC74A3B97CC27FF037A88B5734AE8F39FF3A66D`.
+- `testDebugUnitTest` (**89/89 app tests across 22 suites + 5/5 status-pill tests = 94/94, 0 failures, 0 skipped**), `:app:lintVitalRelease`, and signed `:app:assembleRelease` passed. Owner install/visual verification pending.

@@ -74,6 +74,7 @@ import com.susobhandash.boringlauncher.data.db.PlacementItemType
 import com.susobhandash.boringlauncher.ui.theme.BoringThemeTokens
 import com.susobhandash.boringlauncher.ui.theme.FrostedGlassBackdropLayer
 import com.susobhandash.boringlauncher.ui.theme.ProvideFrostedSurfaceContrast
+import com.susobhandash.boringlauncher.ui.theme.nothingDotMatrix
 import com.susobhandash.boringlauncher.ui.theme.rememberBoringHaptics
 import com.susobhandash.boringlauncher.ui.theme.rememberExpressivePressShape
 import com.susobhandash.boringlauncher.ui.theme.rememberFrostedLayerState
@@ -240,7 +241,9 @@ fun FolderTile(
         .clip(shape)
         .then(
             if (useThemeBrush) {
-                Modifier.background(brushes.cardFill)
+                Modifier
+                    .background(brushes.cardFill)
+                    .nothingDotMatrix(enabled = true)
             } else {
                 Modifier.background(bgColor)
             }

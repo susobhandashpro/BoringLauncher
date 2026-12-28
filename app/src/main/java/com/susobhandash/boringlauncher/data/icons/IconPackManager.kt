@@ -7,12 +7,17 @@ import android.content.pm.ResolveInfo
 import android.content.res.Resources
 import android.content.res.XmlResourceParser
 import android.graphics.Bitmap
+import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
+import android.graphics.RadialGradient
+import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
@@ -20,10 +25,14 @@ import android.os.Build
 import androidx.core.graphics.ColorUtils
 import org.xmlpull.v1.XmlPullParser
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 enum class BuiltinThemeIconStyle {
     STANDARD,
+    MATERIAL_TONAL,
+    EXPRESSIVE_DUOTONE,
     DOT_MATRIX,
     MONOCHROME,
     NEON_OUTLINE,
@@ -32,7 +41,7 @@ enum class BuiltinThemeIconStyle {
 
 /**
  * Pure-Kotlin analyzer determining whether a drawable yields a usable transparent glyph silhouette
- * or is an opaque box / solid full-bleed plate that should be kept as-is under themed styling.
+ * or is an opaque box / solid full-bleed plate.
  */
 object MonochromeMaskAnalyzer {
     fun hasUsableSilhouette(
@@ -87,6 +96,275 @@ object MonochromeMaskAnalyzer {
     }
 }
 
+/**
+ * Pure-Kotlin perceptual contrast extractor for opaque adaptive/legacy app icons lacking an
+ * explicit Android 13 monochrome layer. Estimates the dominant perimeter plate color and isolates
+ * high-contrast foreground glyphs cleanly while rejecting flat solid boxes or noisy photos.
+ */
+object IconGlyphExtractor {
+    fun extractContrastMask(
+        pixels: IntArray,
+        width: Int,
+        height: Int
+    ): FloatArray? {
+        if (width < 8 || height < 8 || pixels.size < width * height) return null
+
+        // 1. Sample perimeter ring to find the dominant plate background color via 4-bit quantization.
+        val bucketCounts = HashMap<Int, Int>()
+        val bucketR = HashMap<Int, Long>()
+        val bucketG = HashMap<Int, Long>()
+        val bucketB = HashMap<Int, Long>()
+        var perimeterOpaque = 0
+        val marginX = (width * 0.10f).roundToInt().coerceIn(1, width / 4)
+        val marginY = (height * 0.10f).roundToInt().coerceIn(1, height / 4)
+        val ringStep = (minOf(width, height) / 24).coerceAtLeast(1)
+
+        fun sampleBorder(x: Int, y: Int) {
+            val px = pixels[y * width + x]
+            val a = (px ushr 24) and 0xFF
+            if (a < 180) return
+            perimeterOpaque++
+            val r = (px ushr 16) and 0xFF
+            val g = (px ushr 8) and 0xFF
+            val b = px and 0xFF
+            val key = ((r ushr 4) shl 8) or ((g ushr 4) shl 4) or (b ushr 4)
+            bucketCounts[key] = (bucketCounts[key] ?: 0) + 1
+            bucketR[key] = (bucketR[key] ?: 0L) + r
+            bucketG[key] = (bucketG[key] ?: 0L) + g
+            bucketB[key] = (bucketB[key] ?: 0L) + b
+        }
+
+        for (x in 0 until width step ringStep) {
+            sampleBorder(x, marginY)
+            sampleBorder(x, (height - 1 - marginY).coerceAtLeast(0))
+        }
+        for (y in 0 until height step ringStep) {
+            sampleBorder(marginX, y)
+            sampleBorder((width - 1 - marginX).coerceAtLeast(0), y)
+        }
+        if (perimeterOpaque < 8 || bucketCounts.isEmpty()) return null
+
+        val modeEntry = bucketCounts.maxByOrNull { it.value } ?: return null
+        val modeShare = modeEntry.value.toFloat() / perimeterOpaque.toFloat()
+        // If perimeter has no coherent plate color (e.g., busy photo / rainbow edge), reject.
+        if (modeShare < 0.42f) return null
+
+        val bgKey = modeEntry.key
+        val bgCount = modeEntry.value.toFloat()
+        val bgR = (bucketR[bgKey] ?: 0L) / bgCount
+        val bgG = (bucketG[bgKey] ?: 0L) / bgCount
+        val bgB = (bucketB[bgKey] ?: 0L) / bgCount
+        val bgLum = 0.299f * bgR + 0.587f * bgG + 0.114f * bgB
+
+        // 2. Measure weighted perceptual color + luminance distance from the plate background.
+        val out = FloatArray(width * height)
+        var maxDist = 0f
+        var activeWeight = 0f
+        var strongCount = 0
+        var borderStrong = 0
+        var borderTotal = 0
+
+        for (y in 0 until height) {
+            val rowOff = y * width
+            val onBorder = y < marginY || y >= height - marginY
+            for (x in 0 until width) {
+                val px = pixels[rowOff + x]
+                val a = ((px ushr 24) and 0xFF) / 255f
+                if (a < 0.25f) continue
+                val r = (px ushr 16) and 0xFF
+                val g = (px ushr 8) and 0xFF
+                val b = px and 0xFF
+                val dr = (r - bgR) / 255f
+                val dg = (g - bgG) / 255f
+                val db = (b - bgB) / 255f
+                val colorDist = sqrt(0.30f * dr * dr + 0.59f * dg * dg + 0.11f * db * db)
+                val lum = 0.299f * r + 0.587f * g + 0.114f * b
+                val lumDist = abs(lum - bgLum) / 255f
+                val combined = maxOf(colorDist, lumDist * 0.92f)
+                if (combined > maxDist) maxDist = combined
+                val smooth = smoothStep(0.095f, 0.31f, combined) * a
+                out[rowOff + x] = smooth
+                activeWeight += smooth
+                if (smooth >= 0.45f) strongCount++
+                if (onBorder || x < marginX || x >= width - marginX) {
+                    borderTotal++
+                    if (smooth >= 0.45f) borderStrong++
+                }
+            }
+        }
+
+        val total = (width * height).toFloat()
+        if (maxDist < 0.18f) return null // Flat uniform box
+        val coverage = activeWeight / total
+        val strongRatio = strongCount / total
+        val borderRatio = if (borderTotal > 0) borderStrong.toFloat() / borderTotal else 0f
+        if (coverage < 0.035f || coverage > 0.68f) return null
+        if (strongRatio > 0.72f || borderRatio > 0.38f) return null
+        return out
+    }
+
+    /**
+     * For adaptive foregrounds that draw a solid colored badge (circle/pill) on a transparent
+     * canvas with a contrasting inner logo (e.g., Spotify, WhatsApp, Messenger), isolates the
+     * inner logo from the badge's dominant edge color. Preserves solid two-tone silhouettes like
+     * Netflix's red "N" by requiring a dense inner plate and strong color separation (>= 0.22).
+     */
+    fun extractInnerLogoMask(
+        pixels: IntArray,
+        width: Int,
+        height: Int
+    ): FloatArray? {
+        if (width < 12 || height < 12 || pixels.size < width * height) return null
+        val step = (minOf(width, height) / 24).coerceAtLeast(1)
+        var opaque = 0
+        var total = 0
+        var centerOpaque = 0
+        var centerTotal = 0
+        val cMinX = (width * 0.26f).roundToInt()
+        val cMaxX = (width * 0.74f).roundToInt()
+        val cMinY = (height * 0.26f).roundToInt()
+        val cMaxY = (height * 0.74f).roundToInt()
+        for (y in 0 until height step step) {
+            val rowOff = y * width
+            val inY = y in cMinY..cMaxY
+            for (x in 0 until width step step) {
+                val a = (pixels[rowOff + x] ushr 24) and 0xFF
+                total++
+                if (a >= 180) opaque++
+                if (inY && x in cMinX..cMaxX) {
+                    centerTotal++
+                    if (a >= 180) centerOpaque++
+                }
+            }
+        }
+        val opaqueRatio = if (total > 0) opaque.toFloat() / total else 0f
+        val centerRatio = if (centerTotal > 0) centerOpaque.toFloat() / centerTotal else 0f
+        // Sparse logos (like Netflix's N, X, Slack, etc.) have empty holes inside center: keep intact.
+        if (opaqueRatio < 0.36f || centerRatio < 0.80f) return null
+
+        // Sample the outermost opaque pixels of each row/col to estimate the badge color cleanly.
+        val bucketCounts = HashMap<Int, Int>()
+        val bucketR = HashMap<Int, Long>()
+        val bucketG = HashMap<Int, Long>()
+        val bucketB = HashMap<Int, Long>()
+        var samples = 0
+        fun record(px: Int) {
+            val r = (px ushr 16) and 0xFF
+            val g = (px ushr 8) and 0xFF
+            val b = px and 0xFF
+            val key = ((r ushr 4) shl 8) or ((g ushr 4) shl 4) or (b ushr 4)
+            bucketCounts[key] = (bucketCounts[key] ?: 0) + 1
+            bucketR[key] = (bucketR[key] ?: 0L) + r
+            bucketG[key] = (bucketG[key] ?: 0L) + g
+            bucketB[key] = (bucketB[key] ?: 0L) + b
+            samples++
+        }
+        for (y in 0 until height step step) {
+            val rowOff = y * width
+            var leftIdx = -1
+            var rightIdx = -1
+            for (x in 0 until width) {
+                if (((pixels[rowOff + x] ushr 24) and 0xFF) >= 200) {
+                    leftIdx = x
+                    break
+                }
+            }
+            if (leftIdx >= 0) {
+                for (x in width - 1 downTo leftIdx) {
+                    if (((pixels[rowOff + x] ushr 24) and 0xFF) >= 200) {
+                        rightIdx = x
+                        break
+                    }
+                }
+                val edgePad = ((rightIdx - leftIdx) * 0.08f).roundToInt()
+                record(pixels[rowOff + (leftIdx + edgePad).coerceAtMost(rightIdx)])
+                record(pixels[rowOff + (rightIdx - edgePad).coerceAtLeast(leftIdx)])
+            }
+        }
+        if (samples < 10 || bucketCounts.isEmpty()) return null
+        val mode = bucketCounts.maxByOrNull { it.value } ?: return null
+        if (mode.value.toFloat() / samples < 0.45f) return null
+
+        val bgCount = mode.value.toFloat()
+        val bgR = (bucketR[mode.key] ?: 0L) / bgCount
+        val bgG = (bucketG[mode.key] ?: 0L) / bgCount
+        val bgB = (bucketB[mode.key] ?: 0L) / bgCount
+        val bgLum = 0.299f * bgR + 0.587f * bgG + 0.114f * bgB
+
+        val out = FloatArray(width * height)
+        var maxDist = 0f
+        var activeWeight = 0f
+        for (i in 0 until width * height) {
+            val px = pixels[i]
+            val a = ((px ushr 24) and 0xFF) / 255f
+            if (a < 0.35f) continue
+            val r = (px ushr 16) and 0xFF
+            val g = (px ushr 8) and 0xFF
+            val b = px and 0xFF
+            val dr = (r - bgR) / 255f
+            val dg = (g - bgG) / 255f
+            val db = (b - bgB) / 255f
+            val colorDist = sqrt(0.30f * dr * dr + 0.59f * dg * dg + 0.11f * db * db)
+            val lumDist = abs((0.299f * r + 0.587f * g + 0.114f * b) - bgLum) / 255f
+            val combined = maxOf(colorDist, lumDist * 0.90f)
+            if (combined > maxDist) maxDist = combined
+            val v = smoothStep(0.14f, 0.36f, combined) * a
+            out[i] = v
+            activeWeight += v
+        }
+        val ratio = activeWeight / opaque.coerceAtLeast(1)
+        // Require strong contrast separation so two-tone logos remain solid intact silhouettes.
+        if (maxDist < 0.24f || ratio < 0.05f || activeWeight / (width * height).toFloat() > 0.52f) {
+            return null
+        }
+        return out
+    }
+
+    /**
+     * Computes clean per-cell dot-matrix strengths on a [gridCount]x[gridCount] grid from a glyph
+     * alpha mask. Always uses the mask's **alpha** (not RGB luminance) so dark-colored or
+     * two-tone logos like Netflix's darker vertical bars next to its brighter diagonal ribbon
+     * never vanish into a single slanted line.
+     */
+    fun computeDotStrengths(
+        maskPixels: IntArray,
+        width: Int,
+        height: Int,
+        gridCount: Int
+    ): FloatArray {
+        val count = gridCount.coerceAtLeast(8)
+        val out = FloatArray(count * count)
+        if (width <= 0 || height <= 0 || maskPixels.size < width * height) return out
+        val blockX = width.toFloat() / count
+        val blockY = height.toFloat() / count
+        for (row in 0 until count) {
+            val y0 = (row * blockY).roundToInt().coerceIn(0, height - 1)
+            val y1 = (((row + 1) * blockY).roundToInt()).coerceIn(y0 + 1, height)
+            for (col in 0 until count) {
+                val x0 = (col * blockX).roundToInt().coerceIn(0, width - 1)
+                val x1 = (((col + 1) * blockX).roundToInt()).coerceIn(x0 + 1, width)
+                var sum = 0f
+                var samples = 0
+                for (sy in y0 until y1) {
+                    val rowOff = sy * width
+                    for (sx in x0 until x1) {
+                        val a = ((maskPixels[rowOff + sx] ushr 24) and 0xFF) / 255f
+                        sum += a
+                        samples++
+                    }
+                }
+                out[row * count + col] = if (samples > 0) sum / samples else 0f
+            }
+        }
+        return out
+    }
+
+    private fun smoothStep(edge0: Float, edge1: Float, x: Float): Float {
+        val t = ((x - edge0) / (edge1 - edge0)).coerceIn(0f, 1f)
+        return t * t * (3f - 2f * t)
+    }
+}
+
 data class IconPackInfo(
     val packageName: String,
     val label: String
@@ -95,7 +373,7 @@ data class IconPackInfo(
 /**
  * Discovers installed 3rd-party Android icon packs (via both category and action intents,
  * including exported Icon Pack Studio APKs), parses their `appfilter.xml`, loads custom drawables,
- * and renders Material You themed icons in default mode.
+ * and renders distinct theme-matched icons in default mode.
  */
 class IconPackManager(private val context: Context) {
 
@@ -118,12 +396,9 @@ class IconPackManager(private val context: Context) {
             }
         }
 
-        // Standard icon packs declare ACTION_MAIN + theme category (ADW, Apex, Nova, IPS Exported APK)
         for (category in ICON_PACK_CATEGORIES) {
             collect(Intent(Intent.ACTION_MAIN).addCategory(category))
         }
-
-        // Some packs declare theme actions directly
         for (action in ICON_PACK_ACTIONS) {
             collect(Intent(action))
         }
@@ -169,49 +444,19 @@ class IconPackManager(private val context: Context) {
         foregroundTint: Int,
         sizePx: Int = 192,
         useCustomShape: Boolean = true
-    ): Bitmap {
-        val extracted = extractCandidateMask(drawable, sizePx)
-        val usable = MonochromeMaskAnalyzer.hasUsableSilhouette(
-            pixels = extracted.pixels,
-            width = sizePx,
-            height = sizePx,
-            hasExplicitMonochrome = extracted.hasExplicitMonochrome
-        )
-        if (!usable) {
-            extracted.mask.recycle()
-            return renderOriginalIconAsIs(drawable, sizePx, useCustomShape)
-        }
-        if (extracted.hasExplicitMonochrome) {
-            val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
-            val canvas = Canvas(bitmap)
-            val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = backgroundColor }
-            canvas.drawRect(0f, 0f, sizePx.toFloat(), sizePx.toFloat(), bgPaint)
-            val fgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                colorFilter = PorterDuffColorFilter(foregroundTint, PorterDuff.Mode.SRC_IN)
-            }
-            canvas.drawBitmap(extracted.mask, 0f, 0f, fgPaint)
-            extracted.mask.recycle()
-            return bitmap
-        }
-        extracted.mask.recycle()
-        val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = backgroundColor }
-        canvas.drawRect(0f, 0f, sizePx.toFloat(), sizePx.toFloat(), bgPaint)
-        val source = if (drawable is AdaptiveIconDrawable && drawable.foreground != null) {
-            drawable.foreground
-        } else {
-            drawable
-        }
-        val monoBitmap = drawMonochromeFallback(source, foregroundTint, sizePx)
-        canvas.drawBitmap(monoBitmap, 0f, 0f, null)
-        return bitmap
-    }
+    ): Bitmap = renderMaterialTonalIconBitmap(
+        drawable = drawable,
+        backgroundColor = backgroundColor,
+        foregroundTint = foregroundTint,
+        sizePx = sizePx,
+        useCustomShape = useCustomShape
+    )
 
     /**
-     * Renders a built-in icon style matching the active launcher theme when no 3rd-party pack is set.
-     * Falls back to rendering the original un-tinted icon as-is when the drawable lacks a usable
-     * monochrome/transparent glyph silhouette (preventing solid or dot-filled square boxes).
+     * Renders a distinctly crafted built-in icon style matching the active launcher theme when no
+     * 3rd-party pack is set. Uses explicit monochrome layers first, then transparent alpha
+     * silhouettes, then perceptual plate-contrast glyph extraction, and finally a cohesive
+     * theme-harmonized lens fallback for complex photos/illustrations.
      */
     fun renderThemeStyledIconBitmap(
         style: BuiltinThemeIconStyle,
@@ -234,6 +479,7 @@ class IconPackManager(private val context: Context) {
             drawable = drawable,
             backgroundColor = backgroundColor,
             glyphColor = foregroundTint,
+            accentColor = accentColor,
             sizePx = sizePx,
             useCustomShape = useCustomShape
         )
@@ -244,8 +490,23 @@ class IconPackManager(private val context: Context) {
             sizePx = sizePx,
             useCustomShape = useCustomShape
         )
-        BuiltinThemeIconStyle.MONOCHROME,
-        BuiltinThemeIconStyle.STANDARD -> renderThemedIconBitmap(
+        BuiltinThemeIconStyle.MONOCHROME -> renderMinimalistIconBitmap(
+            drawable = drawable,
+            backgroundColor = backgroundColor,
+            glyphColor = foregroundTint,
+            sizePx = sizePx,
+            useCustomShape = useCustomShape
+        )
+        BuiltinThemeIconStyle.EXPRESSIVE_DUOTONE -> renderExpressiveDuotoneIconBitmap(
+            drawable = drawable,
+            backgroundColor = backgroundColor,
+            foregroundTint = foregroundTint,
+            accentColor = accentColor,
+            sizePx = sizePx,
+            useCustomShape = useCustomShape
+        )
+        BuiltinThemeIconStyle.MATERIAL_TONAL,
+        BuiltinThemeIconStyle.STANDARD -> renderMaterialTonalIconBitmap(
             drawable = drawable,
             backgroundColor = backgroundColor,
             foregroundTint = foregroundTint,
@@ -263,6 +524,12 @@ class IconPackManager(private val context: Context) {
     } else {
         drawableToBitmap(drawable, targetSizePx = sizePx)
     }
+
+    private data class UnifiedGlyphMask(
+        val mask: Bitmap,
+        val fromExplicitMonochrome: Boolean,
+        val fromContrastExtraction: Boolean
+    )
 
     private data class ExtractedCandidateMask(
         val mask: Bitmap,
@@ -310,166 +577,462 @@ class IconPackManager(private val context: Context) {
         return ExtractedCandidateMask(mask, pixels, hasExplicitMono)
     }
 
+    /**
+     * Resolves the cleanest possible glyph silhouette:
+     * 1) Explicit Android 13 monochrome layer
+     * 2) Transparent foreground alpha silhouette
+     * 3) Perceptual contrast extraction against the dominant icon plate color
+     */
+    private fun extractUnifiedGlyphMask(drawable: Drawable, sizePx: Int): UnifiedGlyphMask? {
+        val candidate = extractCandidateMask(drawable, sizePx)
+        if (MonochromeMaskAnalyzer.hasUsableSilhouette(
+                pixels = candidate.pixels,
+                width = sizePx,
+                height = sizePx,
+                hasExplicitMonochrome = candidate.hasExplicitMonochrome
+            )
+        ) {
+            // If a non-explicit foreground is a dense colored circle/badge (e.g. Spotify/WhatsApp),
+            // isolate the inner logo cleanly while keeping sparse two-tone silhouettes like Netflix intact.
+            if (!candidate.hasExplicitMonochrome) {
+                val inner = IconGlyphExtractor.extractInnerLogoMask(candidate.pixels, sizePx, sizePx)
+                if (inner != null) {
+                    candidate.mask.recycle()
+                    val maskPixels = IntArray(sizePx * sizePx)
+                    for (i in inner.indices) {
+                        val a = (inner[i] * 255f).roundToInt().coerceIn(0, 255)
+                        maskPixels[i] = (a shl 24) or 0x00FFFFFF
+                    }
+                    return UnifiedGlyphMask(
+                        mask = Bitmap.createBitmap(maskPixels, sizePx, sizePx, Bitmap.Config.ARGB_8888),
+                        fromExplicitMonochrome = false,
+                        fromContrastExtraction = true
+                    )
+                }
+            }
+            return UnifiedGlyphMask(
+                mask = candidate.mask,
+                fromExplicitMonochrome = candidate.hasExplicitMonochrome,
+                fromContrastExtraction = false
+            )
+        }
+        candidate.mask.recycle()
+
+        // Fallback: render full composite icon at a compact analysis size and extract contrast glyph.
+        val sampleSize = 96
+        val composite = renderShapeReadyIconBitmap(drawable, targetSizePx = sampleSize, normalizeLegacy = false)
+        val pixels = IntArray(sampleSize * sampleSize)
+        composite.getPixels(pixels, 0, sampleSize, 0, 0, sampleSize, sampleSize)
+        val extracted = IconGlyphExtractor.extractContrastMask(pixels, sampleSize, sampleSize)
+        composite.recycle()
+        if (extracted == null) return null
+
+        val maskPixels = IntArray(sampleSize * sampleSize)
+        for (i in extracted.indices) {
+            val a = (extracted[i] * 255f).roundToInt().coerceIn(0, 255)
+            maskPixels[i] = (a shl 24) or 0x00FFFFFF
+        }
+        val smallMask = Bitmap.createBitmap(maskPixels, sampleSize, sampleSize, Bitmap.Config.ARGB_8888)
+        val scaledMask = if (sizePx == sampleSize) {
+            smallMask
+        } else {
+            Bitmap.createScaledBitmap(smallMask, sizePx, sizePx, true).also { smallMask.recycle() }
+        }
+        return UnifiedGlyphMask(
+            mask = scaledMask,
+            fromExplicitMonochrome = false,
+            fromContrastExtraction = true
+        )
+    }
+
+    /** Flat, calm, authentic Material You themed icon. */
+    private fun renderMaterialTonalIconBitmap(
+        drawable: Drawable,
+        backgroundColor: Int,
+        foregroundTint: Int,
+        sizePx: Int,
+        useCustomShape: Boolean
+    ): Bitmap {
+        val glyph = extractUnifiedGlyphMask(drawable, sizePx)
+        val out = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = backgroundColor }
+        canvas.drawRect(0f, 0f, sizePx.toFloat(), sizePx.toFloat(), bgPaint)
+
+        if (glyph != null) {
+            val inset = if (glyph.fromExplicitMonochrome) sizePx * 0.10f else sizePx * 0.15f
+            val dst = RectF(inset, inset, sizePx - inset, sizePx - inset)
+            drawCleanMaskGlyph(canvas, glyph, foregroundTint, dst)
+            glyph.mask.recycle()
+            return out
+        }
+
+        // Cohesive tonal wash fallback for photo/illustration icons without a clean logo silhouette.
+        val raw = renderOriginalIconAsIs(drawable, sizePx, useCustomShape)
+        val grayPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+            colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0.12f) })
+            alpha = 215
+        }
+        canvas.drawBitmap(raw, null, RectF(0f, 0f, sizePx.toFloat(), sizePx.toFloat()), grayPaint)
+        val washPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = ColorUtils.setAlphaComponent(backgroundColor, 118)
+        }
+        canvas.drawRect(0f, 0f, sizePx.toFloat(), sizePx.toFloat(), washPaint)
+        if (raw !== out) raw.recycle()
+        return out
+    }
+
+    /** Playful M3 Expressive duotone icon: two-tone gradient plate, larger bouncy dual-hue glyph & offset shadow. */
+    private fun renderExpressiveDuotoneIconBitmap(
+        drawable: Drawable,
+        backgroundColor: Int,
+        foregroundTint: Int,
+        accentColor: Int,
+        sizePx: Int,
+        useCustomShape: Boolean
+    ): Bitmap {
+        val resolvedAccent = if (accentColor != 0 && (accentColor ushr 24) > 0) {
+            accentColor
+        } else {
+            ColorUtils.blendARGB(backgroundColor, foregroundTint, 0.35f)
+        }
+        val glyph = extractUnifiedGlyphMask(drawable, sizePx)
+        val out = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+
+        // Rich diagonal two-tone container gradient with soft corner glow.
+        val plateGrad = LinearGradient(
+            0f, 0f, sizePx.toFloat(), sizePx.toFloat(),
+            ColorUtils.blendARGB(backgroundColor, android.graphics.Color.WHITE, 0.14f),
+            ColorUtils.blendARGB(backgroundColor, resolvedAccent, 0.48f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(0f, 0f, sizePx.toFloat(), sizePx.toFloat(), Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = plateGrad
+        })
+        val bloomGrad = RadialGradient(
+            sizePx * 0.24f, sizePx * 0.22f, sizePx * 0.72f,
+            ColorUtils.setAlphaComponent(android.graphics.Color.WHITE, 52),
+            android.graphics.Color.TRANSPARENT,
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(0f, 0f, sizePx.toFloat(), sizePx.toFloat(), Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = bloomGrad
+        })
+
+        if (glyph != null) {
+            // Noticeably larger glyph than Material (bouncy expressive presence).
+            val inset = if (glyph.fromExplicitMonochrome) sizePx * 0.05f else sizePx * 0.09f
+            val shift = sizePx * 0.032f
+            val shadowDst = RectF(inset + shift, inset + shift * 1.2f, sizePx - inset + shift, sizePx - inset + shift * 1.2f)
+            val shadowColor = ColorUtils.setAlphaComponent(resolvedAccent, 108)
+            canvas.drawBitmap(
+                glyph.mask,
+                null,
+                shadowDst,
+                Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                    colorFilter = PorterDuffColorFilter(shadowColor, PorterDuff.Mode.SRC_IN)
+                }
+            )
+
+            // Main crisp duotone-tinted glyph (blended slight highlight top-left to deep foreground bottom-right).
+            val mainDst = RectF(inset, inset, sizePx - inset, sizePx - inset)
+            val glyphLayer = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+            val glCanvas = Canvas(glyphLayer)
+            drawCleanMaskGlyph(glCanvas, glyph, foregroundTint, mainDst)
+            val tintGrad = LinearGradient(
+                0f, inset, sizePx.toFloat(), sizePx - inset,
+                ColorUtils.blendARGB(foregroundTint, android.graphics.Color.WHITE, 0.18f),
+                ColorUtils.blendARGB(foregroundTint, resolvedAccent, 0.28f),
+                Shader.TileMode.CLAMP
+            )
+            glCanvas.drawRect(
+                0f, 0f, sizePx.toFloat(), sizePx.toFloat(),
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = tintGrad
+                    xfermode = android.graphics.PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP)
+                }
+            )
+            canvas.drawBitmap(glyphLayer, 0f, 0f, null)
+            glyphLayer.recycle()
+            glyph.mask.recycle()
+            return out
+        }
+
+        // Expressive fallback: vibrant desaturated + duotone wash.
+        val raw = renderOriginalIconAsIs(drawable, sizePx, useCustomShape)
+        canvas.drawBitmap(
+            raw, null, RectF(0f, 0f, sizePx.toFloat(), sizePx.toFloat()),
+            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0.55f) })
+                alpha = 210
+            }
+        )
+        canvas.drawRect(
+            0f, 0f, sizePx.toFloat(), sizePx.toFloat(),
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = LinearGradient(
+                    0f, 0f, sizePx.toFloat(), sizePx.toFloat(),
+                    ColorUtils.setAlphaComponent(backgroundColor, 90),
+                    ColorUtils.setAlphaComponent(resolvedAccent, 110),
+                    Shader.TileMode.CLAMP
+                )
+            }
+        )
+        raw.recycle()
+        return out
+    }
+
+    /** Architectural matte Minimalist icon: pure neutral void/paper, generous padding, bare monochrome glyph. */
+    private fun renderMinimalistIconBitmap(
+        drawable: Drawable,
+        backgroundColor: Int,
+        glyphColor: Int,
+        sizePx: Int,
+        useCustomShape: Boolean
+    ): Bitmap {
+        val glyph = extractUnifiedGlyphMask(drawable, sizePx)
+        val out = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        canvas.drawRect(
+            0f, 0f, sizePx.toFloat(), sizePx.toFloat(),
+            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = backgroundColor }
+        )
+
+        if (glyph != null) {
+            // Generous calm negative space distinguishes Minimalist sharply from Material & Expressive.
+            val inset = if (glyph.fromExplicitMonochrome) sizePx * 0.19f else sizePx * 0.24f
+            val dst = RectF(inset, inset, sizePx - inset, sizePx - inset)
+            drawCleanMaskGlyph(canvas, glyph, glyphColor, dst)
+            glyph.mask.recycle()
+            return out
+        }
+
+        // Strict high-contrast monochrome fallback — zero stray colors next to Minimalist icons.
+        val raw = renderOriginalIconAsIs(drawable, sizePx, useCustomShape)
+        val inset = sizePx * 0.14f
+        val dst = RectF(inset, inset, sizePx - inset, sizePx - inset)
+        val monoMatrix = ColorMatrix().apply {
+            setSaturation(0f)
+            postConcat(
+                ColorMatrix(
+                    floatArrayOf(
+                        1.18f, 0f, 0f, 0f, -18f,
+                        0f, 1.18f, 0f, 0f, -18f,
+                        0f, 0f, 1.18f, 0f, -18f,
+                        0f, 0f, 0f, 1f, 0f
+                    )
+                )
+            )
+        }
+        canvas.drawBitmap(
+            raw, null, dst,
+            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                colorFilter = ColorMatrixColorFilter(monoMatrix)
+            }
+        )
+        raw.recycle()
+        return out
+    }
+
+    /** Authentic Nothing dot-matrix icon: recessed 17×17 matrix grid, crisp glyph dots & Nothing Red accent dot. */
     fun renderDotMatrixIconBitmap(
         drawable: Drawable,
         backgroundColor: Int,
         dotColor: Int,
         accentDotColor: Int = 0,
         sizePx: Int = 192,
-        gridCount: Int = 15,
+        gridCount: Int = 17,
         useCustomShape: Boolean = true
     ): Bitmap {
-        // Sample icon mask into crisp dot-matrix circles; fall back as-is if icon lacks a usable silhouette.
-        val sampleSize = 64
-        val extracted = extractCandidateMask(drawable, sampleSize)
-        val hasRealMono = extracted.hasExplicitMonochrome
-        if (!MonochromeMaskAnalyzer.hasUsableSilhouette(
-                pixels = extracted.pixels,
-                width = sampleSize,
-                height = sampleSize,
-                hasExplicitMonochrome = hasRealMono
-            )
-        ) {
-            extracted.mask.recycle()
-            return renderOriginalIconAsIs(drawable, sizePx, useCustomShape)
-        }
+        val sampleSize = 96
+        val glyph = extractUnifiedGlyphMask(drawable, sampleSize)
 
         val out = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
-        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = backgroundColor }
-        canvas.drawRect(0f, 0f, sizePx.toFloat(), sizePx.toFloat(), bgPaint)
+        canvas.drawRect(0f, 0f, sizePx.toFloat(), sizePx.toFloat(), Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = backgroundColor
+        })
 
-        // Subtle industrial background matrix grid (very faint dots).
+        // Crisp industrial recessed background dot matrix.
         val bgDotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = ColorUtils.setAlphaComponent(dotColor, 20)
+            color = ColorUtils.setAlphaComponent(dotColor, 30)
         }
-        val pad = sizePx * 0.14f
+        val pad = sizePx * 0.12f
         val span = sizePx - pad * 2f
-        val step = span / gridCount.coerceAtLeast(8)
-        val bgRadius = (step * 0.22f).coerceAtLeast(1.1f)
-        for (row in 0 until gridCount) {
+        val count = gridCount.coerceAtLeast(11)
+        val step = span / count
+        val bgRadius = (step * 0.19f).coerceAtLeast(1.1f)
+        for (row in 0 until count) {
             val cy = pad + (row + 0.5f) * step
-            for (col in 0 until gridCount) {
+            for (col in 0 until count) {
                 val cx = pad + (col + 0.5f) * step
                 canvas.drawCircle(cx, cy, bgRadius, bgDotPaint)
             }
         }
 
-        val mask = extracted.mask
         val fgDotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = dotColor }
-        var avgLum = 0.0
-        var opaqueCount = 0
-        if (!hasRealMono) {
-            for (y in 0 until sampleSize step 2) {
-                for (x in 0 until sampleSize step 2) {
-                    val px = mask.getPixel(x, y)
-                    if (((px ushr 24) and 0xFF) > 120) {
-                        val r = (px ushr 16) and 0xFF
-                        val g = (px ushr 8) and 0xFF
-                        val b = px and 0xFF
-                        avgLum += (0.299 * r + 0.587 * g + 0.114 * b)
-                        opaqueCount++
-                    }
-                }
-            }
-        }
-        val meanLum = if (opaqueCount > 0) avgLum / opaqueCount else 128.0
-        val samplePad = sampleSize * 0.10f
-        val sampleSpan = sampleSize - samplePad * 2f
-        val sampleStep = sampleSpan / gridCount
 
-        var drawnDots = 0
-        for (row in 0 until gridCount) {
-            val sy = (samplePad + (row + 0.5f) * sampleStep).roundToInt().coerceIn(0, sampleSize - 1)
-            val cy = pad + (row + 0.5f) * step
-            for (col in 0 until gridCount) {
-                val sx = (samplePad + (col + 0.5f) * sampleStep).roundToInt().coerceIn(0, sampleSize - 1)
-                val cx = pad + (col + 0.5f) * step
-                val px = mask.getPixel(sx, sy)
-                val alpha = ((px ushr 24) and 0xFF) / 255f
-                if (alpha < 0.25f) continue
-                val strength = if (hasRealMono) {
-                    alpha
-                } else {
-                    val r = (px ushr 16) and 0xFF
-                    val g = (px ushr 8) and 0xFF
-                    val b = px and 0xFF
-                    val lum = 0.299 * r + 0.587 * g + 0.114 * b
-                    val diff = kotlin.math.abs(lum - meanLum) / 140.0
-                    (if (lum > meanLum * 0.92) 0.55 + diff * 0.45 else diff * 0.85).toFloat().coerceIn(0f, 1f) * alpha
-                }
-                if (strength >= 0.34f) {
-                    val radius = (step * (0.28f + 0.16f * strength)).coerceAtMost(step * 0.45f)
-                    canvas.drawCircle(cx, cy, radius, fgDotPaint)
-                    drawnDots++
-                }
-            }
-        }
-        // If an opaque flat icon yields very few dots, fall back cleanly to alpha/foreground dots.
-        if (drawnDots < 10) {
-            for (row in 0 until gridCount) {
-                val sy = (samplePad + (row + 0.5f) * sampleStep).roundToInt().coerceIn(0, sampleSize - 1)
+        if (glyph != null) {
+            val samplePixels = IntArray(sampleSize * sampleSize)
+            glyph.mask.getPixels(samplePixels, 0, sampleSize, 0, 0, sampleSize, sampleSize)
+            // Always drive dot strengths from mask alpha so two-tone/dark logos (e.g. Netflix's
+            // darker vertical bars alongside its bright diagonal ribbon) stay completely intact.
+            val strengths = IconGlyphExtractor.computeDotStrengths(
+                maskPixels = samplePixels,
+                width = sampleSize,
+                height = sampleSize,
+                gridCount = count
+            )
+            var drawnDots = 0
+            for (row in 0 until count) {
                 val cy = pad + (row + 0.5f) * step
-                for (col in 0 until gridCount) {
-                    val sx = (samplePad + (col + 0.5f) * sampleStep).roundToInt().coerceIn(0, sampleSize - 1)
-                    val px = mask.getPixel(sx, sy)
-                    if (((px ushr 24) and 0xFF) > 100) {
+                for (col in 0 until count) {
+                    val strength = strengths[row * count + col]
+                    if (strength >= 0.22f) {
                         val cx = pad + (col + 0.5f) * step
-                        canvas.drawCircle(cx, cy, step * 0.36f, fgDotPaint)
+                        val r = (step * (0.29f + 0.15f * strength)).coerceAtMost(step * 0.44f)
+                        fgDotPaint.alpha = (180 + (75 * strength).roundToInt()).coerceIn(180, 255)
+                        canvas.drawCircle(cx, cy, r, fgDotPaint)
+                        drawnDots++
                     }
                 }
             }
-        }
-        mask.recycle()
+            glyph.mask.recycle()
 
-        // Tiny restrained Nothing Red accent dot tucked neatly at bottom-right safe area.
-        if (accentDotColor != 0 && (accentDotColor ushr 24) > 0) {
-            val accentPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accentDotColor }
-            canvas.drawCircle(sizePx * 0.82f, sizePx * 0.82f, (step * 0.32f).coerceAtLeast(3f), accentPaint)
+            if (drawnDots >= 4) {
+                drawNothingAccentDot(canvas, pad, step, count, accentDotColor)
+                return out
+            }
         }
+
+        // Photo/complex illustration fallback: crisp monochrome halftone inside Nothing matrix.
+        val raw = renderOriginalIconAsIs(drawable, sizePx, useCustomShape)
+        val inset = sizePx * 0.14f
+        val monoPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+            colorFilter = ColorMatrixColorFilter(ColorMatrix().apply {
+                setSaturation(0f)
+                postConcat(
+                    ColorMatrix(
+                        floatArrayOf(
+                            1.30f, 0f, 0f, 0f, -28f,
+                            0f, 1.30f, 0f, 0f, -28f,
+                            0f, 0f, 1.30f, 0f, -28f,
+                            0f, 0f, 0f, 1f, 0f
+                        )
+                    )
+                )
+            })
+            alpha = 225
+        }
+        canvas.drawBitmap(raw, null, RectF(inset, inset, sizePx - inset, sizePx - inset), monoPaint)
+        // Re-stamp faint matrix dots over the monochrome fallback so it belongs unmistakably to Nothing.
+        val overlayDotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = ColorUtils.setAlphaComponent(backgroundColor, 68)
+        }
+        for (row in 0 until count) {
+            val cy = pad + (row + 0.5f) * step
+            for (col in 0 until count) {
+                val cx = pad + (col + 0.5f) * step
+                canvas.drawCircle(cx, cy, (step * 0.17f).coerceAtLeast(1f), overlayDotPaint)
+            }
+        }
+        raw.recycle()
+        drawNothingAccentDot(canvas, pad, step, count, accentDotColor)
         return out
     }
 
+    private fun drawNothingAccentDot(
+        canvas: Canvas,
+        pad: Float,
+        step: Float,
+        gridCount: Int,
+        accentDotColor: Int
+    ) {
+        if (accentDotColor != 0 && (accentDotColor ushr 24) > 0) {
+            // Snap cleanly onto the actual matrix grid safely inside even circular icon masks.
+            val cell = (gridCount - 3).coerceAtLeast(0)
+            val cx = pad + (cell + 0.5f) * step
+            val cy = pad + (cell + 0.5f) * step
+            val accentPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accentDotColor }
+            canvas.drawCircle(cx, cy, (step * 0.36f).coerceAtLeast(3.2f), accentPaint)
+        }
+    }
+
+    /** Luminous Neon OLED icon: obsidian plate, radial inner bloom, glowing neon halo + hot white-core glyph. */
     private fun renderNeonIconBitmap(
         drawable: Drawable,
         backgroundColor: Int,
         glyphColor: Int,
+        accentColor: Int = 0,
         sizePx: Int,
         useCustomShape: Boolean = true
     ): Bitmap {
-        val extracted = extractCandidateMask(drawable, sizePx)
-        if (!MonochromeMaskAnalyzer.hasUsableSilhouette(
-                pixels = extracted.pixels,
-                width = sizePx,
-                height = sizePx,
-                hasExplicitMonochrome = extracted.hasExplicitMonochrome
-            )
-        ) {
-            extracted.mask.recycle()
-            return renderOriginalIconAsIs(drawable, sizePx, useCustomShape)
-        }
+        val glyph = extractUnifiedGlyphMask(drawable, sizePx)
         val out = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
-        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = backgroundColor }
-        canvas.drawRect(0f, 0f, sizePx.toFloat(), sizePx.toFloat(), bgPaint)
+        val resolvedAccent = if (accentColor != 0 && (accentColor ushr 24) > 0) accentColor else glyphColor
 
-        val mask = extracted.mask
-        val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            colorFilter = PorterDuffColorFilter(glyphColor, PorterDuff.Mode.SRC_IN)
-            maskFilter = android.graphics.BlurMaskFilter((sizePx * 0.055f).coerceAtLeast(2f), android.graphics.BlurMaskFilter.Blur.NORMAL)
-            alpha = 185
+        canvas.drawRect(0f, 0f, sizePx.toFloat(), sizePx.toFloat(), Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = backgroundColor
+        })
+        val innerBloom = RadialGradient(
+            sizePx * 0.5f, sizePx * 0.5f, sizePx * 0.56f,
+            ColorUtils.setAlphaComponent(glyphColor, 58),
+            android.graphics.Color.TRANSPARENT,
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(0f, 0f, sizePx.toFloat(), sizePx.toFloat(), Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = innerBloom
+        })
+
+        if (glyph != null) {
+            val inset = if (glyph.fromExplicitMonochrome) sizePx * 0.14f else sizePx * 0.19f
+            val dst = RectF(inset, inset, sizePx - inset, sizePx - inset)
+            val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                colorFilter = PorterDuffColorFilter(glyphColor, PorterDuff.Mode.SRC_IN)
+                maskFilter = BlurMaskFilter((sizePx * 0.06f).coerceAtLeast(2f), BlurMaskFilter.Blur.NORMAL)
+                alpha = 205
+            }
+            val secondaryGlow = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                colorFilter = PorterDuffColorFilter(resolvedAccent, PorterDuff.Mode.SRC_IN)
+                maskFilter = BlurMaskFilter((sizePx * 0.026f).coerceAtLeast(1.5f), BlurMaskFilter.Blur.NORMAL)
+                alpha = 180
+            }
+            val hotCore = ColorUtils.blendARGB(glyphColor, android.graphics.Color.WHITE, 0.36f)
+            canvas.drawBitmap(glyph.mask, null, dst, glowPaint)
+            canvas.drawBitmap(glyph.mask, null, dst, secondaryGlow)
+            drawCleanMaskGlyph(canvas, glyph, hotCore, dst)
+            glyph.mask.recycle()
+            return out
         }
-        val crispPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            colorFilter = PorterDuffColorFilter(ColorUtils.blendARGB(glyphColor, android.graphics.Color.WHITE, 0.25f), PorterDuff.Mode.SRC_IN)
-        }
-        val inset = (sizePx * 0.16f)
-        val dst = android.graphics.RectF(inset, inset, sizePx - inset, sizePx - inset)
-        canvas.drawBitmap(mask, null, dst, glowPaint)
-        canvas.drawBitmap(mask, null, dst, crispPaint)
-        mask.recycle()
+
+        // Neon obsidian fallback: dark monochrome tinted toward neon hue.
+        val raw = renderOriginalIconAsIs(drawable, sizePx, useCustomShape)
+        val inset = sizePx * 0.14f
+        canvas.drawBitmap(
+            raw, null, RectF(inset, inset, sizePx - inset, sizePx - inset),
+            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0.28f) })
+                alpha = 205
+            }
+        )
+        canvas.drawRect(
+            0f, 0f, sizePx.toFloat(), sizePx.toFloat(),
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = ColorUtils.setAlphaComponent(glyphColor, 34)
+                xfermode = android.graphics.PorterDuffXfermode(PorterDuff.Mode.SCREEN)
+            }
+        )
+        raw.recycle()
         return out
     }
 
+    /**
+     * Genuine layered sandblasted Frosted glass icon:
+     * semi-translucent milky frost base + micro-grain texture + diagonal specular glass sheen +
+     * recessed etched glyph floating inside the glass plate.
+     */
     private fun renderGlassIconBitmap(
         drawable: Drawable,
         backgroundColor: Int,
@@ -477,36 +1040,111 @@ class IconPackManager(private val context: Context) {
         sizePx: Int,
         useCustomShape: Boolean = true
     ): Bitmap {
-        val extracted = extractCandidateMask(drawable, sizePx)
-        if (!MonochromeMaskAnalyzer.hasUsableSilhouette(
-                pixels = extracted.pixels,
-                width = sizePx,
-                height = sizePx,
-                hasExplicitMonochrome = extracted.hasExplicitMonochrome
-            )
-        ) {
-            extracted.mask.recycle()
-            return renderOriginalIconAsIs(drawable, sizePx, useCustomShape)
-        }
+        val isLightGlass = ColorUtils.calculateLuminance(backgroundColor) > 0.45
+        val glyph = extractUnifiedGlyphMask(drawable, sizePx)
         val out = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
-        val grad = android.graphics.LinearGradient(
-            0f, 0f, sizePx.toFloat(), sizePx.toFloat(),
-            ColorUtils.blendARGB(backgroundColor, android.graphics.Color.WHITE, 0.18f),
-            backgroundColor,
-            android.graphics.Shader.TileMode.CLAMP
-        )
-        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = grad }
-        canvas.drawRect(0f, 0f, sizePx.toFloat(), sizePx.toFloat(), bgPaint)
 
-        val mask = extracted.mask
-        val glyphPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            colorFilter = PorterDuffColorFilter(glyphColor, PorterDuff.Mode.SRC_IN)
+        // Semi-translucent frost base lets live wallpaper hue breathe softly through the icon tile.
+        val baseTop = if (isLightGlass) {
+            ColorUtils.setAlphaComponent(ColorUtils.blendARGB(backgroundColor, android.graphics.Color.WHITE, 0.45f), 178)
+        } else {
+            ColorUtils.setAlphaComponent(ColorUtils.blendARGB(backgroundColor, android.graphics.Color.WHITE, 0.28f), 146)
         }
-        val inset = sizePx * 0.18f
-        canvas.drawBitmap(mask, null, android.graphics.RectF(inset, inset, sizePx - inset, sizePx - inset), glyphPaint)
-        mask.recycle()
+        val baseMid = if (isLightGlass) {
+            ColorUtils.setAlphaComponent(backgroundColor, 140)
+        } else {
+            ColorUtils.setAlphaComponent(backgroundColor, 112)
+        }
+        val baseBottom = if (isLightGlass) {
+            ColorUtils.setAlphaComponent(ColorUtils.blendARGB(backgroundColor, 0xFFB8C7DC.toInt(), 0.28f), 158)
+        } else {
+            ColorUtils.setAlphaComponent(ColorUtils.blendARGB(backgroundColor, 0xFF0A0F18.toInt(), 0.35f), 136)
+        }
+        val frostGrad = LinearGradient(
+            0f, 0f, sizePx.toFloat(), sizePx.toFloat(),
+            intArrayOf(baseTop, baseMid, baseBottom),
+            floatArrayOf(0f, 0.55f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(0f, 0f, sizePx.toFloat(), sizePx.toFloat(), Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = frostGrad
+        })
+
+        // Diagonal glossy glass reflection band across upper-left facet.
+        val sheenGrad = LinearGradient(
+            0f, 0f, sizePx * 0.85f, sizePx * 0.85f,
+            intArrayOf(
+                ColorUtils.setAlphaComponent(android.graphics.Color.WHITE, if (isLightGlass) 115 else 72),
+                ColorUtils.setAlphaComponent(android.graphics.Color.WHITE, if (isLightGlass) 28 else 16),
+                android.graphics.Color.TRANSPARENT
+            ),
+            floatArrayOf(0f, 0.36f, 0.72f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(0f, 0f, sizePx.toFloat(), sizePx.toFloat(), Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = sheenGrad
+        })
+
+        // Subtle deterministic sandblasted micro-grain texture so the tile reads unmistakably as frosted glass.
+        canvas.drawBitmap(getFrostGrainBitmap(sizePx), 0f, 0f, Paint().apply {
+            alpha = if (isLightGlass) 20 else 24
+        })
+
+        if (glyph != null) {
+            val inset = if (glyph.fromExplicitMonochrome) sizePx * 0.16f else sizePx * 0.21f
+            val dst = RectF(inset, inset, sizePx - inset, sizePx - inset)
+
+            // Soft recessed glass depth shadow behind etched glyph.
+            val depthOffset = (sizePx * 0.016f).coerceAtLeast(1.5f)
+            val depthDst = RectF(dst.left, dst.top + depthOffset, dst.right, dst.bottom + depthOffset)
+            val depthColor = if (isLightGlass) {
+                ColorUtils.setAlphaComponent(android.graphics.Color.WHITE, 128)
+            } else {
+                ColorUtils.setAlphaComponent(android.graphics.Color.BLACK, 110)
+            }
+            canvas.drawBitmap(
+                glyph.mask, null, depthDst,
+                Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                    colorFilter = PorterDuffColorFilter(depthColor, PorterDuff.Mode.SRC_IN)
+                    maskFilter = BlurMaskFilter((sizePx * 0.022f).coerceAtLeast(1.5f), BlurMaskFilter.Blur.NORMAL)
+                }
+            )
+
+            // Etched translucent glyph floating inside the frosted tile.
+            val etchedInk = ColorUtils.setAlphaComponent(glyphColor, if (isLightGlass) 220 else 232)
+            drawCleanMaskGlyph(canvas, glyph, etchedInk, dst)
+            glyph.mask.recycle()
+            return out
+        }
+
+        // Frosted glass lens fallback for complex icons: desaturated artwork diffused behind a milky glaze.
+        val raw = renderOriginalIconAsIs(drawable, sizePx, useCustomShape)
+        val inset = sizePx * 0.14f
+        canvas.drawBitmap(
+            raw, null, RectF(inset, inset, sizePx - inset, sizePx - inset),
+            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0.32f) })
+                alpha = 185
+            }
+        )
+        canvas.drawRect(0f, 0f, sizePx.toFloat(), sizePx.toFloat(), Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = sheenGrad
+        })
+        raw.recycle()
         return out
+    }
+
+    private fun drawCleanMaskGlyph(
+        canvas: Canvas,
+        glyph: UnifiedGlyphMask,
+        color: Int,
+        dst: RectF
+    ) {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+            colorFilter = PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN)
+        }
+        canvas.drawBitmap(glyph.mask, null, dst, paint)
     }
 
     /**
@@ -561,8 +1199,6 @@ class IconPackManager(private val context: Context) {
             return scaledRaw
         }
 
-        // Legacy non-adaptive icon with transparent corners: normalize onto a subtle adaptive plate
-        // so custom icon shapes reshape the outer boundary cleanly.
         val plateColor = estimateLegacyPlateColor(scaledRaw)
         val normalized = Bitmap.createBitmap(targetSizePx, targetSizePx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(normalized)
@@ -604,7 +1240,6 @@ class IconPackManager(private val context: Context) {
             (gSum / count).toInt(),
             (bSum / count).toInt()
         )
-        // Blend lightly with clean off-white so foreground glyphs stay distinct and crisp
         return ColorUtils.blendARGB(0xFFF6F7FB.toInt(), avgColor, 0.16f)
     }
 
@@ -623,34 +1258,6 @@ class IconPackManager(private val context: Context) {
         return bitmap
     }
 
-    private fun drawMonochromeFallback(
-        source: Drawable,
-        tintColor: Int,
-        sizePx: Int
-    ): Bitmap {
-        val raw = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
-        val rawCanvas = Canvas(raw)
-        val padding = (sizePx * 0.14f).toInt()
-        val copy = source.constantState?.newDrawable()?.mutate() ?: source.mutate()
-        copy.setBounds(padding, padding, sizePx - padding, sizePx - padding)
-        copy.draw(rawCanvas)
-
-        val out = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
-        val outCanvas = Canvas(out)
-        val colorMatrix = ColorMatrix().apply { setSaturation(0f) }
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            colorFilter = ColorMatrixColorFilter(colorMatrix)
-        }
-        outCanvas.drawBitmap(raw, 0f, 0f, paint)
-
-        val tintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            colorFilter = PorterDuffColorFilter(tintColor, PorterDuff.Mode.SRC_ATOP)
-            alpha = 180
-        }
-        outCanvas.drawBitmap(raw, 0f, 0f, tintPaint)
-        return out
-    }
-
     private fun getPackResources(packPackage: String): Resources? {
         resourcesCache[packPackage]?.let { return it }
         return runCatching {
@@ -663,20 +1270,17 @@ class IconPackManager(private val context: Context) {
     private fun loadMappingFromPack(packPackage: String): IconPackMapping {
         val res = getPackResources(packPackage) ?: return IconPackMapping(emptyMap(), emptyList())
 
-        // 1. Try assets/appfilter.xml first (common across icon packs and IPS exports)
         runCatching {
             res.assets.open("appfilter.xml").use { stream ->
                 return AppFilterParser.parse(stream)
             }
         }
 
-        // 2. Fallback to res/xml/appfilter.xml compiled resource parser
         val xmlResId = res.getIdentifier("appfilter", "xml", packPackage)
         if (xmlResId != 0) {
             return parseXmlResource(res.getXml(xmlResId))
         }
 
-        // 3. Fallback to res/raw/appfilter.xml
         val rawResId = res.getIdentifier("appfilter", "raw", packPackage)
         if (rawResId != 0) {
             runCatching {
@@ -714,6 +1318,22 @@ class IconPackManager(private val context: Context) {
     }
 
     companion object {
+        private val frostGrainCache = ConcurrentHashMap<Int, Bitmap>()
+
+        private fun getFrostGrainBitmap(sizePx: Int): Bitmap {
+            frostGrainCache[sizePx]?.let { return it }
+            val pixels = IntArray(sizePx * sizePx)
+            var seed = 0x5F3759DF
+            for (i in pixels.indices) {
+                seed = seed * 1664525 + 1013904223
+                val lum = (seed ushr 24) and 0xFF
+                pixels[i] = (0xFF shl 24) or (lum shl 16) or (lum shl 8) or lum
+            }
+            return Bitmap.createBitmap(pixels, sizePx, sizePx, Bitmap.Config.ARGB_8888).also {
+                frostGrainCache[sizePx] = it
+            }
+        }
+
         private val ICON_PACK_CATEGORIES = listOf(
             "org.adw.launcher.THEMES",
             "com.anddoes.launcher.THEME",

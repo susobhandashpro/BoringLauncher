@@ -173,4 +173,78 @@ class Build51WidgetModelsTest {
             )
         )
     }
+
+    @Test
+    fun iconGlyphExtractor_extractsFullNetflixTwoToneNOnBlackPlate() {
+        val size = 64
+        val black = 0xFF000000.toInt()
+        val darkRed = 0xFFB20710.toInt()
+        val brightRed = 0xFFE50914.toInt()
+        val pixels = IntArray(size * size) { black }
+        // Draw Netflix-like N: darker vertical bars + brighter diagonal ribbon.
+        for (y in 12..51) {
+            for (x in 16..23) pixels[y * size + x] = darkRed
+            for (x in 40..47) pixels[y * size + x] = darkRed
+            val diagX = 18 + ((y - 12) * 24) / 39
+            for (dx in -3..3) pixels[y * size + (diagX + dx).coerceIn(0, size - 1)] = brightRed
+        }
+        val mask = com.susobhandash.boringlauncher.data.icons.IconGlyphExtractor.extractContrastMask(pixels, size, size)
+        assertTrue(mask != null)
+        mask!!
+        // Both darker vertical bars AND diagonal ribbon must be strongly preserved.
+        assertTrue(mask[32 * size + 19] > 0.9f)
+        assertTrue(mask[32 * size + 43] > 0.9f)
+        assertTrue(mask[32 * size + 30] > 0.9f)
+        assertTrue(mask[4 * size + 4] < 0.05f)
+    }
+
+    @Test
+    fun iconGlyphExtractor_rejectsUniformBoxAndExtractsInnerLogoFromBadge() {
+        val size = 64
+        val flat = IntArray(size * size) { 0xFF224466.toInt() }
+        assertTrue(com.susobhandash.boringlauncher.data.icons.IconGlyphExtractor.extractContrastMask(flat, size, size) == null)
+
+        // Spotify-like solid green circle on transparent canvas with dark inner bar logo.
+        val pixels = IntArray(size * size) { 0 }
+        val green = 0xFF1DB954.toInt()
+        val dark = 0xFF121212.toInt()
+        for (y in 0 until size) {
+            for (x in 0 until size) {
+                val dx = x - 31.5f
+                val dy = y - 31.5f
+                if (dx * dx + dy * dy <= 24f * 24f) {
+                    pixels[y * size + x] = green
+                }
+            }
+        }
+        for (y in 22..26) for (x in 19..44) pixels[y * size + x] = dark
+        for (y in 31..35) for (x in 21..42) pixels[y * size + x] = dark
+        for (y in 40..43) for (x in 23..40) pixels[y * size + x] = dark
+
+        val inner = com.susobhandash.boringlauncher.data.icons.IconGlyphExtractor.extractInnerLogoMask(pixels, size, size)
+        assertTrue(inner != null)
+        inner!!
+        assertTrue(inner[24 * size + 32] > 0.9f)
+        assertTrue(inner[14 * size + 32] < 0.1f)
+    }
+
+    @Test
+    fun iconGlyphExtractor_dotStrengthsPreserveDarkerAlphaStrokes() {
+        val size = 34
+        val maskPixels = IntArray(size * size) { 0 }
+        // Dark-red opaque bar on left + bright-white opaque diagonal on right.
+        for (y in 4..29) {
+            for (x in 6..9) maskPixels[y * size + x] = 0xFFB20710.toInt()
+            for (x in 24..27) maskPixels[y * size + x] = 0xFFFFFFFF.toInt()
+        }
+        val strengths = com.susobhandash.boringlauncher.data.icons.IconGlyphExtractor.computeDotStrengths(
+            maskPixels = maskPixels,
+            width = size,
+            height = size,
+            gridCount = 17
+        )
+        // Row 8, col 3 (left dark-red bar) and col 13 (right white bar) must be equally strong.
+        assertTrue(strengths[8 * 17 + 3] > 0.9f)
+        assertTrue(strengths[8 * 17 + 13] > 0.9f)
+    }
 }

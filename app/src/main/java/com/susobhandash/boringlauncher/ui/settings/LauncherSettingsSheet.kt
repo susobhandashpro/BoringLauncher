@@ -1847,31 +1847,32 @@ fun LauncherSettingsSheet(
 @Composable
 private fun SurfaceStyleMiniPreview(style: SurfaceStyle) {
     val bgBrush = when (style) {
-        SurfaceStyle.MINIMALIST -> Brush.linearGradient(listOf(Color(0xFF1A1B1E), Color(0xFF2B2C32)))
+        SurfaceStyle.MINIMALIST -> Brush.linearGradient(listOf(Color(0xFF0E0E10), Color(0xFF151518)))
         SurfaceStyle.MATERIAL -> Brush.linearGradient(
             listOf(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.surfaceContainer)
         )
         SurfaceStyle.FLUID_EXPRESSIVE -> Brush.linearGradient(
             listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary)
         )
-        SurfaceStyle.FROSTED -> Brush.linearGradient(listOf(Color(0xFF3E4959), Color(0xFF7B8CA5)))
+        SurfaceStyle.FROSTED -> Brush.linearGradient(listOf(Color(0xFF536982), Color(0xFF9EB5CF)))
         SurfaceStyle.NEON -> Brush.linearGradient(listOf(Color(0xFF05080D), Color(0xFF0E1D2D)))
-        SurfaceStyle.NOTHING -> Brush.linearGradient(listOf(Color(0xFF0B0B0D), Color(0xFF1A1A1F)))
+        SurfaceStyle.NOTHING -> Brush.linearGradient(listOf(Color(0xFF000000), Color(0xFF111114)))
     }
     val dockColor = when (style) {
-        SurfaceStyle.MINIMALIST -> Color(0xE6141416)
+        SurfaceStyle.MINIMALIST -> Color(0xFF111113)
         SurfaceStyle.MATERIAL -> MaterialTheme.colorScheme.primaryContainer
         SurfaceStyle.FLUID_EXPRESSIVE -> MaterialTheme.colorScheme.secondaryContainer
-        SurfaceStyle.FROSTED -> Color(0xB8F2F6FC)
+        SurfaceStyle.FROSTED -> Color(0x66F2F6FC)
         SurfaceStyle.NEON -> Color(0xE60B1522)
-        SurfaceStyle.NOTHING -> Color(0xFF121215)
+        SurfaceStyle.NOTHING -> Color(0xFF0B0B0D)
     }
     val borderColor = when (style) {
+        SurfaceStyle.MINIMALIST -> Color.White.copy(alpha = 0.28f)
         SurfaceStyle.FLUID_EXPRESSIVE -> MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
-        SurfaceStyle.FROSTED -> Color.White.copy(alpha = 0.80f)
+        SurfaceStyle.FROSTED -> Color.White.copy(alpha = 0.88f)
         SurfaceStyle.NEON -> Color(0xFF00E5FF)
-        SurfaceStyle.NOTHING -> Color(0xFFD71921)
-        else -> Color.White.copy(alpha = 0.25f)
+        SurfaceStyle.NOTHING -> Color.White.copy(alpha = 0.34f)
+        else -> Color.White.copy(alpha = 0.22f)
     }
 
     Box(
@@ -1900,14 +1901,19 @@ private fun SurfaceStyleMiniPreview(style: SurfaceStyle) {
                     .clip(RoundedCornerShape(999.dp))
                     .background(Color(0xFFD71921))
             )
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(2.dp)
-                    .size(4.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(Color.White.copy(alpha = 0.72f))
-            )
+            Row(
+                modifier = Modifier.align(Alignment.TopStart).padding(2.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                repeat(3) {
+                    Box(
+                        modifier = Modifier
+                            .size(2.5.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(Color.White.copy(alpha = 0.72f))
+                    )
+                }
+            }
         }
     }
 }

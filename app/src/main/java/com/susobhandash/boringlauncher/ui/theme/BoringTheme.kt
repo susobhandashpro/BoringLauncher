@@ -127,6 +127,8 @@ private val LocalBoringVisualTokens = staticCompositionLocalOf {
 
 private val LocalReducedEffects = staticCompositionLocalOf { false }
 private val LocalCompactDrawerLabels = staticCompositionLocalOf { false }
+private val LocalDisplayFontFamily = staticCompositionLocalOf<FontFamily> { FontFamily.Default }
+private val LocalMonoFontFamily = staticCompositionLocalOf<FontFamily> { FontFamily.Monospace }
 
 private val LocalFrostedBackdrop = staticCompositionLocalOf<ImageBitmap?> { null }
 private val LocalWallpaperAmbientColors = staticCompositionLocalOf<List<Color>> { emptyList() }
@@ -144,6 +146,10 @@ object BoringThemeTokens {
         @Composable get() = LocalReducedEffects.current
     val compactDrawerLabels: Boolean
         @Composable get() = LocalCompactDrawerLabels.current
+    val displayFontFamily: FontFamily
+        @Composable get() = LocalDisplayFontFamily.current
+    val monoFontFamily: FontFamily
+        @Composable get() = LocalMonoFontFamily.current
 
     val surfaces: BoringSurfaceTokens
         @Composable get() = LocalBoringSurfaceTokens.current
@@ -389,24 +395,24 @@ fun BoringTheme(
                 onPrimary = Color.White,
                 primaryContainer = Color(0xFF2B1012),
                 onPrimaryContainer = Color(0xFFFFD8D9),
-                secondary = Color(0xFFE5E5E7),
-                onSecondary = Color(0xFF0A0A0B),
-                secondaryContainer = Color(0xFF1F1F23),
+                secondary = Color(0xFFF2F2F2),
+                onSecondary = Color(0xFF000000),
+                secondaryContainer = Color(0xFF1A1A1D),
                 onSecondaryContainer = Color(0xFFF5F5F7),
                 tertiary = Color(0xFFD71921),
                 onTertiary = Color.White,
-                background = Color(0xFF050506),
-                surface = Color(0xFF0D0D0F),
-                surfaceVariant = Color(0xFF1A1A1E),
-                surfaceContainerLowest = Color(0xFF050506),
-                surfaceContainerLow = Color(0xFF0F0F12),
-                surfaceContainer = Color(0xFF141417),
-                surfaceContainerHigh = Color(0xFF1B1B1F),
-                surfaceContainerHighest = Color(0xFF25252A),
+                background = Color(0xFF000000),
+                surface = Color(0xFF08080A),
+                surfaceVariant = Color(0xFF141417),
+                surfaceContainerLowest = Color(0xFF000000),
+                surfaceContainerLow = Color(0xFF09090B),
+                surfaceContainer = Color(0xFF0E0E11),
+                surfaceContainerHigh = Color(0xFF16161A),
+                surfaceContainerHighest = Color(0xFF202025),
                 onSurface = Color(0xFFF5F5F5),
-                onSurfaceVariant = Color(0xFFA0A0A8),
-                outline = Color(0xFF3E3E44),
-                outlineVariant = Color(0xFF28282D)
+                onSurfaceVariant = Color(0xFFA6A6AE),
+                outline = Color(0xFF45454D),
+                outlineVariant = Color(0xFF2B2B31)
             )
         } else {
             MinimalistLightColors.copy(
@@ -414,24 +420,24 @@ fun BoringTheme(
                 onPrimary = Color.White,
                 primaryContainer = Color(0xFFFFE4E5),
                 onPrimaryContainer = Color(0xFF47080B),
-                secondary = Color(0xFF141416),
+                secondary = Color(0xFF0E0E10),
                 onSecondary = Color.White,
-                secondaryContainer = Color(0xFFE5E4E0),
-                onSecondaryContainer = Color(0xFF141416),
+                secondaryContainer = Color(0xFFE3E2DC),
+                onSecondaryContainer = Color(0xFF0E0E10),
                 tertiary = Color(0xFFD71921),
                 onTertiary = Color.White,
-                background = Color(0xFFF2F1EE),
-                surface = Color(0xFFF7F6F3),
-                surfaceVariant = Color(0xFFE6E4DF),
+                background = Color(0xFFECEBE6),
+                surface = Color(0xFFF5F4EF),
+                surfaceVariant = Color(0xFFE4E2DC),
                 surfaceContainerLowest = Color(0xFFFFFFFF),
-                surfaceContainerLow = Color(0xFFF5F4F1),
-                surfaceContainer = Color(0xFFECEBE7),
-                surfaceContainerHigh = Color(0xFFE3E2DD),
-                surfaceContainerHighest = Color(0xFFD7D5CF),
-                onSurface = Color(0xFF101012),
-                onSurfaceVariant = Color(0xFF55555C),
-                outline = Color(0xFF8A8882),
-                outlineVariant = Color(0xFFCFCBC2)
+                surfaceContainerLow = Color(0xFFF3F2EC),
+                surfaceContainer = Color(0xFFECEAE4),
+                surfaceContainerHigh = Color(0xFFE2E0D9),
+                surfaceContainerHighest = Color(0xFFD6D3CB),
+                onSurface = Color(0xFF0E0E10),
+                onSurfaceVariant = Color(0xFF52525A),
+                outline = Color(0xFF83817B),
+                outlineVariant = Color(0xFFCAC6BD)
             )
         }
     }
@@ -523,32 +529,32 @@ fun BoringTheme(
         // Deep OLED obsidian glass with user-chosen neon primary & derived secondary highlights
         SurfaceStyle.NEON -> neonPalette.surfaceTokens
 
-        // Nothing-inspired industrial monochrome: crisp hairlines, dot-matrix texture & red indicator accent
+        // Nothing-inspired industrial monochrome: true OLED void/chalk, crisp hairlines & dot-matrix
         SurfaceStyle.NOTHING -> if (darkTheme) {
             BoringSurfaceTokens(
                 style = surfaceStyle,
-                dockContainer = Color(0xEB0D0D0F),
-                dockBorder = Color(0x38FFFFFF),
-                cardContainer = Color(0xEE111114),
-                cardBorder = Color(0x33FFFFFF),
-                slotOutline = Color(0x38FFFFFF),
-                badgeContainer = Color(0xFF1F1F24),
+                dockContainer = Color(0xF008080A),
+                dockBorder = Color(0x47FFFFFF),
+                cardContainer = Color(0xF20B0B0D),
+                cardBorder = Color(0x42FFFFFF),
+                slotOutline = Color(0x3DFFFFFF),
+                badgeContainer = Color(0xFF1B1B1F),
                 badgeContent = Color(0xFFF5F5F5),
                 contentOnOverlay = Color(0xFFF5F5F5),
-                mutedOnOverlay = Color(0xFF9F9FA7)
+                mutedOnOverlay = Color(0xFFA2A2AA)
             )
         } else {
             BoringSurfaceTokens(
                 style = surfaceStyle,
-                dockContainer = Color(0xF0F4F3EF),
-                dockBorder = Color(0x33000000),
-                cardContainer = Color(0xF2F7F6F2),
-                cardBorder = Color(0x2B000000),
-                slotOutline = Color(0x2E000000),
-                badgeContainer = Color(0xFFE5E4DF),
-                badgeContent = Color(0xFF111113),
-                contentOnOverlay = Color(0xFF111113),
-                mutedOnOverlay = Color(0xFF57575E)
+                dockContainer = Color(0xF4F5F4EF),
+                dockBorder = Color(0x3A000000),
+                cardContainer = Color(0xF5F6F5F0),
+                cardBorder = Color(0x33000000),
+                slotOutline = Color(0x30000000),
+                badgeContainer = Color(0xFFE3E1DA),
+                badgeContent = Color(0xFF0E0E10),
+                contentOnOverlay = Color(0xFF0E0E10),
+                mutedOnOverlay = Color(0xFF55555D)
             )
         }
     }
@@ -572,7 +578,8 @@ fun BoringTheme(
             SurfaceStyle.NEON -> BuiltinThemeIconStyle.NEON_OUTLINE
             SurfaceStyle.FROSTED -> BuiltinThemeIconStyle.GLASS
             SurfaceStyle.MINIMALIST -> BuiltinThemeIconStyle.MONOCHROME
-            SurfaceStyle.MATERIAL, SurfaceStyle.FLUID_EXPRESSIVE -> BuiltinThemeIconStyle.STANDARD
+            SurfaceStyle.FLUID_EXPRESSIVE -> BuiltinThemeIconStyle.EXPRESSIVE_DUOTONE
+            SurfaceStyle.MATERIAL -> BuiltinThemeIconStyle.MATERIAL_TONAL
         }
     } else {
         BuiltinThemeIconStyle.STANDARD
@@ -580,26 +587,26 @@ fun BoringTheme(
     val (resolvedIconBg, resolvedIconFg, resolvedIconAccent) = if (matchIconsToTheme) {
         when (surfaceStyle) {
             SurfaceStyle.NOTHING -> Triple(
-                if (darkTheme) Color(0xFF111114) else Color(0xFFECEBE7),
-                if (darkTheme) Color(0xFFF5F5F5) else Color(0xFF121214),
+                if (darkTheme) Color(0xFF0D0D0F) else Color(0xFFECEBE6),
+                if (darkTheme) Color(0xFFF5F5F5) else Color(0xFF101012),
                 Color(0xFFD71921)
             )
             SurfaceStyle.NEON -> Triple(
-                Color(0xFF080F18),
+                Color(0xFF060A10),
                 colorScheme.primary,
                 colorScheme.secondary
             )
             SurfaceStyle.FROSTED -> {
                 val lightGlass = surfaceTokens.contentOnOverlay.luminance() < 0.5f
                 Triple(
-                    if (lightGlass) Color(0xFFE9EEF5) else Color(0xFF232B36),
-                    if (lightGlass) Color(0xFF141822) else Color(0xFFF2F6FC),
+                    if (lightGlass) Color(0xFFEAF0F8) else Color(0xFF202A38),
+                    if (lightGlass) Color(0xFF141822) else Color(0xFFF5F8FF),
                     Color.Transparent
                 )
             }
             SurfaceStyle.MINIMALIST -> Triple(
-                if (darkTheme) Color(0xFF18181B) else Color(0xFFF0F0F3),
-                if (darkTheme) Color(0xFFF5F5F7) else Color(0xFF161618),
+                if (darkTheme) Color(0xFF111113) else Color(0xFFF7F7F8),
+                if (darkTheme) Color(0xFFF5F5F7) else Color(0xFF141416),
                 Color.Transparent
             )
             SurfaceStyle.MATERIAL -> Triple(
@@ -608,9 +615,9 @@ fun BoringTheme(
                 Color.Transparent
             )
             SurfaceStyle.FLUID_EXPRESSIVE -> Triple(
-                colorScheme.secondaryContainer,
-                colorScheme.onSecondaryContainer,
-                Color.Transparent
+                colorScheme.primaryContainer,
+                colorScheme.onPrimaryContainer,
+                colorScheme.tertiary
             )
         }
     } else {
@@ -632,16 +639,41 @@ fun BoringTheme(
         showHomeLabels = showHomeLabels
     )
 
-    val resolvedFontFamily = presetFontFamily(fontPreset, customFontFamily)
+    val isNothingAutoFont = surfaceStyle == SurfaceStyle.NOTHING && fontPreset == FontFamilyPreset.SYSTEM
+    val isDotMatrixPreset = fontPreset == FontFamilyPreset.DOT_MATRIX
+    val resolvedDisplayFont = when {
+        isNothingAutoFont || isDotMatrixPreset -> DotoFontFamily
+        else -> presetFontFamily(fontPreset, customFontFamily)
+    }
+    val resolvedBodyFont = when {
+        isNothingAutoFont || isDotMatrixPreset -> SpaceGroteskFontFamily
+        else -> presetFontFamily(fontPreset, customFontFamily)
+    }
+    val resolvedMonoFont = when {
+        isNothingAutoFont || isDotMatrixPreset -> SpaceMonoFontFamily
+        else -> FontFamily.Monospace
+    }
 
-    val scaledTypography = remember(resolvedFontFamily, fontScale) {
-        buildScaledTypography(resolvedFontFamily, fontScale)
+    val scaledTypography = remember(resolvedDisplayFont, resolvedBodyFont, resolvedMonoFont, isNothingAutoFont, isDotMatrixPreset, fontScale) {
+        if (isNothingAutoFont || isDotMatrixPreset) {
+            buildNothingPairedTypography(
+                displayFont = resolvedDisplayFont,
+                bodyFont = resolvedBodyFont,
+                monoFont = resolvedMonoFont,
+                scale = fontScale,
+                dotTitles = isDotMatrixPreset
+            )
+        } else {
+            buildScaledTypography(resolvedBodyFont, fontScale)
+        }
     }
 
     CompositionLocalProvider(
         LocalBoringSurfaceTokens provides surfaceTokens,
         LocalReducedEffects provides quietEffects,
         LocalCompactDrawerLabels provides compactDrawerLabels,
+        LocalDisplayFontFamily provides resolvedDisplayFont,
+        LocalMonoFontFamily provides resolvedMonoFont,
         LocalBoringVisualTokens provides visualTokens,
         LocalFrostedBackdrop provides renderBackdrop,
         LocalWallpaperAmbientColors provides wallpaperAmbientColors,
@@ -836,6 +868,74 @@ private val PoppinsFontFamily = FontFamily(
     Font(R.font.poppins_bold, FontWeight.Bold)
 )
 
+/** Open-source dot-matrix variable font (round dots matching Nothing's NDot aesthetic). */
+val DotoFontFamily = FontFamily(
+    Font(
+        resId = R.font.doto_variable,
+        weight = FontWeight.Normal,
+        variationSettings = FontVariation.Settings(
+            FontVariation.weight(500),
+            FontVariation.Setting("ROND", 100f)
+        )
+    ),
+    Font(
+        resId = R.font.doto_variable,
+        weight = FontWeight.Medium,
+        variationSettings = FontVariation.Settings(
+            FontVariation.weight(600),
+            FontVariation.Setting("ROND", 100f)
+        )
+    ),
+    Font(
+        resId = R.font.doto_variable,
+        weight = FontWeight.SemiBold,
+        variationSettings = FontVariation.Settings(
+            FontVariation.weight(700),
+            FontVariation.Setting("ROND", 100f)
+        )
+    ),
+    Font(
+        resId = R.font.doto_variable,
+        weight = FontWeight.Bold,
+        variationSettings = FontVariation.Settings(
+            FontVariation.weight(800),
+            FontVariation.Setting("ROND", 100f)
+        )
+    )
+)
+
+/** Geometric neo-grotesque pairing for Nothing body copy & crisp industrial UI. */
+val SpaceGroteskFontFamily = FontFamily(
+    Font(
+        resId = R.font.space_grotesk_variable,
+        weight = FontWeight.Normal,
+        variationSettings = FontVariation.Settings(FontVariation.weight(400))
+    ),
+    Font(
+        resId = R.font.space_grotesk_variable,
+        weight = FontWeight.Medium,
+        variationSettings = FontVariation.Settings(FontVariation.weight(500))
+    ),
+    Font(
+        resId = R.font.space_grotesk_variable,
+        weight = FontWeight.SemiBold,
+        variationSettings = FontVariation.Settings(FontVariation.weight(600))
+    ),
+    Font(
+        resId = R.font.space_grotesk_variable,
+        weight = FontWeight.Bold,
+        variationSettings = FontVariation.Settings(FontVariation.weight(700))
+    )
+)
+
+/** Crisp technical monospace pairing for Nothing metadata, dates, badges & tabular counters. */
+val SpaceMonoFontFamily = FontFamily(
+    Font(R.font.space_mono_regular, FontWeight.Normal),
+    Font(R.font.space_mono_regular, FontWeight.Medium),
+    Font(R.font.space_mono_bold, FontWeight.SemiBold),
+    Font(R.font.space_mono_bold, FontWeight.Bold)
+)
+
 fun presetFontFamily(
     preset: FontFamilyPreset,
     customFontFamily: FontFamily? = null
@@ -843,10 +943,47 @@ fun presetFontFamily(
     FontFamilyPreset.SYSTEM -> FontFamily.Default
     FontFamilyPreset.MONTSERRAT -> MontserratFontFamily
     FontFamilyPreset.POPPINS -> PoppinsFontFamily
+    FontFamilyPreset.DOT_MATRIX -> DotoFontFamily
+    FontFamilyPreset.SPACE_GROTESK -> SpaceGroteskFontFamily
+    FontFamilyPreset.SPACE_MONO -> SpaceMonoFontFamily
     FontFamilyPreset.SANS_CLEAN -> FontFamily.SansSerif
     FontFamilyPreset.SERIF_EDITORIAL -> FontFamily.Serif
     FontFamilyPreset.MONOSPACE_TECH -> FontFamily.Monospace
     FontFamilyPreset.CUSTOM -> customFontFamily ?: FontFamily.Default
+}
+
+private fun buildNothingPairedTypography(
+    displayFont: FontFamily,
+    bodyFont: FontFamily,
+    monoFont: FontFamily,
+    scale: Float,
+    dotTitles: Boolean
+): Typography {
+    val base = Typography()
+    fun TextStyle.role(font: FontFamily, trackingEm: Float? = null): TextStyle = copy(
+        fontFamily = font,
+        fontSize = fontSize * scale,
+        lineHeight = lineHeight * scale,
+        letterSpacing = if (trackingEm != null) fontSize * scale * trackingEm else letterSpacing,
+        shadow = null
+    )
+    return Typography(
+        displayLarge = base.displayLarge.role(displayFont, 0.02f),
+        displayMedium = base.displayMedium.role(displayFont, 0.02f),
+        displaySmall = base.displaySmall.role(displayFont, 0.025f),
+        headlineLarge = base.headlineLarge.role(displayFont, 0.02f),
+        headlineMedium = base.headlineMedium.role(displayFont, 0.025f),
+        headlineSmall = base.headlineSmall.role(displayFont, 0.03f),
+        titleLarge = base.titleLarge.role(displayFont, 0.03f),
+        titleMedium = base.titleMedium.role(if (dotTitles) displayFont else bodyFont, if (dotTitles) 0.02f else 0.0f),
+        titleSmall = base.titleSmall.role(bodyFont, 0.01f),
+        bodyLarge = base.bodyLarge.role(bodyFont),
+        bodyMedium = base.bodyMedium.role(bodyFont),
+        bodySmall = base.bodySmall.role(bodyFont),
+        labelLarge = base.labelLarge.role(monoFont, 0.04f),
+        labelMedium = base.labelMedium.role(monoFont, 0.05f),
+        labelSmall = base.labelSmall.role(monoFont, 0.04f)
+    )
 }
 
 private fun buildScaledTypography(fontFamily: FontFamily, scale: Float): Typography {

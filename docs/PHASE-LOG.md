@@ -1004,3 +1004,10 @@ Fixes a Build 54 regression where **Rotate Wallpaper Now** in Settings and the *
 - `app/src/test/java/com/susobhandash/boringlauncher/data/wallpaper/WallpaperPlannerTest.kt`
 - `docs/NEXT-BUILD-CHECKLIST.md`
 - `docs/PHASE-LOG.md`
+
+## v0.9.38 Build 57 — Distinct Surface Aesthetic Icons & Nothing Theme Overhaul (2026-12-28)
+
+- **Version:** `0.9.38` (`versionCode = 57`)
+- **APK:** `app/build/outputs/apk/release/BoringLauncher.apk` (`56,241,134` bytes, SHA-256 `F9311D3A6542781087725D917FC74A3B97CC27FF037A88B5734AE8F39FF3A66D`)
+- **Verified:** `testDebugUnitTest` (`89/89` app tests across `22` suites + `5/5` status-pill tests = `94/94`, 0 failures, 0 skipped), `:app:lintVitalRelease`, signed `:app:assembleRelease`. Owner phone install and visual acceptance pending.
+- **Files changed:** `app/build.gradle.kts`, `app/src/main/assets/FONTS_OFL.txt`, `app/src/main/res/font/{doto_variable.ttf,space_grotesk_variable.ttf,space_mono_regular.ttf,space_mono_bold.ttf}`, `VisualCustomization.kt`, `IconPackManager.kt`, `AppIconTile.kt`, `BoringTheme.kt`, `BoringSurfaceEffects.kt`, `AestheticPreview.kt`, `ClockWidgetFaces.kt`, `BuiltinWidgets.kt`, `FolderTile.kt`, `HomeShellScreen.kt`, `LauncherSettingsSheet.kt`, `Build51WidgetModelsTest.kt`, `PROJECT.md`, `docs/PHASE-LOG.md`.

@@ -84,13 +84,13 @@ fun AestheticPreview(style: SurfaceStyle, preferences: LauncherPreferences) {
                                             fontWeight = FontWeight.SemiBold
                                         )
                                         Text(
-                                            "SATURDAY",
+                                            if (style == SurfaceStyle.NOTHING) "● SAT · 28 DEC" else "SATURDAY",
                                             style = MaterialTheme.typography.labelSmall.withContrastWallpaperShadow(clockInk),
-                                            color = dateInk
+                                            color = if (style == SurfaceStyle.NOTHING) Color(0xFFD71921) else dateInk
                                         )
                                     }
                                     Surface(shape = RoundedCornerShape(24.dp), color = tokens.dockContainer, border = androidx.compose.foundation.BorderStroke(0.7.dp, tokens.dockBorder)) {
-                                        Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Row(Modifier.fillMaxWidth().nothingDotMatrix(enabled = style == SurfaceStyle.NOTHING).padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                                             listOf(Icons.Outlined.Phone, Icons.Outlined.ChatBubbleOutline, Icons.Outlined.CameraAlt).forEach {
                                                 Icon(it, null, tint = tokens.contentOnOverlay, modifier = Modifier.size(20.dp))
                                             }
@@ -115,6 +115,7 @@ fun AestheticPreview(style: SurfaceStyle, preferences: LauncherPreferences) {
                                                     if (style == SurfaceStyle.FROSTED) brushes.cardFill
                                                     else Brush.verticalGradient(listOf(cardTokens.cardContainer, cardTokens.cardContainer))
                                                 )
+                                                .nothingDotMatrix(enabled = style == SurfaceStyle.NOTHING)
                                                 .padding(12.dp)
                                         ) {
                                             Text("Apps", style = MaterialTheme.typography.titleSmall, color = cardTokens.contentOnOverlay)

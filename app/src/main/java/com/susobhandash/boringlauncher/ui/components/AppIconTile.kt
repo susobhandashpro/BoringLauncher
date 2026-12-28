@@ -26,17 +26,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.susobhandash.boringlauncher.core.model.IconShapePreset
 import com.susobhandash.boringlauncher.core.model.InstalledApp
 import com.susobhandash.boringlauncher.data.apps.InstalledAppsRepository
 import com.susobhandash.boringlauncher.data.db.AppOverrideEntity
+import com.susobhandash.boringlauncher.data.icons.BuiltinThemeIconStyle
 import com.susobhandash.boringlauncher.ui.theme.BoringThemeTokens
 import com.susobhandash.boringlauncher.ui.theme.rememberExpressivePressShape
 import com.susobhandash.boringlauncher.ui.theme.tactilePressScale
@@ -132,10 +136,77 @@ fun AppIconTile(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
+        val usesBuiltinStyle = visuals.iconPackPackage.isNullOrBlank() &&
+            override?.customIconPack.isNullOrBlank() &&
+            visuals.themedIconsEnabled
+        val iconFrameShape = if (usesBuiltinStyle && visuals.iconShapePreset == IconShapePreset.DEFAULT) {
+            RoundedCornerShape(24)
+        } else {
+            visuals.iconShape
+        }
+        val iconRimModifier = if (usesBuiltinStyle) {
+            when (visuals.themeIconStyle) {
+                BuiltinThemeIconStyle.GLASS -> {
+                    val lightGlass = Color(visuals.themedBgColorArgb).luminance() > 0.45f
+                    Modifier.border(
+                        width = 1.dp,
+                        brush = Brush.linearGradient(
+                            if (lightGlass) {
+                                listOf(Color(0xCCFFFFFF), Color(0x2E141822), Color(0xB3FFFFFF))
+                            } else {
+                                listOf(Color(0x99FFFFFF), Color(0x1EFFFFFF), Color(0x66DCEBFF))
+                            }
+                        ),
+                        shape = iconFrameShape
+                    )
+                }
+                BuiltinThemeIconStyle.MONOCHROME -> {
+                    val isDarkTile = Color(visuals.themedBgColorArgb).luminance() < 0.45f
+                    Modifier.border(
+                        width = 0.85.dp,
+                        color = if (isDarkTile) Color(0x47FFFFFF) else Color(0x2E000000),
+                        shape = iconFrameShape
+                    )
+                }
+                BuiltinThemeIconStyle.DOT_MATRIX -> {
+                    val isDarkTile = Color(visuals.themedBgColorArgb).luminance() < 0.45f
+                    Modifier.border(
+                        width = 0.9.dp,
+                        color = if (isDarkTile) Color(0x42FFFFFF) else Color(0x30000000),
+                        shape = iconFrameShape
+                    )
+                }
+                BuiltinThemeIconStyle.EXPRESSIVE_DUOTONE -> Modifier.border(
+                    width = 1.dp,
+                    brush = Brush.linearGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.34f),
+                            Color(visuals.themedAccentColorArgb).copy(alpha = 0.38f)
+                        )
+                    ),
+                    shape = iconFrameShape
+                )
+                BuiltinThemeIconStyle.NEON_OUTLINE -> Modifier.border(
+                    width = 1.15.dp,
+                    brush = Brush.linearGradient(
+                        listOf(
+                            Color(visuals.themedFgColorArgb).copy(alpha = 0.88f),
+                            Color(visuals.themedAccentColorArgb).copy(alpha = 0.45f)
+                        )
+                    ),
+                    shape = iconFrameShape
+                )
+                BuiltinThemeIconStyle.MATERIAL_TONAL,
+                BuiltinThemeIconStyle.STANDARD -> Modifier
+            }
+        } else {
+            Modifier
+        }
         Box(
             modifier = Modifier
                 .size(scaledIconSize)
-                .clip(visuals.iconShape),
+                .clip(iconFrameShape)
+                .then(iconRimModifier),
             contentAlignment = Alignment.Center
         ) {
             if (iconBitmap != null) {
