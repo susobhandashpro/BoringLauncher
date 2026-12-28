@@ -277,10 +277,10 @@ fun QuickActionsWidgetCard(
     } else {
         tokens.cardBorder.copy(alpha = 0.22f)
     }
-    val torchActiveColor = if (tokens.contentOnOverlay.luminance() < 0.5f) {
-        Color(0xFFD97706)
-    } else {
-        Color(0xFFFFB74D)
+    val torchActiveColor = when {
+        tokens.style == SurfaceStyle.NOTHING -> Color(0xFFD71921)
+        tokens.contentOnOverlay.luminance() < 0.5f -> Color(0xFFD97706)
+        else -> Color(0xFFFFB74D)
     }
 
     Box(
@@ -913,6 +913,7 @@ fun ThemeWidgetSurface(
                 state = frostedState
             )
         }
+        val isNothing = tokens.style == SurfaceStyle.NOTHING
         val surfaceBox: @Composable () -> Unit = {
             Box(
                 modifier = Modifier
@@ -932,9 +933,20 @@ fun ThemeWidgetSurface(
                             transparentBackground -> Modifier
                             else -> Modifier.border(if (isFrosted) 0.85.dp else 1.dp, brushes.cardBorder, shape)
                         }
-                    ),
-                content = content
-            )
+                    )
+            ) {
+                content()
+                if (isNothing && !transparentBackground) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 9.dp, end = 9.dp)
+                            .size(5.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFFD71921))
+                    )
+                }
+            }
         }
         if (frostedState != null) {
             ProvideFrostedSurfaceContrast(frostedState.plan, surfaceBox)
@@ -2165,10 +2177,11 @@ fun SearchWidgetCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            val isNothingSearch = BoringThemeTokens.surfaces.style == SurfaceStyle.NOTHING
             Icon(
                 imageVector = Icons.Outlined.Search,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = if (isNothingSearch) Color(0xFFD71921) else MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(20.dp)
             )
 

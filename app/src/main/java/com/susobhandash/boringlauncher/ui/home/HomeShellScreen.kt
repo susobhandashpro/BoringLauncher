@@ -4212,6 +4212,7 @@ private fun PageIndicatorRow(
     val style = tokens.style
     val isExpressive = style == SurfaceStyle.FLUID_EXPRESSIVE
     val isNeon = style == SurfaceStyle.NEON
+    val isNothing = style == SurfaceStyle.NOTHING
     val isFlat = style == SurfaceStyle.MATERIAL
 
     val pillShape = RoundedCornerShape(999.dp)
@@ -4252,6 +4253,7 @@ private fun PageIndicatorRow(
                 val targetWidth = when {
                     !active -> 6.dp
                     isExpressive || isNeon -> 24.dp
+                    isNothing -> 20.dp
                     isFlat -> 14.dp
                     else -> 18.dp
                 }
@@ -4279,7 +4281,7 @@ private fun PageIndicatorRow(
                         .clip(CircleShape)
                         .background(
                             when {
-                                active && (isExpressive || isNeon) -> MaterialTheme.colorScheme.primary
+                                active && (isExpressive || isNeon || isNothing) -> MaterialTheme.colorScheme.primary
                                 active -> tokens.contentOnOverlay
                                 else -> inactiveDotColor
                             }

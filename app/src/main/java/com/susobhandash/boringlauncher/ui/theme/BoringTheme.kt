@@ -529,28 +529,28 @@ fun BoringTheme(
         // Deep OLED obsidian glass with user-chosen neon primary & derived secondary highlights
         SurfaceStyle.NEON -> neonPalette.surfaceTokens
 
-        // Nothing-inspired industrial monochrome: true OLED void/chalk, crisp hairlines & dot-matrix
+        // Nothing-inspired industrial monochrome: true OLED void/chalk, crisp hairlines, dot-matrix & red focal hints
         SurfaceStyle.NOTHING -> if (darkTheme) {
             BoringSurfaceTokens(
                 style = surfaceStyle,
-                dockContainer = Color(0xF008080A),
-                dockBorder = Color(0x47FFFFFF),
-                cardContainer = Color(0xF20B0B0D),
-                cardBorder = Color(0x42FFFFFF),
-                slotOutline = Color(0x3DFFFFFF),
-                badgeContainer = Color(0xFF1B1B1F),
-                badgeContent = Color(0xFFF5F5F5),
-                contentOnOverlay = Color(0xFFF5F5F5),
-                mutedOnOverlay = Color(0xFFA2A2AA)
+                dockContainer = Color(0xF5070709),
+                dockBorder = Color(0x4DFFFFFF),
+                cardContainer = Color(0xF70A0A0D),
+                cardBorder = Color(0x47FFFFFF),
+                slotOutline = Color(0x99D71921),
+                badgeContainer = Color(0xFF1C1C21),
+                badgeContent = Color(0xFFF5F5F7),
+                contentOnOverlay = Color(0xFFF5F5F7),
+                mutedOnOverlay = Color(0xFFA6A6B0)
             )
         } else {
             BoringSurfaceTokens(
                 style = surfaceStyle,
-                dockContainer = Color(0xF4F5F4EF),
-                dockBorder = Color(0x3A000000),
-                cardContainer = Color(0xF5F6F5F0),
-                cardBorder = Color(0x33000000),
-                slotOutline = Color(0x30000000),
+                dockContainer = Color(0xF6F3F2ED),
+                dockBorder = Color(0x3D000000),
+                cardContainer = Color(0xF7F6F5F0),
+                cardBorder = Color(0x38000000),
+                slotOutline = Color(0x99D71921),
                 badgeContainer = Color(0xFFE3E1DA),
                 badgeContent = Color(0xFF0E0E10),
                 contentOnOverlay = Color(0xFF0E0E10),
@@ -590,8 +590,8 @@ fun BoringTheme(
     val (resolvedIconBg, resolvedIconFg, resolvedIconAccent) = if (matchIconsToTheme) {
         when (surfaceStyle) {
             SurfaceStyle.NOTHING -> Triple(
-                if (darkTheme) Color(0xFF0D0D0F) else Color(0xFFECEBE6),
-                if (darkTheme) Color(0xFFF5F5F5) else Color(0xFF101012),
+                if (darkTheme) Color(0xFF0D0D10) else Color(0xFF17171B),
+                Color(0xFFFFFFFF),
                 Color(0xFFD71921)
             )
             SurfaceStyle.NEON -> Triple(
@@ -871,19 +871,11 @@ private val PoppinsFontFamily = FontFamily(
     Font(R.font.poppins_bold, FontWeight.Bold)
 )
 
-/** Open-source dot-matrix variable font (round dots matching Nothing's NDot aesthetic). */
+/** Open-source dot-matrix variable font (bold round dots matching Nothing's NDot aesthetic). */
 val DotoFontFamily = FontFamily(
     Font(
         resId = R.font.doto_variable,
         weight = FontWeight.Normal,
-        variationSettings = FontVariation.Settings(
-            FontVariation.weight(500),
-            FontVariation.Setting("ROND", 100f)
-        )
-    ),
-    Font(
-        resId = R.font.doto_variable,
-        weight = FontWeight.Medium,
         variationSettings = FontVariation.Settings(
             FontVariation.weight(600),
             FontVariation.Setting("ROND", 100f)
@@ -891,7 +883,7 @@ val DotoFontFamily = FontFamily(
     ),
     Font(
         resId = R.font.doto_variable,
-        weight = FontWeight.SemiBold,
+        weight = FontWeight.Medium,
         variationSettings = FontVariation.Settings(
             FontVariation.weight(700),
             FontVariation.Setting("ROND", 100f)
@@ -899,9 +891,17 @@ val DotoFontFamily = FontFamily(
     ),
     Font(
         resId = R.font.doto_variable,
-        weight = FontWeight.Bold,
+        weight = FontWeight.SemiBold,
         variationSettings = FontVariation.Settings(
             FontVariation.weight(800),
+            FontVariation.Setting("ROND", 100f)
+        )
+    ),
+    Font(
+        resId = R.font.doto_variable,
+        weight = FontWeight.Bold,
+        variationSettings = FontVariation.Settings(
+            FontVariation.weight(900),
             FontVariation.Setting("ROND", 100f)
         )
     )
@@ -971,19 +971,19 @@ private fun buildNothingPairedTypography(
         shadow = null
     )
     return Typography(
-        displayLarge = base.displayLarge.role(displayFont, 0.02f),
-        displayMedium = base.displayMedium.role(displayFont, 0.02f),
-        displaySmall = base.displaySmall.role(displayFont, 0.025f),
-        headlineLarge = base.headlineLarge.role(displayFont, 0.02f),
-        headlineMedium = base.headlineMedium.role(displayFont, 0.025f),
-        headlineSmall = base.headlineSmall.role(displayFont, 0.03f),
-        titleLarge = base.titleLarge.role(displayFont, 0.03f),
-        titleMedium = base.titleMedium.role(if (dotTitles) displayFont else bodyFont, if (dotTitles) 0.02f else 0.0f),
-        titleSmall = base.titleSmall.role(bodyFont, 0.01f),
+        displayLarge = base.displayLarge.role(displayFont, 0.03f),
+        displayMedium = base.displayMedium.role(displayFont, 0.03f),
+        displaySmall = base.displaySmall.role(displayFont, 0.035f),
+        headlineLarge = base.headlineLarge.role(displayFont, 0.03f),
+        headlineMedium = base.headlineMedium.role(displayFont, 0.035f),
+        headlineSmall = base.headlineSmall.role(displayFont, 0.035f),
+        titleLarge = base.titleLarge.role(displayFont, 0.035f),
+        titleMedium = base.titleMedium.role(displayFont, 0.03f),
+        titleSmall = base.titleSmall.role(if (dotTitles) displayFont else displayFont, 0.025f),
         bodyLarge = base.bodyLarge.role(bodyFont),
         bodyMedium = base.bodyMedium.role(bodyFont),
         bodySmall = base.bodySmall.role(bodyFont),
-        labelLarge = base.labelLarge.role(monoFont, 0.04f),
+        labelLarge = base.labelLarge.role(displayFont, 0.035f),
         labelMedium = base.labelMedium.role(monoFont, 0.05f),
         labelSmall = base.labelSmall.role(monoFont, 0.04f)
     )

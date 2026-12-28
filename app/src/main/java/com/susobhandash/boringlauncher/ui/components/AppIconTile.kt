@@ -169,10 +169,9 @@ fun AppIconTile(
                     )
                 }
                 BuiltinThemeIconStyle.DOT_MATRIX -> {
-                    val isDarkTile = Color(visuals.themedBgColorArgb).luminance() < 0.45f
                     Modifier.border(
-                        width = 0.9.dp,
-                        color = if (isDarkTile) Color(0x42FFFFFF) else Color(0x30000000),
+                        width = 0.95.dp,
+                        color = Color(0x52FFFFFF),
                         shape = iconFrameShape
                     )
                 }

@@ -840,14 +840,19 @@ class IconPackManager(private val context: Context) {
         return out
     }
 
-    /** Authentic Nothing dot-matrix icon: recessed 17×17 matrix grid, crisp glyph dots & Nothing Red accent dot. */
+    /**
+     * Authentic Nothing OS LED dot-matrix icon:
+     * deep matte dark hardware puck + visible cool-grey recessed matrix grid (`13×13` bold
+     * circular dots with distinct gaps) + two-tone bright white & silver-grey glyph dots +
+     * grid-snapped Nothing Red indicator dot.
+     */
     fun renderDotMatrixIconBitmap(
         drawable: Drawable,
         backgroundColor: Int,
         dotColor: Int,
         accentDotColor: Int = 0,
         sizePx: Int = 192,
-        gridCount: Int = 17,
+        gridCount: Int = 13,
         useCustomShape: Boolean = true
     ): Bitmap {
         val sampleSize = 96
@@ -855,19 +860,28 @@ class IconPackManager(private val context: Context) {
 
         val out = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
+        // Always anchor Nothing icons on a rich matte obsidian/graphite puck so white/grey LED
+        // dots pop with unmistakable hardware contrast even in light mode.
+        val puckBg = if (ColorUtils.calculateLuminance(backgroundColor) > 0.35) {
+            0xFF17171B.toInt()
+        } else {
+            backgroundColor
+        }
+        val brightDot = 0xFFFFFFFF.toInt()
+        val greyDot = 0xFF8C8E96.toInt()
+        val recessedBgDot = 0xFF2B2B33.toInt()
+
         canvas.drawRect(0f, 0f, sizePx.toFloat(), sizePx.toFloat(), Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = backgroundColor
+            color = puckBg
         })
 
-        // Crisp industrial recessed background dot matrix.
-        val bgDotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = ColorUtils.setAlphaComponent(dotColor, 30)
-        }
-        val pad = sizePx * 0.12f
+        // Opaque cool-grey recessed matrix dots so the hardware grid is unmistakably visible.
+        val bgDotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = recessedBgDot }
+        val pad = sizePx * 0.13f
         val span = sizePx - pad * 2f
         val count = gridCount.coerceAtLeast(11)
         val step = span / count
-        val bgRadius = (step * 0.19f).coerceAtLeast(1.1f)
+        val bgRadius = (step * 0.24f).coerceAtLeast(1.4f)
         for (row in 0 until count) {
             val cy = pad + (row + 0.5f) * step
             for (col in 0 until count) {
@@ -876,7 +890,7 @@ class IconPackManager(private val context: Context) {
             }
         }
 
-        val fgDotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = dotColor }
+        val fgDotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
         if (glyph != null) {
             val samplePixels = IntArray(sampleSize * sampleSize)
@@ -896,8 +910,13 @@ class IconPackManager(private val context: Context) {
                     val strength = strengths[row * count + col]
                     if (strength >= 0.22f) {
                         val cx = pad + (col + 0.5f) * step
-                        val r = (step * (0.29f + 0.15f * strength)).coerceAtMost(step * 0.44f)
-                        fgDotPaint.alpha = (180 + (75 * strength).roundToInt()).coerceIn(180, 255)
+                        // Two-tone white core + silver-grey anti-aliased edge dots for crisp LED depth.
+                        fgDotPaint.color = if (strength >= 0.60f) brightDot else greyDot
+                        val r = if (strength >= 0.60f) {
+                            step * 0.38f
+                        } else {
+                            step * (0.29f + 0.08f * strength)
+                        }.coerceAtMost(step * 0.40f)
                         canvas.drawCircle(cx, cy, r, fgDotPaint)
                         drawnDots++
                     }
@@ -911,35 +930,35 @@ class IconPackManager(private val context: Context) {
             }
         }
 
-        // Photo/complex illustration fallback: crisp monochrome halftone inside Nothing matrix.
+        // Photo/complex illustration fallback: crisp high-contrast monochrome LED halftone dots
+        // on the same dark matte puck — keeps every unsupported icon authentically Nothing.
         val raw = renderOriginalIconAsIs(drawable, sizePx, useCustomShape)
-        val inset = sizePx * 0.14f
-        val monoPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-            colorFilter = ColorMatrixColorFilter(ColorMatrix().apply {
-                setSaturation(0f)
-                postConcat(
-                    ColorMatrix(
-                        floatArrayOf(
-                            1.30f, 0f, 0f, 0f, -28f,
-                            0f, 1.30f, 0f, 0f, -28f,
-                            0f, 0f, 1.30f, 0f, -28f,
-                            0f, 0f, 0f, 1f, 0f
-                        )
-                    )
-                )
-            })
-            alpha = 225
-        }
-        canvas.drawBitmap(raw, null, RectF(inset, inset, sizePx - inset, sizePx - inset), monoPaint)
-        // Re-stamp faint matrix dots over the monochrome fallback so it belongs unmistakably to Nothing.
-        val overlayDotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = ColorUtils.setAlphaComponent(backgroundColor, 68)
-        }
+        val soft = Bitmap.createBitmap(count, count, Bitmap.Config.ARGB_8888)
+        Canvas(soft).drawBitmap(
+            raw,
+            null,
+            RectF(0f, 0f, count.toFloat(), count.toFloat()),
+            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        )
+        val cells = IntArray(count * count)
+        soft.getPixels(cells, 0, count, 0, 0, count, count)
+        soft.recycle()
         for (row in 0 until count) {
             val cy = pad + (row + 0.5f) * step
             for (col in 0 until count) {
-                val cx = pad + (col + 0.5f) * step
-                canvas.drawCircle(cx, cy, (step * 0.17f).coerceAtLeast(1f), overlayDotPaint)
+                val px = cells[row * count + col]
+                val a = ((px ushr 24) and 0xFF) / 255f
+                if (a < 0.20f) continue
+                val lum = (0.299f * ((px ushr 16) and 0xFF) +
+                    0.587f * ((px ushr 8) and 0xFF) +
+                    0.114f * (px and 0xFF)) / 255f
+                val intensity = (lum * a).coerceIn(0f, 1f)
+                if (intensity >= 0.22f) {
+                    val cx = pad + (col + 0.5f) * step
+                    fgDotPaint.color = if (intensity >= 0.58f) brightDot else greyDot
+                    val r = (step * (0.25f + 0.14f * intensity)).coerceAtMost(step * 0.39f)
+                    canvas.drawCircle(cx, cy, r, fgDotPaint)
+                }
             }
         }
         drawNothingAccentDot(canvas, pad, step, count, accentDotColor)

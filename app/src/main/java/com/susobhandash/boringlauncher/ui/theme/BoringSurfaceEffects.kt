@@ -631,13 +631,13 @@ fun Modifier.neonGlowBorder(
 @Composable
 fun Modifier.nothingDotMatrix(
     enabled: Boolean = true,
-    dotSpacing: Dp = 11.dp,
-    dotRadius: Dp = 0.95.dp
+    dotSpacing: Dp = 10.5.dp,
+    dotRadius: Dp = 1.0.dp
 ): Modifier {
     val tokens = BoringThemeTokens.surfaces
     if (!enabled || tokens.style != SurfaceStyle.NOTHING) return this
     val isDark = tokens.contentOnOverlay.luminance() > 0.5f
-    val dotColor = tokens.contentOnOverlay.copy(alpha = if (isDark) 0.115f else 0.095f)
+    val dotColor = tokens.contentOnOverlay.copy(alpha = if (isDark) 0.145f else 0.115f)
     return drawBehind {
         val step = dotSpacing.toPx().coerceAtLeast(6f)
         val radius = dotRadius.toPx().coerceAtLeast(1f)

@@ -1094,9 +1094,15 @@ Known limitation — System heads-up banners can crowd the Pill highlight.
 ## Build 60 (`v0.9.41` / Build `60`) — Dynamic Wallpaper Icon Color Sync Fix *(2026-12-28)*
 
 - [x] **1. Fix Stale Dynamic Icon & `Bubble Time` Colors (`BoringTheme.kt`):** Keyed `dynamicLightPalette`/`dynamicPalette` on `(context, configuration, darkTheme, wallpaperAmbientColors, frostedBackdrop)` instead of `remember(context)`, and pointed `SurfaceStyle.MATERIAL` icons directly at `colorScheme.primaryContainer`/`onPrimaryContainer` so icons always match widgets on wallpaper changes. `testDebugUnitTest` (`89/89` app + `5/5` status-pill = `94/94`, `0` failures, `0` skipped), `:app:lintVitalRelease`, signed `:app:assembleRelease`, and tablet `a1ecb572` install (`Success`, `TotalTime: 686ms`, `PID_AFTER_3S=4672`, zero crashes in `com.susobhandash.boringlauncher`) passed.
-- [ ] **Owner device review (`v0.9.41` / code `60`):**
-  - Switch wallpaper (via **Next Wallpaper** and system picker) and confirm **Material**, **Fluid Expressive**, and **`Bubble Time`** colors update immediately alongside widgets.
-  - Scroll full drawer across all 6 aesthetics (**Minimalist**, **Material**, **Fluid Expressive**, **Frosted**, **Neon**, **Nothing**) and verify zero crashes, clear visual separation, and crisp shape-aware rims.
-  - Confirm **Netflix** (full two-tone `N`, not a single slanting line) and badge icons (**Spotify**, **WhatsApp**, etc.) render cleanly on **Nothing**.
-  - Confirm **Doto / Space Grotesk / Space Mono** font picker previews, Nothing auto-pairing, `nothingDotMatrix` on widgets/Dock/Folders/Shelf/Drawer, and **`NDot Matrix`** / **`Glyph Dial`** clock faces.
-  - Optional: trigger the GitHub Actions release build (workflow runs on `v*` tag push or manual `workflow_dispatch`, not plain `main` push).
+- [x] **Owner device review (`v0.9.41` / code `60`, confirmed `2026-12-28`):**
+  - Dynamic wallpaper color sync (**Material**, **Fluid Expressive**, **`Bubble Time`**) updates immediately alongside widgets.
+  - All 6 Surface Aesthetic icon design languages are clearly distinct and zero drawer crashes.
+  - **Netflix** (full two-tone `N`) and duo-tone/badge icons render properly on **Nothing**.
+
+---
+
+## Build 61 (`v0.9.42` / Build `61`) — Nothing Dark-Puck LED Icons, Expanded Doto Typography & Red Accents *(2026-12-28; Owner Device Review Pending)*
+
+- [x] **1. Bold `13×13` Dark-Puck White/Grey LED Icons (`IconPackManager.kt`, `AppIconTile.kt`, `BoringTheme.kt`):** Matte obsidian/graphite puck in both dark & light modes, opaque `#2B2B33` recessed dot grid, two-tone `#FFFFFF` + `#8C8E96` circular LED dots, monochrome LED halftone fallback for unsupported/photo icons, `0.95.dp` rim, and grid-snapped `#D71921` dot.
+- [x] **2. Expanded `Doto` Typography & Signature Nothing Red `#D71921` Accents (`BoringTheme.kt`, `BoringSurfaceEffects.kt`, `BuiltinWidgets.kt`, `HomeShellScreen.kt`):** Bolder `Doto` variable weights (`600–900`, `ROND=100`) applied to `displayLarge..titleSmall` + `labelLarge`, stronger `nothingDotMatrix` texture (`0.145f` dark / `0.115f` light), `5.dp` `#D71921` hardware LED dot on solid `ThemeWidgetSurface` widgets, `#D71921` active Home page indicator, active Quick Actions toggle, Search icon, and `slotOutline`.
+- [ ] **Owner device review (`v0.9.42` / code `61`):** Verify the revamped Nothing dark-puck LED icons, expanded `Doto` typography, and `#D71921` accents across Home, widgets, Dock, and Drawer.
