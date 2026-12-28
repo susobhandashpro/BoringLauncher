@@ -84,6 +84,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
@@ -136,6 +137,7 @@ import com.susobhandash.boringlauncher.ui.theme.tactilePressScale
 import com.susobhandash.boringlauncher.ui.theme.toComposeShape
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.material.icons.outlined.Lock
 import com.susobhandash.boringlauncher.system.LauncherSystemActions
@@ -252,6 +254,10 @@ fun LauncherSettingsSheet(
         value = if (uri.isNullOrBlank()) 0 else wallpaperEngine.listImagesInFolder(uri).size
     }
     val nextWallpaperPreview by wallpaperEngine.nextWallpaperPreview.collectAsStateWithLifecycle()
+    val muzeiPoolCount by wallpaperEngine.muzeiPoolCount.collectAsStateWithLifecycle()
+    var muzeiSyncBusy by remember { mutableStateOf(false) }
+    var muzeiSyncStatus by remember { mutableStateOf<String?>(null) }
+    val settingsScope = rememberCoroutineScope()
     val muzeiProviders by produceState<List<MuzeiProviderInfo>>(initialValue = emptyList()) {
         value = withContext(Dispatchers.IO) { wallpaperEngine.discoverMuzeiProviders() }
     }
@@ -1158,6 +1164,43 @@ fun LauncherSettingsSheet(
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                                     )
                                 }
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    if (!muzeiSyncBusy) {
+                                        muzeiSyncBusy = true
+                                        muzeiSyncStatus = "Loading Backdrops artworks into Muzei…"
+                                        settingsScope.launch {
+                                            val result = wallpaperEngine.syncMoreMuzeiArtworks(25) { added, total ->
+                                                muzeiSyncStatus = "Loaded +$added ($total available in Muzei)"
+                                            }
+                                            muzeiSyncBusy = false
+                                            muzeiSyncStatus = result.fold(
+                                                onSuccess = { total -> "Muzei ready: $total artworks available" },
+                                                onFailure = { err -> err.message ?: "Could not load from Muzei" }
+                                            )
+                                        }
+                                    }
+                                },
+                                enabled = !muzeiSyncBusy,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    if (muzeiSyncBusy) {
+                                        "Loading from Muzei…"
+                                    } else if (muzeiPoolCount > 0) {
+                                        "Load More from Muzei ($muzeiPoolCount available)"
+                                    } else {
+                                        "Load More from Muzei"
+                                    }
+                                )
+                            }
+                            if (!muzeiSyncStatus.isNullOrBlank()) {
+                                Text(
+                                    text = muzeiSyncStatus.orEmpty(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
                             OutlinedButton(
                                 onClick = {

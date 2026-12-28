@@ -1,8 +1,10 @@
 package com.susobhandash.boringlauncher.data.wallpaper
 
 import android.app.WallpaperManager
+import android.content.ComponentName
 import android.content.ContentUris
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -174,12 +176,15 @@ class WallpaperEngine(
 
     private val applyMutex = Mutex()
     private val previewMutex = Mutex()
+    private val muzeiSyncMutex = Mutex()
     private val backdropScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     init { backdropScope.launch { library.load() } }
     private val _frostedBackdrop = MutableStateFlow<ImageBitmap?>(null)
     val frostedBackdrop: StateFlow<ImageBitmap?> = _frostedBackdrop.asStateFlow()
     private val _nextWallpaperPreview = MutableStateFlow<ImageBitmap?>(null)
     val nextWallpaperPreview: StateFlow<ImageBitmap?> = _nextWallpaperPreview.asStateFlow()
+    private val _muzeiPoolCount = MutableStateFlow(0)
+    val muzeiPoolCount: StateFlow<Int> = _muzeiPoolCount.asStateFlow()
     private val _wallpaperAmbientColors = MutableStateFlow<List<Color>>(emptyList())
     val wallpaperAmbientColors: StateFlow<List<Color>> = _wallpaperAmbientColors.asStateFlow()
 
@@ -307,8 +312,118 @@ class WallpaperEngine(
                 lastMuzeiSourceHint =
                     "Muzei is currently set to My Photos (${candidates.size} gallery wallpapers). Open Muzei → Sources → choose Backdrops to feed Backdrops wallpapers."
             }
+            _muzeiPoolCount.value = candidates.size
             candidates
         }
+
+    private data class MuzeiArtworkState(
+        val count: Int,
+        val latestId: Long,
+        val supportsNextArtwork: Boolean
+    )
+
+    private fun queryMuzeiState(): MuzeiArtworkState? = runCatching {
+        val artworkUri = Uri.parse("content://$MUZEI_PUBLIC_AUTHORITY/artwork")
+        context.contentResolver.query(
+            artworkUri,
+            arrayOf("_id", "supports_next_artwork"),
+            null,
+            null,
+            null
+        )?.use { cursor ->
+            val idCol = cursor.getColumnIndex("_id")
+            val nextCol = cursor.getColumnIndex("supports_next_artwork")
+            var latestId = -1L
+            var supportsNext = false
+            var count = 0
+            while (cursor.moveToNext()) {
+                count++
+                if (count == 1) {
+                    if (idCol >= 0) latestId = cursor.getLong(idCol)
+                    if (nextCol >= 0) supportsNext = cursor.getInt(nextCol) == 1
+                }
+            }
+            MuzeiArtworkState(
+                count = count,
+                latestId = latestId,
+                supportsNextArtwork = supportsNext
+            )
+        }
+    }.getOrNull()
+
+    private fun sendMuzeiNextArtworkBroadcast(): Boolean = runCatching {
+        val intent = Intent(MUZEI_TASKER_FIRE_ACTION).apply {
+            component = ComponentName(MUZEI_PACKAGE, MUZEI_TASKER_RECEIVER)
+        }
+        context.sendBroadcast(intent)
+        true
+    }.getOrDefault(false)
+
+    private suspend fun requestAndAwaitNewMuzeiArtwork(
+        timeoutMs: Long = MUZEI_SINGLE_ADVANCE_WAIT_MS
+    ): Long? {
+        val before = queryMuzeiState()
+        if (before != null && !before.supportsNextArtwork && before.count > 0) return null
+        if (!sendMuzeiNextArtworkBroadcast()) return null
+        val beforeId = before?.latestId ?: -1L
+        val deadline = SystemClock.elapsedRealtime() + timeoutMs
+        while (SystemClock.elapsedRealtime() < deadline) {
+            delay(MUZEI_POLL_INTERVAL_MS)
+            val after = queryMuzeiState() ?: continue
+            if (after.latestId != beforeId && after.latestId > 0L) {
+                return after.latestId
+            }
+        }
+        return null
+    }
+
+    /**
+     * Batch-triggers Muzei's exported Tasker Next-Artwork receiver so sources like Backdrops
+     * populate additional artworks into Muzei's public `content://com.google.android.apps.muzei/artwork` table.
+     */
+    suspend fun syncMoreMuzeiArtworks(
+        batchCount: Int = MUZEI_BATCH_LOAD_COUNT,
+        onProgress: ((added: Int, total: Int) -> Unit)? = null
+    ): Result<Int> = withContext(Dispatchers.IO) {
+        muzeiSyncMutex.withLock {
+            val initial = queryMuzeiState()
+                ?: return@withContext Result.failure(
+                    IllegalStateException("Open Muzei → Sources → Backdrops first so Muzei is initialized.")
+                )
+            if (!initial.supportsNextArtwork && initial.count > 0) {
+                return@withContext Result.failure(
+                    IllegalStateException("Current Muzei source does not report Next Artwork support.")
+                )
+            }
+
+            var added = 0
+            var misses = 0
+            var latestCount = initial.count
+            val targetSteps = batchCount.coerceIn(1, 50)
+            for (step in 0 until targetSteps) {
+                val newId = requestAndAwaitNewMuzeiArtwork(timeoutMs = MUZEI_BATCH_STEP_WAIT_MS)
+                val current = queryMuzeiState()
+                if (current != null) latestCount = current.count
+                if (newId != null) {
+                    added++
+                    misses = 0
+                    onProgress?.invoke(added, latestCount)
+                } else {
+                    misses++
+                    if (misses >= 2) break
+                }
+            }
+            val refreshed = listMuzeiArtworks(MUZEI_PUBLIC_AUTHORITY)
+            _muzeiPoolCount.value = refreshed.size
+            previewMutex.withLock {
+                runCatching {
+                    val prefs = preferencesRepository.preferences.first()
+                    refreshNextWallpaperPreviewFromCandidates(refreshed, prefs)
+                }
+            }
+            Result.success(refreshed.size)
+        }
+    }
 
     private enum class QueryStatus { OK, SECURITY_DENIED, FAILED }
 
@@ -510,6 +625,7 @@ class WallpaperEngine(
                 }
             }
 
+            var freshlyFetchedMuzeiId: Long? = null
             val candidates = when (prefs.wallpaperSourceMode) {
                 WallpaperSourceMode.MANUAL -> emptyList()
                 WallpaperSourceMode.LOCAL_FOLDER -> {
@@ -520,6 +636,9 @@ class WallpaperEngine(
                 WallpaperSourceMode.MUZEI_PROVIDER -> {
                     val authority = prefs.wallpaperMuzeiAuthority
                         ?: return@withLock Result.failure(IllegalStateException("Select Muzei (Backdrops) source in Settings"))
+                    if (forceAdvance || (queryMuzeiState()?.count ?: 0) < MUZEI_AUTO_FEED_THRESHOLD) {
+                        freshlyFetchedMuzeiId = requestAndAwaitNewMuzeiArtwork(timeoutMs = MUZEI_SINGLE_ADVANCE_WAIT_MS)
+                    }
                     listMuzeiArtworks(authority)
                 }
             }
@@ -533,7 +652,7 @@ class WallpaperEngine(
                 return@withLock Result.failure(IllegalStateException(errMsg))
             }
 
-            val attempts = WallpaperPlanner.pickWallpaperAttemptOrder(
+            val baseAttempts = WallpaperPlanner.pickWallpaperAttemptOrder(
                 candidates = candidates,
                 mode = prefs.wallpaperScheduleMode,
                 hourOfDay = currentHour,
@@ -541,6 +660,17 @@ class WallpaperEngine(
                 forceAdvanceInSameSlot = forceAdvance,
                 lastSlot = prefs.wallpaperLastSlot
             )
+            val attempts = if (freshlyFetchedMuzeiId != null) {
+                val targetSuffix = "/$freshlyFetchedMuzeiId"
+                val freshIdx = baseAttempts.indexOfFirst { it.candidate.uriString.endsWith(targetSuffix) }
+                if (freshIdx > 0) {
+                    listOf(baseAttempts[freshIdx]) + baseAttempts.filterIndexed { i, _ -> i != freshIdx }
+                } else {
+                    baseAttempts
+                }
+            } else {
+                baseAttempts
+            }
             if (attempts.isEmpty()) {
                 return@withLock Result.failure(IllegalStateException("Unable to select wallpaper"))
             }
@@ -1073,12 +1203,19 @@ class WallpaperEngine(
 
     companion object {
         private const val MUZEI_PACKAGE = "net.nurik.roman.muzei"
+        private const val MUZEI_TASKER_RECEIVER = "com.google.android.apps.muzei.tasker.TaskerActionReceiver"
+        private const val MUZEI_TASKER_FIRE_ACTION = "com.twofortyfouram.locale.intent.action.FIRE_SETTING"
         private const val MUZEI_PUBLIC_AUTHORITY = "com.google.android.apps.muzei"
         private const val FROSTED_BACKDROP_FILE = "frosted_backdrop.jpg"
         private const val WORK_NAME = "boring_launcher_wallpaper_rotation"
         private const val MAX_WALLPAPER_DIM_PX = 2560
         private const val NEXT_PREVIEW_MAX_DIM_PX = 320
-        private const val MAX_MUZEI_CANDIDATES = 48
+        private const val MAX_MUZEI_CANDIDATES = 200
+        private const val MUZEI_AUTO_FEED_THRESHOLD = 20
+        private const val MUZEI_BATCH_LOAD_COUNT = 25
+        private const val MUZEI_POLL_INTERVAL_MS = 220L
+        private const val MUZEI_SINGLE_ADVANCE_WAIT_MS = 1_400L
+        private const val MUZEI_BATCH_STEP_WAIT_MS = 2_200L
         private const val MIN_AUTO_SWITCH_COOLDOWN_MS = 120_000L // 2 minutes anti-bounce guard
         private const val INTERVAL_TOLERANCE_MS = 120_000L // 2 minutes WorkManager jitter margin
     }

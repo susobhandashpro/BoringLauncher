@@ -1283,6 +1283,7 @@ private fun ActivityRingOverlay(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ProgressStyleBar(
     progressStyle: CapsuleProgress?,
@@ -1298,6 +1299,15 @@ private fun ProgressStyleBar(
         animationSpec = tween(if (reduced) 0 else 480, easing = FastOutSlowInEasing),
         label = "delivery progress"
     )
+    val wavePhase = if (!reduced && (indeterminate || smoothFraction > 0.005f)) {
+        val transition = rememberInfiniteTransition(label = "live progress wave")
+        transition.animateFloat(
+            initialValue = 0f,
+            targetValue = (2.0 * PI).toFloat(),
+            animationSpec = infiniteRepeatable(tween(1100, easing = LinearEasing)),
+            label = "live progress phase"
+        ).value
+    } else 0f
     val trackerBitmap = remember(progressStyle?.trackerIcon) {
         progressStyle?.trackerIcon?.asImageBitmap()
     }
@@ -1313,10 +1323,12 @@ private fun ProgressStyleBar(
         return
     }
     if (indeterminate) {
-        LinearProgressIndicator(
-            modifier = Modifier.fillMaxWidth().height(5.dp).clip(CircleShape),
+        LinearWavyProgressIndicator(
+            modifier = Modifier.fillMaxWidth().height(10.dp),
             color = fallbackAccent,
-            trackColor = trackColor
+            trackColor = trackColor,
+            wavelength = 22.dp,
+            waveSpeed = 14.dp
         )
         return
     }
@@ -1338,10 +1350,49 @@ private fun ProgressStyleBar(
             val segments = progressStyle?.segments.orEmpty()
             val totalLen = segments.sumOf { it.length }.takeIf { it > 0 } ?: progressStyle?.max ?: 0
 
-            Canvas(modifier = Modifier.fillMaxWidth().height(5.dp).align(Alignment.Center)) {
-                val r = size.height / 2f
-                val progressX = size.width * smoothFraction
-                drawRoundRect(color = trackColor, cornerRadius = CornerRadius(r, r))
+            Canvas(modifier = Modifier.fillMaxWidth().height(12.dp).align(Alignment.Center)) {
+                val centerY = size.height / 2f
+                val strokePx = 3.8.dp.toPx()
+                val wavelengthPx = 20.dp.toPx().coerceAtLeast(8f)
+                val ampPx = if (reduced || smoothFraction <= 0.005f) 0f else 2.4.dp.toPx()
+                val progressX = (size.width * smoothFraction).coerceIn(0f, size.width)
+                val gapPx = if (progressX > 0f && progressX < size.width) 4.dp.toPx() else 0f
+
+                fun waveY(x: Float): Float {
+                    if (ampPx <= 0f) return centerY
+                    val theta = (x / wavelengthPx) * (2f * PI.toFloat()) - wavePhase
+                    return centerY + sin(theta) * ampPx
+                }
+
+                fun drawWaveSlice(startX: Float, endX: Float, color: Color) {
+                    if (endX <= startX + 0.5f) return
+                    val path = Path()
+                    val stepPx = 2.dp.toPx().coerceIn(2f, 6f)
+                    path.moveTo(startX, waveY(startX))
+                    var x = startX + stepPx
+                    while (x < endX) {
+                        path.lineTo(x, waveY(x))
+                        x += stepPx
+                    }
+                    path.lineTo(endX, waveY(endX))
+                    drawPath(
+                        path = path,
+                        color = color,
+                        style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    )
+                }
+
+                val trackStart = (progressX + gapPx).coerceAtMost(size.width)
+                if (trackStart < size.width - 0.5f) {
+                    drawLine(
+                        color = trackColor,
+                        start = Offset(trackStart, centerY),
+                        end = Offset(size.width, centerY),
+                        strokeWidth = strokePx,
+                        cap = StrokeCap.Round
+                    )
+                }
+
                 if (segments.isNotEmpty() && totalLen > 0) {
                     var cursor = 0f
                     segments.forEach { seg ->
@@ -1349,29 +1400,19 @@ private fun ProgressStyleBar(
                         val segEnd = cursor + segW
                         val segColor = if (seg.color != 0) Color(seg.color) else fallbackAccent
                         val filledRight = minOf(segEnd, progressX)
-                        if (filledRight > cursor) {
-                            drawRoundRect(
-                                color = segColor,
-                                topLeft = Offset(cursor, 0f),
-                                size = Size((filledRight - cursor).coerceAtLeast(0f), size.height),
-                                cornerRadius = CornerRadius(r, r)
-                            )
-                        }
+                        drawWaveSlice(cursor, filledRight, segColor)
                         cursor = segEnd
                     }
-                } else if (progressX > 0f) {
-                    drawRoundRect(
-                        color = fallbackAccent,
-                        topLeft = Offset.Zero,
-                        size = Size(progressX, size.height),
-                        cornerRadius = CornerRadius(r, r)
-                    )
+                } else {
+                    drawWaveSlice(0f, progressX, fallbackAccent)
                 }
+
                 if (totalLen > 0) {
                     progressStyle?.points.orEmpty().forEach { pt ->
                         val px = (pt.position.toFloat() / totalLen.toFloat()).coerceIn(0f, 1f) * size.width
+                        val py = if (px <= progressX) waveY(px) else centerY
                         val dotColor = if (pt.color != 0) Color(pt.color) else fallbackAccent
-                        drawCircle(color = dotColor, radius = size.height * 0.72f, center = Offset(px, size.height / 2f))
+                        drawCircle(color = dotColor, radius = strokePx * 0.9f, center = Offset(px, py))
                     }
                 }
             }

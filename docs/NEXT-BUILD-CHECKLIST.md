@@ -303,12 +303,12 @@ Living backlog for upcoming builds. Add items here as you test on your device, a
 ---
 
 ## Immediate Testing / Next Build Candidates (Device Verification & Quick Wins)
-- [x] On-device smoke test of Debug APK (`app-debug.apk`) on Android 14+ Phone & Tablet (or emulator)
-  - [ ] Verify Frosted live backdrop blur + Folder hero open/close animation feel smooth at 120Hz
-  - [ ] Verify Drag-from-Drawer onto Home Folder & Home empty slots across both pages
-  - [ ] Verify 3rd-party widgets with **Transparent Background** toggle enabled across your installed widgets
-  - [ ] Verify Separate Home vs. Drawer Icon Pack switching (including Icon Pack Studio packs)
-  - [ ] Verify Clock widget styles (all 5 Digital & 5 Analog faces) across different grid footprints (`2x1`, `2x2`, `4x2`)
+- [x] On-device smoke test of Debug APK (`app-debug.apk`) on Android 14+ Phone & Tablet (or emulator) *(owner confirmed working, 2026-12-28)*
+  - [x] Verify Frosted live backdrop blur + Folder hero open/close animation feel smooth at 120Hz
+  - [x] Verify Drag-from-Drawer onto Home Folder & Home empty slots across both pages
+  - [x] Verify 3rd-party widgets with **Transparent Background** toggle enabled across your installed widgets
+  - [x] Verify Separate Home vs. Drawer Icon Pack switching (including Icon Pack Studio packs)
+  - [x] Verify Clock widget styles (all 5 Digital & 5 Analog faces) across different grid footprints (`2x1`, `2x2`, `4x2`)
 - [ ] Optional: Replace deprecated Compose `rememberModalBottomSheetState(skipPartiallyExpanded = true)` calls in `CategoryOrganizerSheet.kt` and `WidgetPickerSheet.kt` and `onActivityResult` in `MainActivity.kt` cleanly
 
 ---
@@ -881,7 +881,7 @@ References inspected visually:
   - Locked expanded `panelHeight` to one consistent height (`140.dp + extraFont`, **`1036×325 px`** on Pixel 6a) across Music, Order/`ProgressStyle`, Timer/Stopwatch/Recorder/Call, and Notifications — eliminating `wm.updateViewLayout()` height jumps and bottom-edge flick during horizontal swipes.
   - Aligned headings to one consistent top baseline (`maxOf(10.dp, cameraClearTop - 2.dp)`); moved notification body below the icon/title/action row with `maxLines = 2` ellipsis truncation.
   - `testDebugUnitTest` (**67/67 tests across 19 suites, 0 failures, 0 skipped**), `:app:lintVitalRelease`, signed `:app:assembleRelease` (`55,232,554` bytes, SHA-256 `FDEA3604F131763694B144E42AFC0F82D8AEE2EA133D07A62C6AF367EBB6B991`), and Pixel 6a `user 0` install (`Success`) passed; 3 consecutive live expanded captures (Music + 2 Reddit notifications) confirmed locked `1036×325 px` height.
-- [x] **Owner merge approval & GitHub push:** Merged `feat/status-pill-island-redesign` (`b922ee0`) into `main` (`72fc307`) and pushed to `origin/main`. *(Real Recorder / Blinkit / Swiggy / Zomato `ProgressStyle` provider checks remain open for field testing.)*
+- [x] **Owner merge approval & GitHub push:** Merged `feat/status-pill-island-redesign` (`b922ee0`) into `main` (`72fc307`) and pushed to `origin/main`. *(Owner confirmed Recorder, Blinkit/Swiggy/Instamart/Zomato, Maps & charging live cards appear `2026-12-28`; progress bar / waveform progress is missing on Swiggy/Instamart/Charging/Maps live cards — logged under Build 54 below.)*
 
 - [x] **4. Extend Image 2 waveform & white-ringed controls to Timer & Stopwatch (`v0.9.23` / Build `42`, `CapsuleContent.kt`, `app/build.gradle.kts`):**
   - Enabled the live animated waveform (`RecordingWaveform`), large `27.sp` tabular clock (`tnum`), compact source icon beside the subtitle, and white-ringed accent second button (`ringLast = !isCall`) across **Timer**, **Stopwatch**, and **Recorder** (previously gated only to `recording`).
@@ -1004,4 +1004,47 @@ Known limitation — System heads-up banners can crowd the Pill highlight.
 - [x] **1. Theme-Adaptive Built-In Icon Styling (`IconPackManager.kt`, `InstalledAppsRepository.kt`, `BoringTheme.kt`, `LauncherPreferencesRepository.kt`, `LauncherBackupManager.kt`, `MainActivity.kt`, `HomeShellScreen.kt`, `LauncherSettingsSheet.kt`, `Build51WidgetModelsTest.kt`):**
   - Added `BuiltinThemeIconStyle` (`STANDARD`, `DOT_MATRIX`, `MONOCHROME`, `NEON_OUTLINE`, `GLASS`) with `renderDotMatrixIconBitmap` (crisp `15×15` circular dot-matrix glyph + faint industrial grid + restrained Nothing Red `#D71921` dot on **Nothing**), `renderNeonIconBitmap` (**Neon**), `renderGlassIconBitmap` (**Frosted**), matte **Minimalist** monochrome, and dynamic tonal **Material / Fluid Expressive**.
   - Added `matchIconsToTheme` preference (default `true`, persisted in DataStore & JSON backup) + **Match icons to active theme** toggle in **Settings → Icons & Shape**; yields automatically whenever a 3rd-party icon pack is selected for Home or Drawer, with cache-key separation per `(style, bg, fg, accent)`.
-- [ ] **Owner Pixel 8 testing (`v0.9.34` / code `53`):** Switch across **Nothing** (dot-matrix icons), **Neon**, **Frosted**, **Minimalist**, and **Material** with no 3rd-party icon pack, verify toggling **Match icons to active theme** off restores original icons, and verify a 3rd-party icon pack still overrides cleanly.
+- [x] **Owner Pixel 8 testing (`v0.9.34` / code `53`, `2026-12-28`):**
+  - [x] Toggling **Match icons to active theme** off restores original icons.
+  - [x] A 3rd-party icon pack still overrides built-in theme icon styling.
+  - [ ] Switching across **Nothing** (dot-matrix icons), **Neon**, **Frosted**, **Minimalist**, and **Material** with no 3rd-party icon pack **mostly works**, except a few icons without a supported monochrome/adaptive format render as **plain boxes within circles** — requested fallback: show the icon as-is in those cases *(logged in Build 54 below)*.
+
+---
+
+## Owner Verification Status Summary *(2026-12-28)*
+
+- **Confirmed working (`2–4, 8, 10–22`):** Theme-icon toggle off & 3rd-party icon pack override; Recorder live card & waveform; phone call card; simultaneous live activities & gestures; music edge cases; grouped alerts/DND/fullscreen/Reduced Effects; Frosted blur & 120Hz folder hero; drag-from-drawer; transparent 3rd-party widgets; separate Home/Drawer icon packs; all Clock faces across sizes; tablet Portrait/Landscape grids & Layout Profiles; Frosted wallpaper rotation; NP01–NP07 edge cases; Minimal/Focus Pill gating; Usage Insights.
+- **Working with known issue (`1, 5`):** Theme-adaptive icons (plain boxes on unsupported icon formats — Build 54 #1); Swiggy/Instamart/Blinkit/Zomato/Maps/charging Live Update cards show a **flat progress bar instead of a wavy/waveform progress bar** (Build 54 #2).
+- **Still untested (`6, 7, 9`):**
+  - [ ] **6.** Real **navigation** next-turn instructions, distances, and `≤150m` priority takeover *(basic Maps live card confirmed working under #5)*.
+  - [ ] **7.** Real **file transfer** progress bars (measured % and indeterminate) and completion cue.
+  - [ ] **9.** **Charging & Bluetooth audio/earbuds** expanded pages and completion cues (100% charge, newly connected audio route) *(basic charging live card confirmed working under #5)*.
+
+---
+
+## Build 54 (`v0.9.35` / Build `54`) — Implemented, Verified & Installed on Connected Tablet + Pixel 8 `user 0` *(2026-12-28; Owner Device Review Pending)*
+
+> **Status:** Implemented offline-only with zero Room schema changes (Room v8 preserved) and zero new manifest permissions (`INTERNET` and Location absent). `testDebugUnitTest` (**83/83 app tests across 22 suites + 5/5 status-pill tests = 88/88, 0 failures, 0 skipped**, including `monochromeMaskAnalyzer_rejectsOpaqueBoxesAndAcceptsSparseSilhouettes`), `:app:lintVitalRelease`, and signed `:app:assembleRelease` (`app/build/outputs/apk/release/BoringLauncher.apk`, **56,035,370 bytes**, SHA-256 `ED97F7DD281EA66ADD4BA6F686FF82BB0786AE505AB40F9DE92575E6542072CA`, V2 signer `133fac6d3c608b07d835108a2c1cea7e54033629f7056f7e4ba70caab0867667`) passed. Installed in place on connected Android tablet & Pixel 8 `user 0` (`Success`, `versionCode=54`, `versionName=0.9.35`, `WRITE_SECURE_SETTINGS: granted=true`, `READ_CALENDAR: granted=true`, `android.app.role.HOME=com.susobhandash.boringlauncher`). Superseded for tablet release by Build 55 below; Pixel 8 Build 54 owner acceptance pending.
+
+- [x] **1. Theme-Adaptive Icons — Keep Unsupported Icons As-Is (`IconPackManager.kt`, `InstalledAppsRepository.kt`, `Build51WidgetModelsTest.kt`):**
+  - Added pure-Kotlin `MonochromeMaskAnalyzer.hasUsableSilhouette(...)` to detect when an icon lacks an explicit `AdaptiveIconDrawable.monochrome` layer and its foreground/legacy drawable is an opaque box/full-bleed plate (e.g. `>= 3` opaque corners or high opaque coverage) or empty.
+  - Updated `renderThemeStyledIconBitmap`, `renderDotMatrixIconBitmap`, `renderNeonIconBitmap`, `renderGlassIconBitmap`, and `renderThemedIconBitmap` to fall back to rendering the original un-tinted icon **as-is** (`renderShapeReadyIconBitmap` when shaped, `drawableToBitmap` otherwise) across `DOT_MATRIX`, `NEON_OUTLINE`, `GLASS`, and `MONOCHROME` modes instead of turning opaque icons into solid/dot-filled boxes.
+- [x] **2. Status Pill Live Update Cards — Wavy / Waveform Progress Bar (`CapsuleContent.kt`):**
+  - Replaced the flat determinate bar in `ProgressStyleBar` with an animated **sine-wave / waveform progress track** (`20.dp` wavelength, `2.4.dp` amplitude, `3.8.dp` stroke, `1100 ms` traveling phase) while keeping the remaining unfilled portion flat, and upgraded indeterminate mode to Material 3's `LinearWavyProgressIndicator` (`Reduced Effects` snaps both to flat static bars).
+  - Preserved multi-colored `ProgressStyle.segments` along the wave, milestone `points` aligned on the wave/track, `startIcon`/`endIcon`, and moving `trackerIcon`.
+- [x] **3. Muzei / Backdrops Full-Pool Loading (`WallpaperEngine.kt`, `LauncherSettingsSheet.kt`):**
+  - Raised `MAX_MUZEI_CANDIDATES` (`48` → `200`), added `queryMuzeiState()` and `requestAndAwaitNewMuzeiArtwork()` using Muzei's exported `TaskerActionReceiver` (`com.twofortyfouram.locale.intent.action.FIRE_SETTING`) on `MUZEI_PROVIDER` advance when `supports_next_artwork == 1` (prioritizing freshly pulled artworks while remaining 100% offline local IPC with zero new permissions).
+  - Added `syncMoreMuzeiArtworks()` + live **`muzeiPoolCount`** and **"Load More from Muzei"** button in **Settings → Wallpaper Engine** to batch-populate Backdrops artworks into Muzei's public `content://com.google.android.apps.muzei/artwork` table on demand.
+- [ ] **Owner device review (`v0.9.35` / code `54`):** Verify unsupported icons render as-is under Nothing/Neon/Frosted/Minimalist themes, verify wavy `ProgressStyleBar` on Swiggy/Instamart/Blinkit/Zomato/Charging/Maps live cards, and verify **Load More from Muzei** + **Next Wallpaper** cycling across Backdrops artworks on the tablet.
+
+---
+
+## Build 55 (`v0.9.36` / Build `55`) — Implemented, Verified & Installed on Connected Tablet *(2026-12-28; GitHub Release Pending Actions Run)*
+
+> **Status:** Offline-only patch with zero Room schema changes (Room v8 preserved) and zero new manifest permissions (`INTERNET` and Location absent). `testDebugUnitTest` (**84/84 app tests across 22 suites + 5/5 status-pill tests = 89/89, 0 failures, 0 skipped**, including `resolveDrawerColumns_handlesPhoneTabletPortraitAndTabletLandscape`), `:app:lintVitalRelease`, signed `:app:assembleRelease` (`app/build/outputs/apk/release/BoringLauncher.apk`, **56,035,370 bytes**, SHA-256 `BDBA78DB4226243D70842DCC3C07F270CB9F5E6EEBD37E561F441B3A8C630702`, signer `133fac6d3c608b07d835108a2c1cea7e54033629f7056f7e4ba70caab0867667`), and `aapt2` metadata check passed. Installed in place on connected Android tablet (`Success`, `versionCode=55`, `versionName=0.9.36`); Portrait (`3` columns) and Landscape (`5` columns, centered `1040.dp` container) UI dumps & screenshots verified on device.
+
+- [x] **1. Tablet Landscape App Drawer & Folders Layout Fix (`AppDrawerOverlay.kt`, `DeviceProfileTest.kt`):**
+  - Updated `AppDrawerOverlay`, `OpenedCategoryFolderOverlay`, and `DrawerFoldersView` to recognize `DeviceFormFactor.TABLET_LANDSCAPE` via `formFactor.isTablet` / `formFactor.isLandscape` instead of matching `DeviceFormFactor.TABLET` only (which caused tablet landscape to fall back to phone widths, `16.dp` margins, `4`-column app grids, and `2`-column giant folders).
+  - Fixed Compose modifier ordering on centered drawer content `Column`s (`.fillMaxHeight().widthIn(max = ...).fillMaxWidth()` instead of `.fillMaxSize()...widthIn(...)` which ignored `widthIn(max)`).
+  - Added `resolveDrawerAppColumns(formFactor)` (`8` columns in tablet landscape vs `6` in tablet portrait and `4` on phone) and `resolveDrawerFolderColumns(formFactor, availableWidthDp, availableHeightDp)` (`5` columns at `>= 900dp` width and `4` columns at `>= 660dp` in tablet landscape, `3` on phone landscape `>= 460dp`, while preserving `3` columns in tablet portrait and `2` in phone portrait).
+- [ ] **Deferred / Existing Optional Items:** Notification dots/unread badges, optional Biometric Gate for Hidden Apps, 13 pre-existing full `lintRelease` errors (`WallpaperEngine`, `CameraPillTileService`, `ReferenceClockFaces`), and deprecated Compose/Activity API cleanup.

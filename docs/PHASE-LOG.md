@@ -754,6 +754,27 @@ Files changed across the feature branch
 - `app/src/main/java/com/susobhandash/boringlauncher/data/notifications/ShelfNotificationTracker.kt`
 - `utility/status-pill/build.gradle.kts`
 - `utility/status-pill/src/main/java/com/susobhandash/utilities/capsule/CapsuleContent.kt`
+
+## v0.9.36 Build 55 — Tablet Landscape Drawer & Folders Layout Fix (2026-12-28)
+
+Fixes oversized folder cards and phone-density fallbacks in tablet Landscape (`DeviceFormFactor.TABLET_LANDSCAPE`) across the App Drawer (zero Room schema changes — v8 preserved — and zero new permissions):
+
+- **Tablet-Aware Width & Modifier Order (`AppDrawerOverlay.kt`):** Switches `AppDrawerOverlay` and `OpenedCategoryFolderOverlay` checks from `formFactor == DeviceFormFactor.TABLET` to `formFactor.isTablet` (fixing `1040.dp` max width and `28.dp` horizontal padding in tablet landscape), and places `.widthIn(max = ...)` before `.fillMaxWidth()` on `.fillMaxHeight()` columns so centering caps actually constrain wide windows.
+- **Responsive Drawer & Folder Columns (`resolveDrawerAppColumns`, `resolveDrawerFolderColumns`):** Scales `A–Z`, `Categories`, `Search`, and opened folders to `8` columns in tablet landscape (`6` portrait, `4` phone), and computes folder columns responsively via `BoxWithConstraints` (`5` columns at `>= 900.dp` width / `4` at `>= 660.dp` in tablet landscape, `3` in phone landscape `>= 460.dp`, while preserving `3` in tablet portrait and `2` in phone portrait).
+
+- Signed APK: `app/build/outputs/apk/release/BoringLauncher.apk`, **56,035,370 bytes**, SHA-256 `BDBA78DB4226243D70842DCC3C07F270CB9F5E6EEBD37E561F441B3A8C630702`.
+- Verified: `testDebugUnitTest` (**84/84 app tests across 22 suites + 5/5 status-pill tests = 89/89, 0 failures, 0 skipped**), `:app:lintVitalRelease`, signed `:app:assembleRelease`, and `apksigner verify` (SHA-256 `133fac6d3c608b07d835108a2c1cea7e54033629f7056f7e4ba70caab0867667`) passed.
+- Installed in place on connected Android tablet (`adb install -r`, `Success`, `versionCode=55`, `versionName=0.9.36`) and visually verified in both Landscape (5-column two-row fit) and Portrait (3-column layout preserved).
+
+### Changed files
+
+- `PROJECT.md`
+- `README.md`
+- `app/build.gradle.kts`
+- `app/src/main/java/com/susobhandash/boringlauncher/ui/drawer/AppDrawerOverlay.kt`
+- `app/src/test/java/com/susobhandash/boringlauncher/core/model/DeviceProfileTest.kt`
+- `docs/NEXT-BUILD-CHECKLIST.md`
+- `docs/PHASE-LOG.md`
 - `utility/status-pill/src/main/java/com/susobhandash/utilities/capsule/CapsuleMusic.kt`
 - `utility/status-pill/src/main/java/com/susobhandash/utilities/capsule/CapsuleRuntime.kt`
 - `utility/status-pill/src/main/java/com/susobhandash/utilities/capsule/CapsuleService.kt`
@@ -932,5 +953,52 @@ Adds automatic built-in icon styling (`BuiltinThemeIconStyle`: `DOT_MATRIX`, `MO
 - `app/src/main/java/com/susobhandash/boringlauncher/ui/settings/LauncherSettingsSheet.kt`
 - `app/src/main/java/com/susobhandash/boringlauncher/ui/theme/BoringTheme.kt`
 - `app/src/test/java/com/susobhandash/boringlauncher/ui/widgets/Build51WidgetModelsTest.kt`
+- `docs/NEXT-BUILD-CHECKLIST.md`
+- `docs/PHASE-LOG.md`
+
+## v0.9.35 Build 54 — Icon As-Is Fallback, Wavy Pill Progress & Muzei Pool Loading (2026-12-28)
+
+Fixes two Build 53 follow-ups and expands Muzei/Backdrops wallpaper pool loading (zero Room schema changes — v8 preserved — and zero new permissions):
+
+- **Theme-Adaptive Icons Fallback (`IconPackManager.kt`, `InstalledAppsRepository.kt`, `MonochromeMaskAnalyzer`):** Detects drawables without an explicit `AdaptiveIconDrawable.monochrome` layer whose foreground/legacy bitmap is an opaque box or empty, and renders the original un-tinted icon **as-is** across `DOT_MATRIX`, `NEON_OUTLINE`, `GLASS`, and `MONOCHROME` modes.
+- **Status Pill Wavy Progress Bar (`CapsuleContent.kt`):** Replaces the flat bar in `ProgressStyleBar` with a traveling sine-wave progress track (preserving multi-color `segments`, milestone `points`, `startIcon`/`endIcon`, and `trackerIcon`), upgrades indeterminate mode to `LinearWavyProgressIndicator`, and snaps to a static flat track under **Reduced Effects**.
+- **Muzei / Backdrops Full-Pool Loading (`WallpaperEngine.kt`, `LauncherSettingsSheet.kt`):** Raises `MAX_MUZEI_CANDIDATES` (`48` → `200`), sends Muzei's exported `TaskerActionReceiver` (`FIRE_SETTING`) local IPC broadcast on Muzei advance when `supports_next_artwork == 1`, prioritizes freshly pulled Backdrops artworks, and adds **`muzeiPoolCount`** + **"Load More from Muzei"** in **Settings → Wallpaper Engine**.
+
+- Signed APK: `app/build/outputs/apk/release/BoringLauncher.apk`, **56,035,370 bytes**, SHA-256 `ED97F7DD281EA66ADD4BA6F686FF82BB0786AE505AB40F9DE92575E6542072CA`.
+- Verified: `testDebugUnitTest` (**83/83 app tests across 22 suites + 5/5 status-pill tests = 88/88, 0 failures, 0 skipped**), `:app:lintVitalRelease`, signed `:app:assembleRelease`, and `apksigner verify` (SHA-256 `133fac6d3c608b07d835108a2c1cea7e54033629f7056f7e4ba70caab0867667`) passed.
+- Installed in place on connected Android tablet (`adb install -r`, `Success`, `versionCode=54`, `versionName=0.9.35`, `android.app.role.HOME=com.susobhandash.boringlauncher`) and Pixel 8 `user 0` (`adb install --user 0 -r`, `Success`, `WRITE_SECURE_SETTINGS: granted=true`, `READ_CALENDAR: granted=true`, `android.app.role.HOME=com.susobhandash.boringlauncher`). Owner device review pending.
+
+### Changed files
+
+- `PROJECT.md`
+- `README.md`
+- `app/build.gradle.kts`
+- `app/src/main/java/com/susobhandash/boringlauncher/data/apps/InstalledAppsRepository.kt`
+- `app/src/main/java/com/susobhandash/boringlauncher/data/icons/IconPackManager.kt`
+- `app/src/main/java/com/susobhandash/boringlauncher/data/wallpaper/WallpaperEngine.kt`
+- `app/src/main/java/com/susobhandash/boringlauncher/ui/settings/LauncherSettingsSheet.kt`
+- `app/src/test/java/com/susobhandash/boringlauncher/ui/widgets/Build51WidgetModelsTest.kt`
+- `docs/NEXT-BUILD-CHECKLIST.md`
+- `docs/PHASE-LOG.md`
+- `utility/status-pill/src/main/java/com/susobhandash/utilities/capsule/CapsuleContent.kt`
+
+## v0.9.36 Build 55 — Tablet Landscape Drawer & Folders Layout Fix (2026-12-28)
+
+Fixes oversized folder cards and phone-density fallbacks in tablet Landscape (`DeviceFormFactor.TABLET_LANDSCAPE`) across the App Drawer (zero Room schema changes — v8 preserved — and zero new permissions):
+
+- **Tablet-Aware Width & Modifier Order (`AppDrawerOverlay.kt`):** Switches `AppDrawerOverlay` and `OpenedCategoryFolderOverlay` checks from `formFactor == DeviceFormFactor.TABLET` to `formFactor.isTablet` (fixing `1040.dp` max width and `28.dp` horizontal padding in tablet landscape), and places `.widthIn(max = ...)` before `.fillMaxWidth()` on `.fillMaxHeight()` columns so centering caps actually constrain wide windows.
+- **Responsive Drawer & Folder Columns (`resolveDrawerAppColumns`, `resolveDrawerFolderColumns`):** Scales `A–Z`, `Categories`, `Search`, and opened folders to `8` columns in tablet landscape (`6` portrait, `4` phone), and computes folder columns responsively via `BoxWithConstraints` (`5` columns at `>= 900.dp` width / `4` at `>= 660.dp` in tablet landscape, `3` in phone landscape `>= 460.dp`, while preserving `3` in tablet portrait and `2` in phone portrait).
+
+- Signed APK: `app/build/outputs/apk/release/BoringLauncher.apk`, **56,035,370 bytes**, SHA-256 `BDBA78DB4226243D70842DCC3C07F270CB9F5E6EEBD37E561F441B3A8C630702`.
+- Verified: `testDebugUnitTest` (**84/84 app tests across 22 suites + 5/5 status-pill tests = 89/89, 0 failures, 0 skipped**), `:app:lintVitalRelease`, signed `:app:assembleRelease`, and `apksigner verify` (SHA-256 `133fac6d3c608b07d835108a2c1cea7e54033629f7056f7e4ba70caab0867667`) passed.
+- Installed in place on connected Android tablet (`adb install -r`, `Success`, `versionCode=55`, `versionName=0.9.36`) and visually verified in both Landscape (5-column two-row fit) and Portrait (3-column layout preserved).
+
+### Changed files
+
+- `PROJECT.md`
+- `README.md`
+- `app/build.gradle.kts`
+- `app/src/main/java/com/susobhandash/boringlauncher/ui/drawer/AppDrawerOverlay.kt`
+- `app/src/test/java/com/susobhandash/boringlauncher/core/model/DeviceProfileTest.kt`
 - `docs/NEXT-BUILD-CHECKLIST.md`
 - `docs/PHASE-LOG.md`

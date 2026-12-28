@@ -1,5 +1,7 @@
 package com.susobhandash.boringlauncher.core.model
 
+import com.susobhandash.boringlauncher.ui.drawer.resolveDrawerAppColumns
+import com.susobhandash.boringlauncher.ui.drawer.resolveDrawerFolderColumns
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -40,5 +42,18 @@ class DeviceProfileTest {
     @Test(expected = IllegalArgumentException::class)
     fun gridSpec_rejectsRowsAboveTabletMax() {
         GridSpec(columns = 6, rows = 15, dockCapacity = 8)
+    }
+
+    @Test
+    fun resolveDrawerColumns_handlesPhoneTabletPortraitAndTabletLandscape() {
+        assertEquals(4, resolveDrawerAppColumns(DeviceFormFactor.PHONE))
+        assertEquals(6, resolveDrawerAppColumns(DeviceFormFactor.TABLET))
+        assertEquals(8, resolveDrawerAppColumns(DeviceFormFactor.TABLET_LANDSCAPE))
+
+        assertEquals(2, resolveDrawerFolderColumns(DeviceFormFactor.PHONE, 380f, 700f))
+        assertEquals(3, resolveDrawerFolderColumns(DeviceFormFactor.PHONE, 528f, 260f))
+        assertEquals(3, resolveDrawerFolderColumns(DeviceFormFactor.TABLET, 720f, 920f))
+        assertEquals(5, resolveDrawerFolderColumns(DeviceFormFactor.TABLET_LANDSCAPE, 984f, 506f))
+        assertEquals(4, resolveDrawerFolderColumns(DeviceFormFactor.TABLET_LANDSCAPE, 780f, 480f))
     }
 }

@@ -311,7 +311,8 @@ class InstalledAppsRepository(
                     backgroundColor = config.themedBgColor,
                     foregroundTint = config.themedFgColor,
                     accentColor = config.themedAccentColor,
-                    sizePx = 192
+                    sizePx = 192,
+                    useCustomShape = useCustomShape
                 )
             } else if (useCustomShape) {
                 iconPackManager.renderShapeReadyIconBitmap(

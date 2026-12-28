@@ -135,4 +135,42 @@ class Build51WidgetModelsTest {
         )
         assertNotEquals(base.cacheKeyFor("com.example"), dotMatrix.cacheKeyFor("com.example"))
     }
+
+    @Test
+    fun monochromeMaskAnalyzer_rejectsOpaqueBoxesAndAcceptsSparseSilhouettes() {
+        val size = 48
+        val opaqueBox = IntArray(size * size) { 0xFF224466.toInt() }
+        assertFalse(
+            com.susobhandash.boringlauncher.data.icons.MonochromeMaskAnalyzer.hasUsableSilhouette(
+                pixels = opaqueBox,
+                width = size,
+                height = size,
+                hasExplicitMonochrome = false
+            )
+        )
+
+        val empty = IntArray(size * size) { 0x00000000 }
+        assertFalse(
+            com.susobhandash.boringlauncher.data.icons.MonochromeMaskAnalyzer.hasUsableSilhouette(
+                pixels = empty,
+                width = size,
+                height = size,
+                hasExplicitMonochrome = true
+            )
+        )
+
+        val crossGlyph = IntArray(size * size) { idx ->
+            val x = idx % size
+            val y = idx / size
+            if (x in 20..27 && y in 10..37 || y in 20..27 && x in 10..37) 0xFFFFFFFF.toInt() else 0
+        }
+        assertTrue(
+            com.susobhandash.boringlauncher.data.icons.MonochromeMaskAnalyzer.hasUsableSilhouette(
+                pixels = crossGlyph,
+                width = size,
+                height = size,
+                hasExplicitMonochrome = false
+            )
+        )
+    }
 }

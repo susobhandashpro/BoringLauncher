@@ -313,3 +313,17 @@ Adds **`BuiltinThemeIconStyle`** (`DOT_MATRIX`, `NEON_OUTLINE`, `GLASS`, `MONOCH
 
 - Signed APK: `app/build/outputs/apk/release/BoringLauncher.apk`, **56,002,602 bytes**, SHA-256 `293083CC4B8048345926B27467B05A1203A18414F972472AFFFA9E1F6B44CB31`.
 - `testDebugUnitTest` (**82/82 app tests across 22 suites + 5/5 status-pill tests = 87/87, 0 failures, 0 skipped**), `:app:lintVitalRelease`, and signed `:app:assembleRelease` passed. Installed in place on Pixel 8 `user 0` (`Success`, `versionCode=53`, `versionName=0.9.34`, `WRITE_SECURE_SETTINGS: granted=true`, `READ_CALENDAR: granted=true`); owner device review pending.
+
+## v0.9.35 Build 54 — Icon As-Is Fallback, Wavy Pill Progress & Muzei Pool Loading (2026-12-28)
+
+Adds **`MonochromeMaskAnalyzer`** in `IconPackManager.kt` so icons lacking a usable monochrome/transparent silhouette render **as-is** instead of turning into solid/dot-filled boxes; upgrades **`ProgressStyleBar`** in `CapsuleContent.kt` to an animated **wavy / waveform progress bar** (preserving multi-color `segments`, milestone `points`, `trackerIcon`, and Reduced Effects flat fallback); and raises `MAX_MUZEI_CANDIDATES` (`48` → `200`) with `TaskerActionReceiver` (`FIRE_SETTING`) auto-advance + **"Load More from Muzei"** in **Settings → Wallpaper Engine**. Zero Room schema changes (v8 preserved) or new permissions.
+
+- Signed APK: `app/build/outputs/apk/release/BoringLauncher.apk`, **56,035,370 bytes**, SHA-256 `ED97F7DD281EA66ADD4BA6F686FF82BB0786AE505AB40F9DE92575E6542072CA`.
+- `testDebugUnitTest` (**83/83 app tests across 22 suites + 5/5 status-pill tests = 88/88, 0 failures, 0 skipped**), `:app:lintVitalRelease`, signed `:app:assembleRelease`, and `apksigner verify` passed. Installed in place on connected Android tablet (`Success`, `versionCode=54`, `versionName=0.9.35`, `android.app.role.HOME=com.susobhandash.boringlauncher`) and Pixel 8 `user 0` (`Success`, `WRITE_SECURE_SETTINGS: granted=true`, `READ_CALENDAR: granted=true`); owner device review pending.
+
+## v0.9.36 Build 55 — Tablet Landscape Drawer & Folders Layout Fix (2026-12-28)
+
+Fixes `DeviceFormFactor.TABLET_LANDSCAPE` falling back to phone drawer dimensions (`4` app columns, `2` huge folder columns, `16.dp` padding) and ignored `widthIn(max)` constraints in `AppDrawerOverlay.kt`. Switches drawer/open-folder checks to `formFactor.isTablet`, enforces `.fillMaxHeight().widthIn(max = 1040.dp).fillMaxWidth()` centering on wide screens, uses `8` app columns in tablet landscape (`6` portrait, `4` phone), and computes folder grid columns via `BoxWithConstraints` (`resolveDrawerFolderColumns`: `5` columns at `>= 900.dp` width / `4` at `>= 660.dp` in tablet landscape, keeping `3` in tablet portrait and `2` in phone portrait). Zero Room schema changes (v8 preserved) or new permissions.
+
+- Signed APK: `app/build/outputs/apk/release/BoringLauncher.apk`, **56,035,370 bytes**, SHA-256 `BDBA78DB4226243D70842DCC3C07F270CB9F5E6EEBD37E561F441B3A8C630702`.
+- `testDebugUnitTest` (**84/84 app tests across 22 suites + 5/5 status-pill tests = 89/89, 0 failures, 0 skipped**), `:app:lintVitalRelease`, signed `:app:assembleRelease`, and `apksigner verify` passed. Installed in place on connected Android tablet (`Success`, `versionCode=55`, `versionName=0.9.36`) and verified in Landscape & Portrait.

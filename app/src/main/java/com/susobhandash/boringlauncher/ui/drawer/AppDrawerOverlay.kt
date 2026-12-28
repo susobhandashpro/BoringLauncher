@@ -207,6 +207,32 @@ private data class DrawerCategoryFolder(
     val isPrivateSpace: Boolean = false
 )
 
+internal fun resolveDrawerAppColumns(formFactor: DeviceFormFactor): Int = when (formFactor) {
+    DeviceFormFactor.TABLET_LANDSCAPE -> 8
+    DeviceFormFactor.TABLET -> 6
+    DeviceFormFactor.PHONE -> 4
+}
+
+internal fun resolveDrawerFolderColumns(
+    formFactor: DeviceFormFactor,
+    availableWidthDp: Float,
+    availableHeightDp: Float
+): Int {
+    val isLandscape = formFactor.isLandscape || availableWidthDp > availableHeightDp
+    if (!formFactor.isTablet) {
+        return if (isLandscape && availableWidthDp >= 460f) 3 else 2
+    }
+    if (!isLandscape) {
+        return 3
+    }
+    return when {
+        availableWidthDp >= 900f -> 5
+        availableWidthDp >= 660f -> 4
+        availableWidthDp >= 460f -> 3
+        else -> 2
+    }
+}
+
 /**
  * Refined swipe-up app drawer:
  * - Default A–Z/# view with right-edge vertical index scroller (tap or scrub) and editorial section dividers
@@ -260,7 +286,7 @@ fun AppDrawerOverlay(
     val tokens = BoringThemeTokens.surfaces
     val brushes = rememberSurfaceBrushes(tokens)
     val haptics = rememberBoringHaptics()
-    val columns = if (formFactor == DeviceFormFactor.TABLET) 6 else 4
+    val columns = resolveDrawerAppColumns(formFactor)
     var mode by remember { mutableStateOf(preferredViewMode.toDrawerMode()) }
 
     LaunchedEffect(preferredViewMode) {
@@ -732,10 +758,11 @@ fun AppDrawerOverlay(
             ) {
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .fillMaxHeight()
                     .windowInsetsPadding(bottomClearanceInsets)
-                    .widthIn(max = if (formFactor == DeviceFormFactor.TABLET) 1040.dp else 560.dp)
-                    .padding(horizontal = if (formFactor == DeviceFormFactor.TABLET) 28.dp else 16.dp)
+                    .widthIn(max = if (formFactor.isTablet) 1040.dp else 560.dp)
+                    .fillMaxWidth()
+                    .padding(horizontal = if (formFactor.isTablet) 28.dp else 16.dp)
                     .graphicsLayer { alpha = baseDrawerAlpha }
             ) {
                 DrawerTopHeader(
@@ -1710,8 +1737,8 @@ fun AppDrawerOverlay(
                     sourceBounds = folderCardBounds[displayedOpenFolder.key],
                     targetBounds = drawerContentBounds,
                     bottomInsets = bottomClearanceInsets,
-                    maxContentWidth = if (formFactor == DeviceFormFactor.TABLET) 1040.dp else 560.dp,
-                    horizontalPadding = if (formFactor == DeviceFormFactor.TABLET) 28.dp else 16.dp,
+                    maxContentWidth = if (formFactor.isTablet) 1040.dp else 560.dp,
+                    horizontalPadding = if (formFactor.isTablet) 28.dp else 16.dp,
                     showMenu = showOpenFolderMenu,
                     onToggleMenu = { showOpenFolderMenu = it },
                     onBack = {
@@ -2662,7 +2689,6 @@ private fun DrawerFoldersView(
     val controls = launcherControlColors()
     val haptics = rememberBoringHaptics()
     val isFlat = tokens.style == SurfaceStyle.MATERIAL
-    val folderColumns = if (formFactor == DeviceFormFactor.TABLET) 3 else 2
 
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
@@ -2899,42 +2925,49 @@ private fun DrawerFoldersView(
                 onPullRelease = onPullRelease
             )
         } else {
-            val folderRows = remember(folderGroups, folderColumns) { folderGroups.chunked(folderColumns) }
-            LazyColumn(
-                contentPadding = PaddingValues(top = 4.dp, bottom = 18.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-                modifier = Modifier.fillMaxSize()
-            ) {
-                items(folderRows.size, key = { idx ->
-                    folderRows[idx].joinToString("-") { it.key.toString() }
-                }) { rowIdx ->
-                    val rowFolders = folderRows[rowIdx]
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        rowFolders.forEach { folder ->
-                            DrawerCategoryFolderCard(
-                                folder = folder,
-                                previewGrid = folderPreviewGrid,
-                                directLaunchEnabled = folderPreviewDirectLaunch,
-                                isPrivateSpaceLocked = isPrivateSpaceLocked,
-                                requiresDefaultHomeForPrivateSpace = requiresDefaultHomeForPrivateSpace,
-                                overrides = overrides,
-                                appsRepository = appsRepository,
-                                onClick = { onOpenFolder(folder) },
-                                onLaunchApp = onLaunchApp,
-                                onTogglePrivateSpaceLock = onTogglePrivateSpaceLock,
-                                onRequestDefaultHome = onRequestDefaultHome,
-                                onBoundsChanged = { bounds -> onBoundsChanged(folder.key, bounds) },
-                                onOrganizeApps = { onOpenOrganizer(folder.category?.id) },
-                                onEditCategory = folder.category?.let { cat -> { onEditCategory(cat) } },
-                                onDeleteCategory = folder.category?.let { cat -> { onDeleteCategory(cat) } },
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                        repeat(folderColumns - rowFolders.size) {
-                            Spacer(modifier = Modifier.weight(1f))
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val folderColumns = resolveDrawerFolderColumns(
+                    formFactor = formFactor,
+                    availableWidthDp = maxWidth.value,
+                    availableHeightDp = maxHeight.value
+                )
+                val folderRows = remember(folderGroups, folderColumns) { folderGroups.chunked(folderColumns) }
+                LazyColumn(
+                    contentPadding = PaddingValues(top = 4.dp, bottom = 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    items(folderRows.size, key = { idx ->
+                        folderRows[idx].joinToString("-") { it.key.toString() }
+                    }) { rowIdx ->
+                        val rowFolders = folderRows[rowIdx]
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            rowFolders.forEach { folder ->
+                                DrawerCategoryFolderCard(
+                                    folder = folder,
+                                    previewGrid = folderPreviewGrid,
+                                    directLaunchEnabled = folderPreviewDirectLaunch,
+                                    isPrivateSpaceLocked = isPrivateSpaceLocked,
+                                    requiresDefaultHomeForPrivateSpace = requiresDefaultHomeForPrivateSpace,
+                                    overrides = overrides,
+                                    appsRepository = appsRepository,
+                                    onClick = { onOpenFolder(folder) },
+                                    onLaunchApp = onLaunchApp,
+                                    onTogglePrivateSpaceLock = onTogglePrivateSpaceLock,
+                                    onRequestDefaultHome = onRequestDefaultHome,
+                                    onBoundsChanged = { bounds -> onBoundsChanged(folder.key, bounds) },
+                                    onOrganizeApps = { onOpenOrganizer(folder.category?.id) },
+                                    onEditCategory = folder.category?.let { cat -> { onEditCategory(cat) } },
+                                    onDeleteCategory = folder.category?.let { cat -> { onDeleteCategory(cat) } },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            repeat(folderColumns - rowFolders.size) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
                         }
                     }
                 }
@@ -3551,9 +3584,10 @@ private fun OpenedCategoryFolderOverlay(
     ) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxHeight()
                 .windowInsetsPadding(bottomInsets)
                 .widthIn(max = maxContentWidth)
+                .fillMaxWidth()
                 .padding(horizontal = horizontalPadding)
         ) {
             Spacer(modifier = Modifier.height(10.dp))
