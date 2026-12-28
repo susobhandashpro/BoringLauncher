@@ -1009,26 +1009,26 @@ Fixes a Build 54 regression where **Rotate Wallpaper Now** in Settings and the *
 
 - **Version:** `0.9.38` (`versionCode = 57`)
 - **APK:** `app/build/outputs/apk/release/BoringLauncher.apk` (`56,241,134` bytes, SHA-256 `F9311D3A6542781087725D917FC74A3B97CC27FF037A88B5734AE8F39FF3A66D`)
-- **Verified:** `testDebugUnitTest` (`89/89` app tests across `22` suites + `5/5` status-pill tests = `94/94`, 0 failures, 0 skipped), `:app:lintVitalRelease`, signed `:app:assembleRelease`. Owner phone install and visual acceptance pending.
-- **Files changed:** `app/build.gradle.kts`, `app/src/main/assets/FONTS_OFL.txt`, `app/src/main/res/font/{doto_variable.ttf,space_grotesk_variable.ttf,space_mono_regular.ttf,space_mono_bold.ttf}`, `VisualCustomization.kt`, `IconPackManager.kt`, `AppIconTile.kt`, `BoringTheme.kt`, `BoringSurfaceEffects.kt`, `AestheticPreview.kt`, `ClockWidgetFaces.kt`, `BuiltinWidgets.kt`, `FolderTile.kt`, `HomeShellScreen.kt`, `LauncherSettingsSheet.kt`, `Build51WidgetModelsTest.kt`, `PROJECT.md`, `docs/PHASE-LOG.md`.
+- **Verified:** `testDebugUnitTest` (`89/89` app tests across `22` suites + `5/5` status-pill tests = `94/94`, 0 failures, 0 skipped), `:app:lintVitalRelease`, signed `:app:assembleRelease`. Installed in place on tablet `a1ecb572` (user `0`, superseded by Builds 58–60 due to runtime bitmap crashes).
+- **Files changed:** `app/build.gradle.kts`, `app/src/main/assets/FONTS_OFL.txt`, `app/src/main/res/font/{doto_variable.ttf,space_grotesk_variable.ttf,space_mono_regular.ttf,space_mono_bold.ttf}`, `VisualCustomization.kt`, `IconPackManager.kt`, `AppIconTile.kt`, `BoringTheme.kt`, `BoringSurfaceEffects.kt`, `AestheticPreview.kt`, `ClockWidgetFaces.kt`, `BuiltinWidgets.kt`, `FolderTile.kt`, `HomeShellScreen.kt`, `LauncherSettingsSheet.kt`, `Build51WidgetModelsTest.kt`, `README.md`, `PROJECT.md`, `docs/PHASE-LOG.md`, `docs/NEXT-BUILD-CHECKLIST.md`.
 
 ## v0.9.39 Build 58 — Recycled-Bitmap Crash Fix (2026-12-28)
 
 - **Version:** `0.9.39` (`versionCode = 58`)
 - **APK:** `app/build/outputs/apk/release/BoringLauncher.apk` (`56,241,134` bytes, SHA-256 `8BB1991476A858C4AB77930730E8376CDC8BFDC1A69F8582577D850A882A9D05`)
-- **Verified:** `:app:testDebugUnitTest`, `:app:lintVitalRelease`, signed `:app:assembleRelease`, and in-place tablet install (`a1ecb572`, user `0`, `TotalTime: 397ms`, `PID_AFTER_4S=30868`, zero crashes).
+- **Verified:** `testDebugUnitTest` (`89/89` app tests across `22` suites + `5/5` status-pill tests = `94/94`, 0 failures, 0 skipped), `:app:lintVitalRelease`, signed `:app:assembleRelease`, and in-place tablet install (`a1ecb572`, user `0`, `TotalTime: 397ms`, `PID_AFTER_4S=30868`, zero crashes on launch; superseded by Build 59 for drawer scroll bounds crash).
 - **Files changed:** `app/build.gradle.kts`, `IconPackManager.kt`, `README.md`, `PROJECT.md`, `docs/PHASE-LOG.md`, `docs/NEXT-BUILD-CHECKLIST.md`.
 
 ## v0.9.40 Build 59 — Drawer Scroll `getPixels()` Bounds Fix (2026-12-28)
 
 - **Version:** `0.9.40` (`versionCode = 59`)
 - **APK:** `app/build/outputs/apk/release/BoringLauncher.apk` (`56,241,134` bytes, SHA-256 `ACF56E20EBDBB8134AABDFA1A6B4C82806D9E214A063D65034D41994AC9CDD03`)
-- **Verified:** `:app:testDebugUnitTest`, `:app:lintVitalRelease`, signed `:app:assembleRelease`, and in-place tablet install (`a1ecb572`, user `0`, `PID_AFTER_FULL_SCROLL=32539`, zero crashes).
+- **Verified:** `testDebugUnitTest` (`89/89` app tests across `22` suites + `5/5` status-pill tests = `94/94`, 0 failures, 0 skipped), `:app:lintVitalRelease`, signed `:app:assembleRelease`, and in-place tablet install (`a1ecb572`, user `0`, `TotalTime: 452ms`, repeated full-height drawer scrolls at `2136×3200`, `PID_AFTER_FULL_SCROLL=32539`, zero crashes).
 - **Files changed:** `app/build.gradle.kts`, `IconPackManager.kt`, `README.md`, `PROJECT.md`, `docs/PHASE-LOG.md`, `docs/NEXT-BUILD-CHECKLIST.md`.
 
 ## v0.9.41 Build 60 — Dynamic Wallpaper Icon Color Sync Fix (2026-12-28)
 
 - **Version:** `0.9.41` (`versionCode = 60`)
 - **APK:** `app/build/outputs/apk/release/BoringLauncher.apk` (`56,241,134` bytes, SHA-256 `79DE7E5A1F8680A0FFC24286694773B47779F3251CED24247539FBA89DA9EBAC`)
-- **Verified:** `:app:testDebugUnitTest`, `:app:lintVitalRelease`, signed `:app:assembleRelease`. Installing on tablet `a1ecb572`.
+- **Verified:** `testDebugUnitTest` (`89/89` app tests across `22` suites + `5/5` status-pill tests = `94/94`, 0 failures, 0 skipped), `:app:lintVitalRelease`, signed `:app:assembleRelease`, and in-place tablet install (`a1ecb572`, user `0`, `Success`, `TotalTime: 686ms`, `PID_AFTER_3S=4672`, zero crashes in `com.susobhandash.boringlauncher`). Owner visual & wallpaper-rotation verification pending.
 - **Files changed:** `app/build.gradle.kts`, `BoringTheme.kt`, `README.md`, `PROJECT.md`, `docs/PHASE-LOG.md`, `docs/NEXT-BUILD-CHECKLIST.md`.

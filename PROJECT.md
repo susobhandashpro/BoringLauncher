@@ -347,18 +347,18 @@ Differentiates every built-in `BuiltinThemeIconStyle` (`MATERIAL_TONAL`, `EXPRES
 Removes 7 unsafe `.recycle()` calls on shared `BitmapDrawable` bitmaps returned by `renderOriginalIconAsIs` / `renderShapeReadyIconBitmap` inside `IconPackManager.kt` that crashed with `Canvas: trying to use a recycled bitmap` / `cannot use a recycled source in createBitmap` on Build 57.
 
 - Signed APK: `app/build/outputs/apk/release/BoringLauncher.apk`, **56,241,134 bytes**, SHA-256 `8BB1991476A858C4AB77930730E8376CDC8BFDC1A69F8582577D850A882A9D05`.
-- `:app:testDebugUnitTest`, `:app:lintVitalRelease`, and signed `:app:assembleRelease` passed. Installed in place on connected tablet (`a1ecb572`, user `0`, `Success`, `versionCode=58`, `versionName=0.9.39`) and verified crash-free launch (`TotalTime: 397ms`, `PID_AFTER_4S=30868`, empty crash buffer).
+- `testDebugUnitTest` (**89/89 app tests across 22 suites + 5/5 status-pill tests = 94/94, 0 failures, 0 skipped**), `:app:lintVitalRelease`, and signed `:app:assembleRelease` passed. Installed in place on connected tablet (`a1ecb572`, user `0`, `Success`, `versionCode=58`, `versionName=0.9.39`) and verified crash-free launch (`TotalTime: 397ms`, `PID_AFTER_4S=30868`, empty crash buffer).
 
 ## v0.9.40 Build 59 — Drawer Scroll `getPixels()` Bounds Fix (2026-12-28)
 
 Draws `rawComposite` onto an exact software `ARGB_8888` `96×96` analysis canvas before calling `getPixels()` inside `IconPackManager.extractUnifiedGlyphMask`, preventing `IllegalArgumentException: x + width must be <= bitmap.width()` on legacy `<96×96` or non-square icons when scrolling the drawer, and guards `renderShapeReadyIconBitmap` against `Bitmap.Config.HARDWARE` / non-square sources.
 
 - Signed APK: `app/build/outputs/apk/release/BoringLauncher.apk`, **56,241,134 bytes**, SHA-256 `ACF56E20EBDBB8134AABDFA1A6B4C82806D9E214A063D65034D41994AC9CDD03`.
-- `:app:testDebugUnitTest`, `:app:lintVitalRelease`, and signed `:app:assembleRelease` passed. Installed in place on connected tablet (`a1ecb572`, user `0`, `Success`, `versionCode=59`, `versionName=0.9.40`) and verified crash-free launch + full drawer scroll (`PID_AFTER_FULL_SCROLL=32539`, empty crash buffer).
+- `testDebugUnitTest` (**89/89 app tests across 22 suites + 5/5 status-pill tests = 94/94, 0 failures, 0 skipped**), `:app:lintVitalRelease`, and signed `:app:assembleRelease` passed. Installed in place on connected tablet (`a1ecb572`, user `0`, `Success`, `versionCode=59`, `versionName=0.9.40`) and verified crash-free launch + full drawer scroll (`PID_AFTER_FULL_SCROLL=32539`, empty crash buffer).
 
 ## v0.9.41 Build 60 — Dynamic Wallpaper Icon Color Sync Fix (2026-12-28)
 
 Keys `dynamicLightPalette` and `dynamicPalette` in `BoringTheme.kt` on `(context, configuration, darkTheme, wallpaperAmbientColors, frostedBackdrop)` instead of `remember(context)` alone, and uses `colorScheme.primaryContainer` / `colorScheme.onPrimaryContainer` directly for `SurfaceStyle.MATERIAL` icons so icons and `Bubble Time` never retain the previous wallpaper's palette when widgets update.
 
 - Signed APK: `app/build/outputs/apk/release/BoringLauncher.apk`, **56,241,134 bytes**, SHA-256 `79DE7E5A1F8680A0FFC24286694773B47779F3251CED24247539FBA89DA9EBAC`.
-- `:app:testDebugUnitTest`, `:app:lintVitalRelease`, and signed `:app:assembleRelease` passed. Owner wallpaper-change verification pending.
+- `testDebugUnitTest` (**89/89 app tests across 22 suites + 5/5 status-pill tests = 94/94, 0 failures, 0 skipped**), `:app:lintVitalRelease`, and signed `:app:assembleRelease` passed. Installed in place on connected tablet (`a1ecb572`, user `0`, `Success`, `versionCode=60`, `versionName=0.9.41`, `TotalTime: 686ms`, `PID_AFTER_3S=4672`, zero crashes in `com.susobhandash.boringlauncher`). Owner visual & wallpaper-rotation verification pending.

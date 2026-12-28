@@ -1093,4 +1093,10 @@ Known limitation — System heads-up banners can crowd the Pill highlight.
 
 ## Build 60 (`v0.9.41` / Build `60`) — Dynamic Wallpaper Icon Color Sync Fix *(2026-12-28)*
 
-- [x] **1. Fix Stale Dynamic Icon & `Bubble Time` Colors (`BoringTheme.kt`):** Keyed `dynamicLightPalette`/`dynamicPalette` on `(context, configuration, darkTheme, wallpaperAmbientColors, frostedBackdrop)` instead of `remember(context)`, and pointed `SurfaceStyle.MATERIAL` icons directly at `colorScheme.primaryContainer`/`onPrimaryContainer` so icons always match widgets on wallpaper changes.
+- [x] **1. Fix Stale Dynamic Icon & `Bubble Time` Colors (`BoringTheme.kt`):** Keyed `dynamicLightPalette`/`dynamicPalette` on `(context, configuration, darkTheme, wallpaperAmbientColors, frostedBackdrop)` instead of `remember(context)`, and pointed `SurfaceStyle.MATERIAL` icons directly at `colorScheme.primaryContainer`/`onPrimaryContainer` so icons always match widgets on wallpaper changes. `testDebugUnitTest` (`89/89` app + `5/5` status-pill = `94/94`, `0` failures, `0` skipped), `:app:lintVitalRelease`, signed `:app:assembleRelease`, and tablet `a1ecb572` install (`Success`, `TotalTime: 686ms`, `PID_AFTER_3S=4672`, zero crashes in `com.susobhandash.boringlauncher`) passed.
+- [ ] **Owner device review (`v0.9.41` / code `60`):**
+  - Switch wallpaper (via **Next Wallpaper** and system picker) and confirm **Material**, **Fluid Expressive**, and **`Bubble Time`** colors update immediately alongside widgets.
+  - Scroll full drawer across all 6 aesthetics (**Minimalist**, **Material**, **Fluid Expressive**, **Frosted**, **Neon**, **Nothing**) and verify zero crashes, clear visual separation, and crisp shape-aware rims.
+  - Confirm **Netflix** (full two-tone `N`, not a single slanting line) and badge icons (**Spotify**, **WhatsApp**, etc.) render cleanly on **Nothing**.
+  - Confirm **Doto / Space Grotesk / Space Mono** font picker previews, Nothing auto-pairing, `nothingDotMatrix` on widgets/Dock/Folders/Shelf/Drawer, and **`NDot Matrix`** / **`Glyph Dial`** clock faces.
+  - Optional: trigger the GitHub Actions release build (workflow runs on `v*` tag push or manual `workflow_dispatch`, not plain `main` push).
