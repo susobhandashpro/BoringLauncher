@@ -992,7 +992,7 @@ Fixes a Build 54 regression where **Rotate Wallpaper Now** in Settings and the *
 
 - Signed APK: `app/build/outputs/apk/release/BoringLauncher.apk`, **56,035,370 bytes**, SHA-256 `A3FF0D123FF490995C329AC68CA72262A32DF829584817E89A113F2B5C89B194`.
 - Verified: `testDebugUnitTest` (**86/86 app tests across 22 suites + 5/5 status-pill tests = 91/91, 0 failures, 0 skipped**), `:app:lintVitalRelease`, signed `:app:assembleRelease`, and `apksigner verify` passed.
-- Installed in place on connected Android tablet (`adb install -r`, `Success`, `versionCode=56`, `versionName=0.9.37`).
+- Installed in place on connected Android tablet (`adb install -r`, `Success`, `versionCode=56`, `versionName=0.9.37`), live-tested Next Wallpaper preview-to-apply match, tagged `v0.9.37-build56`, and **confirmed working by the owner (`2026-12-28`)**.
 
 ### Changed files
 
