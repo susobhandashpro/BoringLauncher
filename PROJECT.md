@@ -341,3 +341,10 @@ Differentiates every built-in `BuiltinThemeIconStyle` (`MATERIAL_TONAL`, `EXPRES
 
 - Signed APK: `app/build/outputs/apk/release/BoringLauncher.apk`, **56,241,134 bytes**, SHA-256 `F9311D3A6542781087725D917FC74A3B97CC27FF037A88B5734AE8F39FF3A66D`.
 - `testDebugUnitTest` (**89/89 app tests across 22 suites + 5/5 status-pill tests = 94/94, 0 failures, 0 skipped**), `:app:lintVitalRelease`, and signed `:app:assembleRelease` passed. Owner install/visual verification pending.
+
+## v0.9.39 Build 58 — Recycled-Bitmap Crash Fix (2026-12-28)
+
+Removes 7 unsafe `.recycle()` calls on shared `BitmapDrawable` bitmaps returned by `renderOriginalIconAsIs` / `renderShapeReadyIconBitmap` inside `IconPackManager.kt` that crashed with `Canvas: trying to use a recycled bitmap` / `cannot use a recycled source in createBitmap` on Build 57.
+
+- Signed APK: `app/build/outputs/apk/release/BoringLauncher.apk`, **56,241,134 bytes**, SHA-256 `8BB1991476A858C4AB77930730E8376CDC8BFDC1A69F8582577D850A882A9D05`.
+- `:app:testDebugUnitTest`, `:app:lintVitalRelease`, and signed `:app:assembleRelease` passed. Installed in place on connected tablet (`a1ecb572`, user `0`, `Success`, `versionCode=58`, `versionName=0.9.39`) and verified crash-free launch (`TotalTime: 397ms`, `PID_AFTER_4S=30868`, empty crash buffer).

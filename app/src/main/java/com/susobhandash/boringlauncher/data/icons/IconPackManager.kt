@@ -624,7 +624,6 @@ class IconPackManager(private val context: Context) {
         val pixels = IntArray(sampleSize * sampleSize)
         composite.getPixels(pixels, 0, sampleSize, 0, 0, sampleSize, sampleSize)
         val extracted = IconGlyphExtractor.extractContrastMask(pixels, sampleSize, sampleSize)
-        composite.recycle()
         if (extracted == null) return null
 
         val maskPixels = IntArray(sampleSize * sampleSize)
@@ -678,7 +677,6 @@ class IconPackManager(private val context: Context) {
             color = ColorUtils.setAlphaComponent(backgroundColor, 118)
         }
         canvas.drawRect(0f, 0f, sizePx.toFloat(), sizePx.toFloat(), washPaint)
-        if (raw !== out) raw.recycle()
         return out
     }
 
@@ -779,7 +777,6 @@ class IconPackManager(private val context: Context) {
                 )
             }
         )
-        raw.recycle()
         return out
     }
 
@@ -831,7 +828,6 @@ class IconPackManager(private val context: Context) {
                 colorFilter = ColorMatrixColorFilter(monoMatrix)
             }
         )
-        raw.recycle()
         return out
     }
 
@@ -937,7 +933,6 @@ class IconPackManager(private val context: Context) {
                 canvas.drawCircle(cx, cy, (step * 0.17f).coerceAtLeast(1f), overlayDotPaint)
             }
         }
-        raw.recycle()
         drawNothingAccentDot(canvas, pad, step, count, accentDotColor)
         return out
     }
@@ -1024,7 +1019,6 @@ class IconPackManager(private val context: Context) {
                 xfermode = android.graphics.PorterDuffXfermode(PorterDuff.Mode.SCREEN)
             }
         )
-        raw.recycle()
         return out
     }
 
@@ -1131,7 +1125,6 @@ class IconPackManager(private val context: Context) {
         canvas.drawRect(0f, 0f, sizePx.toFloat(), sizePx.toFloat(), Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = sheenGrad
         })
-        raw.recycle()
         return out
     }
 

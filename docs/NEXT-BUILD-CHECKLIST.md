@@ -1076,3 +1076,9 @@ Known limitation — System heads-up banners can crowd the Pill highlight.
   - Bundled `doto_variable.ttf` (`ROND=100`), `space_grotesk_variable.ttf`, `space_mono_regular.ttf`, and `space_mono_bold.ttf` (SIL OFL 1.1), exposed `FontFamilyPreset.DOT_MATRIX`, `SPACE_GROTESK`, and `SPACE_MONO` in Settings, and auto-paired them on `SurfaceStyle.NOTHING` when font preset is `Default`.
   - Deepened Nothing dark OLED void (`#000000`/`#0B0B0D`) and warm chalk (`#ECEBE6`/`#F6F5F0`), strengthened `nothingDotMatrix` texture across widgets, Quick Actions, Dock, Folders, Shelf, Drawer, and Settings previews, and added **`NDot Matrix`** (`NDOT_DIGITAL`) and **`Glyph Dial`** (`NDOT_DIAL`) clocks.
 - [ ] **Owner device review (`v0.9.38` / code `57`):** Install and verify icon separation across all 6 aesthetics, Netflix and other two-tone/badge icons on Nothing, Frosted glass sheen/grain, Nothing typography pairing, and `NDot Matrix` / `Glyph Dial` clocks.
+
+---
+
+## Build 58 (`v0.9.39` / Build `58`) — Crash Fix Installed & Verified on Tablet *(2026-12-28)*
+
+- [x] **1. Fix Recycled `BitmapDrawable` Crash (`IconPackManager.kt`):** Removed 7 unsafe `.recycle()` calls on bitmaps returned by `renderOriginalIconAsIs` / `renderShapeReadyIconBitmap` (which share `BitmapDrawable.bitmap` directly). Installed in place on tablet `a1ecb572` (`Success`, `TotalTime: 397ms`, `PID_AFTER_4S=30868`, zero crashes in `logcat -b crash`).
