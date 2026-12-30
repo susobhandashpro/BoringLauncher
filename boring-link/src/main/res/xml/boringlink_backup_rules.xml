@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <exclude domain="file" path="boring_link_identity.p12" />
+    <exclude domain="file" path="boring_link_peers.json" />
+    <exclude domain="file" path="boring_link_transfers.json" />
+    <exclude domain="file" path="datastore/boring_link_prefs.preferences_pb" />
+</full-backup-content>

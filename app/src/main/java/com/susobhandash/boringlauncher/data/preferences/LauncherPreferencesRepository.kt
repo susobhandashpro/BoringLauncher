@@ -111,7 +111,8 @@ data class LauncherPreferences(
     val autoMinimalPausedSignature: String? = null,
     val hasAppLockPin: Boolean = false,
     val accessibilityAutoPauseEnabled: Boolean = true,
-    val accessibilityAutoPausePackages: Set<String> = emptySet()
+    val accessibilityAutoPausePackages: Set<String> = emptySet(),
+    val boringLinkSyncEnabled: Boolean = false
 ) {
     fun gridFor(formFactor: DeviceFormFactor): GridSpec = when (formFactor) {
         DeviceFormFactor.PHONE -> phoneGrid
@@ -296,7 +297,8 @@ class LauncherPreferencesRepository(private val context: Context) {
                 ?.map { it.trim() }
                 ?.filter { it.isNotEmpty() }
                 ?.toSet()
-                ?: emptySet()
+                ?: emptySet(),
+            boringLinkSyncEnabled = prefs[KEY_BORING_LINK_SYNC_ENABLED] ?: false
         )
     }
 
@@ -328,6 +330,12 @@ class LauncherPreferencesRepository(private val context: Context) {
     suspend fun setAccessibilityAutoPauseEnabled(enabled: Boolean) {
         context.launcherDataStore.edit { prefs ->
             prefs[KEY_ACCESSIBILITY_AUTO_PAUSE_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setBoringLinkSyncEnabled(enabled: Boolean) {
+        context.launcherDataStore.edit { prefs ->
+            prefs[KEY_BORING_LINK_SYNC_ENABLED] = enabled
         }
     }
 
@@ -962,10 +970,14 @@ class LauncherPreferencesRepository(private val context: Context) {
         context.launcherDataStore.edit { prefs ->
             val existingPinHash = prefs[KEY_APP_LOCK_PIN_HASH]
             val existingPinSalt = prefs[KEY_APP_LOCK_PIN_SALT]
+            val existingBoringLinkSync = prefs[KEY_BORING_LINK_SYNC_ENABLED]
             prefs.clear()
             if (!existingPinHash.isNullOrBlank() && !existingPinSalt.isNullOrBlank()) {
                 prefs[KEY_APP_LOCK_PIN_HASH] = existingPinHash
                 prefs[KEY_APP_LOCK_PIN_SALT] = existingPinSalt
+            }
+            if (existingBoringLinkSync != null) {
+                prefs[KEY_BORING_LINK_SYNC_ENABLED] = existingBoringLinkSync
             }
             prefs[KEY_REDUCED_EFFECTS] = restored.reducedEffects
             prefs[KEY_COMPACT_DRAWER_LABELS] = restored.compactDrawerLabels
@@ -1151,5 +1163,6 @@ class LauncherPreferencesRepository(private val context: Context) {
         private val KEY_AUTO_MINIMAL_PAUSED_SIG = stringPreferencesKey("auto_minimal_paused_sig")
         private val KEY_ACCESSIBILITY_AUTO_PAUSE_ENABLED = booleanPreferencesKey("accessibility_auto_pause_enabled")
         private val KEY_ACCESSIBILITY_AUTO_PAUSE_PACKAGES = stringPreferencesKey("accessibility_auto_pause_packages")
+        private val KEY_BORING_LINK_SYNC_ENABLED = booleanPreferencesKey("boring_link_sync_enabled")
     }
 }

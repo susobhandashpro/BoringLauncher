@@ -435,6 +435,7 @@ fun HomeShellScreen(
     onClearAppLockPin: suspend () -> Unit,
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
+    onSetBoringLinkSyncEnabled: (Boolean) -> Unit = {},
     openSettingsFromEntry: Boolean = false,
     onSettingsEntryClosed: () -> Unit = {}
 ) {
@@ -2370,6 +2371,7 @@ fun HomeShellScreen(
                 onClearAppLockPin = onClearAppLockPin,
                 onExportBackup = onExportBackup,
                 onImportBackup = onImportBackup,
+                onSetBoringLinkSyncEnabled = onSetBoringLinkSyncEnabled,
                 onDismiss = { closeSettings() }
             )
         }

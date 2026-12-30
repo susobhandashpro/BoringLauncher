@@ -138,20 +138,20 @@ jobs:
         if: steps.version.outputs.run_tests == 'true'
         run: ./gradlew testDebugUnitTest --no-daemon --console=plain
 
-      - name: Build Debug APK
+      - name: Build Debug APKs
         if: steps.version.outputs.variant == 'debug' || steps.version.outputs.variant == 'both'
-        run: ./gradlew :app:assembleDebug --no-daemon --console=plain
+        run: ./gradlew :app:assembleDebug :boring-link:assembleDebug --no-daemon --console=plain
 
-      - name: Run Release lint & assemble Release APK
+      - name: Run Release lint & assemble Release APKs
         if: steps.version.outputs.variant == 'release' || steps.version.outputs.variant == 'both'
         env:
           ANDROID_KEYSTORE_PATH: ${{ steps.signing.outputs.keystore_path }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: ./gradlew :app:lintVitalRelease :app:assembleRelease --no-daemon --console=plain
+        run: ./gradlew :app:lintVitalRelease :app:assembleRelease :boring-link:lintVitalRelease :boring-link:assembleRelease --no-daemon --console=plain
 
-      - name: Verify APK metadata, offline privacy & signature
+      - name: Verify APK metadata, privacy & signature
         id: verify
         run: |
           BUILD_TOOLS_DIR="$ANDROID_HOME/build-tools/37.0.0"
@@ -159,10 +159,10 @@ jobs:
             BUILD_TOOLS_DIR=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n1)
           fi
 
-          verify_apk() {
+          verify_launcher_apk() {
             local apk_path="$1"
             local expect_signed="$2"
-            echo "Verifying $apk_path"
+            echo "Verifying BoringLauncher $apk_path"
             local badging
             badging=$("$BUILD_TOOLS_DIR/aapt2" dump badging "$apk_path")
             echo "$badging" | grep -E "package:|native-code:"
@@ -175,13 +175,38 @@ jobs:
             fi
           }
 
+          verify_link_apk() {
+            local apk_path="$1"
+            local expect_signed="$2"
+            echo "Verifying BoringLink $apk_path"
+            local badging
+            badging=$("$BUILD_TOOLS_DIR/aapt2" dump badging "$apk_path")
+            echo "$badging" | grep -E "package:|native-code:"
+            if echo "$badging" | grep -qE "android\.permission\.ACCESS_FINE_LOCATION|android\.permission\.ACCESS_COARSE_LOCATION|android\.permission\.ACCESS_BACKGROUND_LOCATION"; then
+              echo "::error::Forbidden location permission detected in $apk_path"
+              exit 1
+            fi
+            if [ "$expect_signed" = "true" ]; then
+              "$BUILD_TOOLS_DIR/apksigner" verify --print-certs "$apk_path"
+            fi
+          }
+
           if [ -f app/build/outputs/apk/release/BoringLauncher.apk ]; then
-            verify_apk "app/build/outputs/apk/release/BoringLauncher.apk" "true"
+            verify_launcher_apk "app/build/outputs/apk/release/BoringLauncher.apk" "true"
           elif [ -f app/build/outputs/apk/release/BoringLauncher-unsigned.apk ]; then
-            verify_apk "app/build/outputs/apk/release/BoringLauncher-unsigned.apk" "false"
+            verify_launcher_apk "app/build/outputs/apk/release/BoringLauncher-unsigned.apk" "false"
           fi
           if [ -f app/build/outputs/apk/debug/app-debug.apk ]; then
-            verify_apk "app/build/outputs/apk/debug/app-debug.apk" "false"
+            verify_launcher_apk "app/build/outputs/apk/debug/app-debug.apk" "false"
+          fi
+
+          if [ -f boring-link/build/outputs/apk/release/BoringLink.apk ]; then
+            verify_link_apk "boring-link/build/outputs/apk/release/BoringLink.apk" "true"
+          elif [ -f boring-link/build/outputs/apk/release/BoringLink-unsigned.apk ]; then
+            verify_link_apk "boring-link/build/outputs/apk/release/BoringLink-unsigned.apk" "false"
+          fi
+          if [ -f boring-link/build/outputs/apk/debug/boring-link-debug.apk ]; then
+            verify_link_apk "boring-link/build/outputs/apk/debug/boring-link-debug.apk" "false"
           fi
 
       - name: Package & checksum APKs
@@ -209,6 +234,21 @@ jobs:
             OUT_DBG="dist/BoringLauncher-${{ steps.version.outputs.tag }}-debug.apk"
             cp app/build/outputs/apk/debug/app-debug.apk "$OUT_DBG"
             sha256sum "$OUT_DBG" > "${OUT_DBG}.sha256"
+          fi
+
+          if [ -f boring-link/build/outputs/apk/release/BoringLink.apk ]; then
+            LINK_OUT="dist/BoringLink-${{ steps.version.outputs.tag }}-release.apk"
+            cp boring-link/build/outputs/apk/release/BoringLink.apk "$LINK_OUT"
+            sha256sum "$LINK_OUT" > "${LINK_OUT}.sha256"
+          elif [ -f boring-link/build/outputs/apk/release/BoringLink-unsigned.apk ]; then
+            LINK_OUT="dist/BoringLink-${{ steps.version.outputs.tag }}-release-unsigned.apk"
+            cp boring-link/build/outputs/apk/release/BoringLink-unsigned.apk "$LINK_OUT"
+            sha256sum "$LINK_OUT" > "${LINK_OUT}.sha256"
+          fi
+          if [ -f boring-link/build/outputs/apk/debug/boring-link-debug.apk ]; then
+            LINK_DBG="dist/BoringLink-${{ steps.version.outputs.tag }}-debug.apk"
+            cp boring-link/build/outputs/apk/debug/boring-link-debug.apk "$LINK_DBG"
+            sha256sum "$LINK_DBG" > "${LINK_DBG}.sha256"
           fi
           ls -lh dist/
 

@@ -6,6 +6,7 @@
 .DS_Store
 /build/
 /app/build/
+/boring-link/build/
 /utility/**/build/
 /app/schemas/
 captures/

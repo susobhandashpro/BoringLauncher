@@ -1106,3 +1106,46 @@ Known limitation — System heads-up banners can crowd the Pill highlight.
 - [x] **1. Bold `13×13` Dark-Puck White/Grey LED Icons (`IconPackManager.kt`, `AppIconTile.kt`, `BoringTheme.kt`):** Matte obsidian/graphite puck in both dark & light modes, opaque `#2B2B33` recessed dot grid, two-tone `#FFFFFF` + `#8C8E96` circular LED dots, monochrome LED halftone fallback for unsupported/photo icons, `0.95.dp` rim, and grid-snapped `#D71921` dot.
 - [x] **2. Expanded `Doto` Typography & Signature Nothing Red `#D71921` Accents (`BoringTheme.kt`, `BoringSurfaceEffects.kt`, `BuiltinWidgets.kt`, `HomeShellScreen.kt`):** Bolder `Doto` variable weights (`600–900`, `ROND=100`) applied to `displayLarge..titleSmall` + `labelLarge`, stronger `nothingDotMatrix` texture (`0.145f` dark / `0.115f` light), `5.dp` `#D71921` hardware LED dot on solid `ThemeWidgetSurface` widgets, `#D71921` active Home page indicator, active Quick Actions toggle, Search icon, and `slotOutline`.
 - [x] **Owner confirmed (`2026-12-28`):** Nothing expanded **`Doto`** typography, `13×13` dark-puck white/grey LED icon color contrast & `#D71921` accents, and synced Google Calendar events all working on Pixel 8 (`v0.9.42` / code `61`).
+
+---
+
+## BoringLink Companion App — Phase 1 Implemented & Release-Signed *(2026-12-29; On-Device Owner Testing Pending)*
+
+> **Status:** Phase 1 implemented, tested, release-linted, and assembled as dual signed Release APKs. Distribution is **GitHub Releases only** (never Google Play). **`BoringLauncher.apk` remains 100% offline with zero `INTERNET` or location permissions** (`aapt2 dump badging` verified; `.github/workflows/release.yml` dual-APK CI gate updated). No Git commit/push or ADB install performed.
+
+### Locked Decisions
+- [x] **Companion APK split inside the same repo** (`:utility:link-contract` + `:boring-link` alongside `:app`):
+  - `BoringLauncher.apk` (`com.susobhandash.boringlauncher`, `v0.9.42` / code `61`, **56,306,774 bytes**, SHA-256 `0C34A790DBA93CA6D8A82D4E1801EAC92ECCAF6DC0F8CF170D784A8CA6FB5E62`) keeps zero `INTERNET`, network, or location permissions.
+  - `BoringLink.apk` (`com.susobhandash.boringlink`, `v0.1.1` / code `2`, **59,726,900 bytes**, SHA-256 `42259C940986F790F97DE49E359E333B360D089F996E1730722A9F4AEE965547`) is an opt-in sibling APK owning LAN/Tailscale sockets, mDNS discovery, TLS pairing, manual clipboard Quick Settings tile, share sheet target, and launcher backup sync client.
+  - Both APKs verified signed with matching release certificate (`133fac6d3c608b07d835108a2c1cea7e54033629f7056f7e4ba70caab0867667`).
+- [x] **Verification passed:** `testDebugUnitTest` (`89/89` `:app` across 22 suites + `5/5` `:utility:status-pill` + `5/5` `:utility:link-contract` across 2 suites + `4/4` `:boring-link` across 3 suites = **103/103 tests, 0 failures, 0 skipped**), `:app:lintVitalRelease`, `:boring-link:lintVitalRelease`, `:app:assembleRelease`, and `:boring-link:assembleRelease`.
+- [x] **Connectivity & Timeout Fix (`v0.1.1` / code `2`, verified on Pixel 8):** Excluded cellular carrier interfaces (`rmnet`/`clat`) from `LocalAddressResolver`, wrapped client TLS socket connect in a cancellable 4s raw-socket timeout before Conscrypt `createSocket`, added live phase status + enabled **Cancel** / **Scan Again** controls in `PairRemoteDeviceDialog`, and added pre-flight no-Wi-Fi guidance.
+
+### Completed Phase 1
+- [x] **Phase 1 — Frictionless MVP (zero Shizuku, zero scary permissions):**
+  - Scaffolded `:utility:link-contract` (`LinkContract`, `MiniJson`, `LinkModels`, `LinkNetworkPolicy`), `:boring-link`, `settings.gradle.kts`, `gradle/libs.versions.toml`, and dual-APK CI checks in `.github/workflows/release.yml`
+  - 3-screen onboarding (`OnboardingScreen`: Device Name → QR Pair → Optional Checklist)
+  - ECDSA P-256 PKCS#12 identity (`LinkIdentityStore`) + mutual-pinned TLS 1.3 (`PinnedTlsFactory`, `LinkTlsServer`, `LinkTlsClient`) + `LinkNetworkPolicy` (`LAN Only` default ON, opt-in Tailscale/WireGuard remote peers)
+  - `NsdManager` mDNS discovery (`_boringlink._tcp.`) + saved peer addresses + persistent `LinkForegroundService`
+  - Online/offline status & live battery level / charging sync (`BatteryMonitor`)
+  - Send text / link ("Open on tablet") + file/photo drop (`ShareToDeviceActivity`, `IncomingMediaSaver` saving to `Downloads/BoringLink` via scoped `MediaStore.Downloads`)
+  - Manual clipboard push/pull (`ClipboardTileService`, `ClipboardDispatchActivity`, notification Copy/Open actions)
+  - Thin signature-verified BoringLauncher sync bridge (`BoringLinkSyncProvider` in `app/data/link/`, `LauncherPreferences.boringLinkSyncEnabled`, Backup & Restore toggle in `LauncherSettingsSheet`, and `LauncherSyncClient` + confirmation dialog in `:boring-link`)
+- [x] **Owner device check (`2026-12-29`):** Installed matching `BoringLauncher` `v0.9.42` (`code 61`) + `BoringLink` `v0.1.1` (`code 2`) on Pixel 6a (`user 0`) and Pixel 8 (`user 0`); **owner confirmed pairing setup and clipboard sharing working**.
+- [x] **Phase 2 — Opt-in Daily Integration (`v0.2.0` / code `3`, 2026-12-29):**
+  - Notification mirroring / dismiss / inline reply (`LinkNotificationListener` + explicit `PendingIntent.getService` actions, loop suppression, per-app exclude picker, `Mirrored Notifications` section in **Activity** tab)
+  - DND state sync (`DndSyncMonitor` with 2.5s echo-loop guard, `DND_STATE` / `DND_SET`, peer DND status badge & toggle chip on **Devices** tab)
+  - Opt-in Call & SMS/OTP forwarding (`CallAndSmsMonitor` with debounced ringing, `LinkNotificationPolicy.extractOtpCandidate`, 1-tap `Copy OTP` action button, optional `READ_CONTACTS` name lookup, all off by default)
+  - Direct OEM battery/autostart keep-alive helpers (`openOemAutostartOrBatteryHelper` + `App Info` shortcut)
+  - **Verified (`v0.2.0`):** `108/108` JVM unit tests passing across all 4 modules (`89` `:app` + `5` `:utility:status-pill` + `8` `:utility:link-contract` + `6` `:boring-link`), `:app:lintVitalRelease`, `:boring-link:lintVitalRelease`, signed APKs (`BoringLauncher.apk` `56,306,774` bytes SHA-256 `DEB8E9865B0F54366F408A578BF8FBA3BA7BF25967954251FB3950B4658AC529` with zero `INTERNET`/location/SMS/Call/Contacts; `BoringLink.apk` `59,875,092` bytes SHA-256 `0AE94CFE9AAA07E0F246B65974DBB6D7D54945F70C2F42E12FD7073EEEAD774F`), installed both `BoringLauncher` `v0.9.42` (`code 61`) and `BoringLink` `v0.2.0` (`code 3`) in place on Pixel 6a & Pixel 8 (`user 0`, `Success`).
+- [ ] **Owner Phase 1 & 2 phone checks:** File drop (`Downloads/BoringLink`), link share/open, opt-in BoringLauncher layout push/pull sync, notification mirror/reply/dismiss, DND sync, Call & SMS/OTP forwarding, and tablet install (OnePlus Pad Go / Xiaomi tablet).
+- [ ] **Phase 3 — Zero-Disk SMS/OTP & Optional Power User Mode (Shizuku — Strictly Opt-In):**
+  - [ ] **First Change — Zero-disk-storage for SMS / OTP alerts (`SMS_ALERT`):** Do not call `store.recordTransfer(...)` for incoming SMS/OTP messages so SMS content and OTP codes are never persisted to `boring_link_transfers.json`; keep `SMS_ALERT` notification/RAM-only with 1-tap `Copy OTP` on the alert, scrub any legacy `TransferKind.SMS` records from `boring_link_transfers.json` on load, and add unit tests + update `PERMISSIONS.md`.
+  - Bind `moe.shizuku` API only when installed and explicitly enabled under **Settings → Enhanced Mode (Shizuku)** (Core Mode remains 100% Shizuku-free).
+  - Automatic background clipboard sync (`CLIPBOARD_PUSH` with debounce, app exclusions, and strict `ClipDescription.EXTRA_IS_SENSITIVE` refusal for password managers/OTPs).
+  - Graceful reboot fallback: silently revert to the manual **Send Clipboard** QS tile with a calm *"Shizuku stopped — tap to resume"* status card if Shizuku stops after reboot.
+  - Optional 1-tap permission grant helper via Shizuku (no USB PC needed).
+- [ ] **Future Backlog / Release Readiness (Post-Phase 3 Candidates):**
+  - Remote media control handoff (`Play/Pause/Next` across paired devices) and experimental hotspot/tethering prompt helper.
+  - Multi-tablet soak check (**OnePlus Pad Go / OxygenOS**, **Xiaomi tablet / HyperOS**) for OEM keep-alive reliability.
+  - Public GitHub release housekeeping: add open-source `LICENSE`, verify GitHub Actions `KEYSTORE_*` secrets, and tag dual-APK release (`BoringLauncher` + `BoringLink`).

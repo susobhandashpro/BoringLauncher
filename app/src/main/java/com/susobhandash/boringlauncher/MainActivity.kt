@@ -968,7 +968,10 @@ class MainActivity : ComponentActivity() {
                         onSetAppLockPin = { newPin -> preferencesRepository.setAppLockPin(newPin) },
                         onClearAppLockPin = { preferencesRepository.clearAppLockPin() },
                         onExportBackup = { launchExportBackup() },
-                        onImportBackup = { launchImportBackup() }
+                        onImportBackup = { launchImportBackup() },
+                        onSetBoringLinkSyncEnabled = { enabled ->
+                            scope.launch { preferencesRepository.setBoringLinkSyncEnabled(enabled) }
+                        }
                     )
 
                     pendingRestoreUri?.let { uri ->

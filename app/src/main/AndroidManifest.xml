@@ -20,7 +20,12 @@
         tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="com.google.android.apps.muzei.api.ACCESS_PROVIDER" />
 
+    <permission
+        android:name="com.susobhandash.boringlauncher.permission.LINK_SYNC"
+        android:protectionLevel="signature" />
+
     <queries>
+        <package android:name="com.susobhandash.boringlink" />
         <package android:name="net.nurik.roman.muzei" />
         <package android:name="ginlemon.iconpackstudio" />
         <package android:name="ginlemon.iconpackstudio.exported" />
@@ -244,6 +249,12 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+
+        <provider
+            android:name=".data.link.BoringLinkSyncProvider"
+            android:authorities="com.susobhandash.boringlauncher.link"
+            android:exported="true"
+            tools:ignore="ExportedContentProvider" />
     </application>
 
 </manifest>

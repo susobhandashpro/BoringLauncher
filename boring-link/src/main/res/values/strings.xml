@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">BoringLink</string>
+    <string name="share_label">Send via BoringLink</string>
+    <string name="qs_clipboard_label">Send Clipboard</string>
+    <string name="notif_listener_label">BoringLink Notification Bridge</string>
+</resources>

@@ -20,6 +20,7 @@ A **100% offline, privacy-focused Android 14+ (API 34+) launcher** built in Kotl
 - **Previous Build** — v0.9.31 (Build 50) removes extra 3rd-party widget host padding, fixes blank-after-transparent toggle + adds optional Themed Background for transparent 3rd-party widgets, turns off Status Pill overlays from the Camera Pill QS tile + adds Finance App Readiness diagnostics, adds separate tablet Portrait/Landscape grids & layouts with reflow, and adds saved orientation-scoped Layout Profiles.
 - **Main** — v0.9.30 (Build 49) adds Control Grid, Volume Dial and Ringer. Home folders align with widgets, folder editing stays rectangular, stack dots float over content and Shelf widget titles match the other headings.
 - **Status Pill** — Build 48 joined main in 493d4f0 with dual activities, contextual controls and motion refinements.
+- **BoringLink Companion App (Phase 1 & Phase 2, `v0.2.0`)** — Optional sibling APK (`:boring-link`, `com.susobhandash.boringlink`) in this repo for local Wi-Fi / Tailscale QR pairing, battery status, clipboard/link/file handoff, opt-in notifications/DND/Call & SMS-OTP alerts, and opt-in BoringLauncher layout sync — while keeping **`BoringLauncher.apk` strictly 100% offline with zero `INTERNET` permission**. See [docs/boringlink/README.md](./docs/boringlink/README.md).
 - **Privacy Stance:** Zero `INTERNET` permission, zero analytics/telemetry, zero location permissions.
 
 > Live handoff, tech stack details, and backlog: [PROJECT.md](./PROJECT.md) · [NEXT-BUILD-CHECKLIST.md](./docs/NEXT-BUILD-CHECKLIST.md) · [PHASE-LOG.md](./docs/PHASE-LOG.md)
@@ -259,7 +260,7 @@ To run signed Release builds in GitHub Actions (either on-demand via **Actions �
 - `KEY_ALIAS`: Release key alias
 - `KEY_PASSWORD`: Release key password
 
-The workflow uses **JDK 21** + **Android SDK 37**, runs `testDebugUnitTest` + `:app:lintVitalRelease` + `:app:assembleRelease`, verifies zero `INTERNET`/location permissions via `aapt2` and validates the V2/V3 signature via `apksigner`, and attaches the standalone `.apk` + `.sha256` directly to a published **GitHub Release** on the repository's **Releases** page (as well as uploading an Actions artifact).
+The workflow uses **JDK 21** + **Android SDK 37**, runs `testDebugUnitTest` + `:app:lintVitalRelease` + `:app:assembleRelease` (plus `:boring-link:lintVitalRelease` + `:boring-link:assembleRelease`), verifies zero `INTERNET`/location permissions on `BoringLauncher.apk` (and zero location permissions on `BoringLink.apk`) via `aapt2` and validates V2/V3 signatures via `apksigner`, and attaches both `.apk` files + `.sha256` checksums directly to a published **GitHub Release** on the repository's **Releases** page (as well as uploading an Actions artifact).
 
 ### Step 6: Install on Your Phone
 - **Via USB (`adb`):** Enable **Developer Options → USB Debugging** on your Android phone, verify `adb devices`, and run:
@@ -281,6 +282,7 @@ The workflow uses **JDK 21** + **Android SDK 37**, runs `testDebugUnitTest` + `:
 - [docs/ROADMAP.md](./docs/ROADMAP.md) — Original phased build strategy
 - [docs/NEXT-BUILD-CHECKLIST.md](./docs/NEXT-BUILD-CHECKLIST.md) — Active backlog & build specs
 - [docs/PHASE-LOG.md](./docs/PHASE-LOG.md) — Detailed build-by-build engineering & verification log
+- [docs/boringlink/README.md](./docs/boringlink/README.md) — Optional **BoringLink** companion app setup, permissions audit, OEM battery guide & protocol
 
 ---
 

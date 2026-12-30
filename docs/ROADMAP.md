@@ -137,3 +137,19 @@ Merged owner-approved Frosted branch `fix/stable-frosted-material` into `main` w
 Implementation complete on `feat/launcher-polish-settings` from the accepted NP08 patch; signed Release review APK assembled; package identity/signature/four ABIs/no added permissions verified. Covers responsive builtin widgets, coherent feedback, inline wallpaper status, favourites/Previous, gesture continuity and a dedicated full-screen settings route/app icon. Existing themes and NP08 glass retained. Installation and all testing/runtime acceptance are deferred; no commit, push, main merge or publication requested. Main and the installed phone package are unchanged. See [NEXT-BUILD-CHECKLIST.md](NEXT-BUILD-CHECKLIST.md) for implementation details and pending scenarios; [PHASE-LOG.md](PHASE-LOG.md) will hold the final package identity.
 
 Final Build17 APK: `.artifacts/np01-07-polish/BoringLauncher-v0.7.0-build17-review.apk`; 54148878 bytes; SHA256 `7D6ACF9D118EDE651853C04EDA409C04C139632AC088461F95FA087C5A19BE90`. Installation/testing deferred. Detailed package evidence: [PHASE-LOG.md](PHASE-LOG.md).
+
+---
+
+## BoringLink Companion App Roadmap (`:utility:link-contract` + `:boring-link`)
+
+**Architecture Rule:** `BoringLauncher.apk` remains strictly offline (zero `INTERNET`, SMS, Call Log, Contacts, or Location permissions). Multi-device networking lives solely in the companion APK `BoringLink.apk` signed with the same release key for signature-protected local IPC ([docs/boringlink/README.md](./boringlink/README.md)).
+
+- **Phase 1 — Frictionless MVP ✅ (`v0.1.0`–`v0.1.1`, 2026-12-29):**
+  - QR / paste pairing (`NsdManager` mDNS + saved Tailscale/WireGuard peers), mutual-pinned TLS 1.3, `LinkNetworkPolicy` (`LAN_ONLY` default + opt-in `LAN_AND_PRIVATE_VPN`, cellular `rmnet`/`clat` exclusion), battery status, Share sheet links/text/files (`Downloads/BoringLink`), manual **Send Clipboard** Quick Settings tile, and opt-in BoringLauncher JSON backup/restore sync via `BoringLinkSyncProvider`.
+- **Phase 2 — Opt-In Daily Integration ✅ (`v0.2.0`, 2026-12-29):**
+  - Opt-in notification mirroring / remote dismiss / inline reply (`LinkNotificationListener` + per-app exclude list + **Mirrored Notifications** feed), Do Not Disturb sync (`DndSyncMonitor` with 2.5s echo-loop suppression + peer DND chip), opt-in Call & SMS/OTP forwarding (`CallAndSmsMonitor` + `Copy OTP` + optional `READ_CONTACTS` names), and direct OEM keep-alive battery/autostart helpers.
+- **Phase 3 — Zero-Disk SMS/OTP & Optional Power User Mode (Shizuku — Planned):**
+  - **First change:** Zero-disk-storage for incoming SMS / OTP alerts (`SMS_ALERT`) — stop writing SMS bodies or OTP codes to `boring_link_transfers.json`, keep alerts notification/RAM-only with 1-tap `Copy OTP`, and scrub legacy `TransferKind.SMS` entries on upgrade.
+  - Opt-in **Enhanced Mode (Shizuku)** under *Settings → Advanced* for automatic background clipboard sync (ignoring `ClipDescription.EXTRA_IS_SENSITIVE`, debounced, per-app exclusions), graceful fallback to the manual Quick Settings tile when Shizuku stops after reboot, and optional 1-tap Shizuku permission grant helper.
+- **Future Backlog (Post-Phase 3 Candidates):**
+  - Remote media playback control across paired devices, experimental hotspot prompt helper, multi-tablet OEM keep-alive soak pass (OnePlus Pad Go / Xiaomi tablet), and open-source `LICENSE` + GitHub Release tag.

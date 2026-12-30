@@ -239,6 +239,7 @@ fun LauncherSettingsSheet(
     onClearAppLockPin: suspend () -> Unit,
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
+    onSetBoringLinkSyncEnabled: (Boolean) -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -1828,6 +1829,56 @@ fun LauncherSettingsSheet(
                         modifier = Modifier.weight(1f)
                     ) {
                         Text("Import Backup")
+                    }
+                }
+
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+
+                val boringLinkLaunchIntent = remember(context) {
+                    runCatching {
+                        context.packageManager.getLaunchIntentForPackage(
+                            com.susobhandash.utilities.link.LinkContract.BORING_LINK_PACKAGE
+                        )
+                    }.getOrNull()
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(
+                            text = "Allow BoringLink sync",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = if (boringLinkLaunchIntent != null) {
+                                "Let the paired BoringLink companion app export or restore this device's layout over local Wi-Fi or your VPN."
+                            } else {
+                                "Install BoringLink from GitHub Releases to sync layouts across devices while keeping BoringLauncher 100% offline."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = preferences.boringLinkSyncEnabled,
+                        onCheckedChange = {
+                            haptics.tap()
+                            onSetBoringLinkSyncEnabled(it)
+                        }
+                    )
+                }
+                if (boringLinkLaunchIntent != null) {
+                    OutlinedButton(
+                        onClick = {
+                            haptics.tap()
+                            runCatching { context.startActivity(boringLinkLaunchIntent) }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Open BoringLink")
                     }
                 }
             }
