@@ -18,9 +18,9 @@ on:
         default: true
         type: boolean
       publish_release:
-        description: "Publish APK directly to GitHub Releases"
+        description: "Also publish APK to GitHub Releases (leave unchecked for artifact-only build)"
         required: true
-        default: true
+        default: false
         type: boolean
       draft_release:
         description: "Keep as Draft Release instead of publishing publicly"
@@ -33,7 +33,7 @@ on:
         default: ""
         type: string
       source_ref:
-        description: "Git branch, tag, or SHA containing boring-widgets (blank = triggering ref, falling back to experiment/standalone-widgets)"
+        description: "Git branch, tag, or SHA to build (leave blank for current ref)"
         required: false
         default: ""
         type: string
@@ -119,7 +119,7 @@ jobs:
           fi
           PUBLISH_RELEASE="${{ inputs.publish_release }}"
           if [ -z "$PUBLISH_RELEASE" ]; then
-            PUBLISH_RELEASE="true"
+            PUBLISH_RELEASE="false"
           fi
           DRAFT_RELEASE="${{ inputs.draft_release }}"
           if [ -z "$DRAFT_RELEASE" ]; then

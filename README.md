@@ -2,13 +2,13 @@
 
 This repository contains an offline, privacy-first Android 14+ customization ecosystem built in Kotlin & Jetpack Compose:
 
-- **BoringLauncher (`:app`)** — `com.susobhandash.boringlauncher` (`v0.9.42` / Build 61 on `main`): 100% offline dual-mode launcher (**Regular** + **Minimal & Focus**), interactive dial folders, camera-aware Dynamic Island Status Pill, Left Shelf, built-in widgets & Swipeable Stack, and custom themes.
-- **BoringWidgets (`:boring-widgets`)** — `com.susobhandash.boringwidgets` (`v0.11.0` / Build 11 on `experiment/standalone-widgets`): **standalone** 100% offline Android widget suite bringing BoringLauncher's tested widgets, clocks, and self-contained theme/font engine to **any Android launcher** (HyperOS/MIUI Home, Smart Launcher, Pixel Launcher, Nova, BoringLauncher, and more).
-- **BoringLink (`:boring-link`)** — `com.susobhandash.boringlink` (`v0.2.0` / Build 3): optional LAN / private-VPN companion app for local QR pairing, clipboard/link/file handoff, opt-in notifications/DND/call alerts, and launcher sync ([docs/boringlink/README.md](./docs/boringlink/README.md)).
+- **BoringLauncher (`:app`)** — `com.susobhandash.boringlauncher` (`v0.9.42` / Build 61): 100% offline dual-mode launcher (**Regular** + **Minimal & Focus**), interactive dial folders, camera-aware Dynamic Island Status Pill, Left Shelf, built-in widgets & Swipeable Stack, and custom themes.
+- **BoringWidgets (`:boring-widgets`)** — `com.susobhandash.boringwidgets` (`v0.11.0` / Build 11): **standalone** 100% offline Android widget suite bringing BoringLauncher's tested widgets, clocks, and self-contained theme/font engine to **any Android launcher** (HyperOS/MIUI Home, Smart Launcher, Pixel Launcher, Nova, BoringLauncher, and more).
+- **BoringLink (`:boring-link`)** — `com.susobhandash.boringlink` (`v0.2.0` / Build 3): standalone LAN / private-VPN companion app in this same repository for local QR pairing, clipboard/link/file handoff, opt-in notifications/DND/call alerts, and launcher sync ([docs/boringlink/README.md](./docs/boringlink/README.md)).
 
 ### Get the Builds & APKs
-- **Pre-built APKs:** Download signed Release APKs (`BoringLauncher.apk`, `BoringLink.apk`) and `.sha256` checksums from [GitHub Releases](https://github.com/susobhandashpro/BoringLauncher/releases) (or run/download from **Actions → On-Demand & Tagged Release Build**). Standalone `BoringWidgets.apk` builds on demand via **[`.github/workflows/boring-widgets-release.yml`](./.github/workflows/boring-widgets-release.yml)** (**Actions → BoringWidgets On-Demand Release Build**, once synced to the default branch) or locally from `experiment/standalone-widgets` via [docs/BUILDING.md](./docs/BUILDING.md).
-- **Build, Sign & Install Locally (Launcher, Widgets & Link):** Step-by-step instructions to clone the repo (including `experiment/standalone-widgets`), create your release keystore, compile APKs, and install via `adb` or sideloading are in **[docs/BUILDING.md](./docs/BUILDING.md)**.
+- **Pre-built APKs & On-Demand CI Artifacts:** Download published Release APKs and `.sha256` checksums from [GitHub Releases](https://github.com/susobhandashpro/BoringLauncher/releases), or trigger on-demand signed APK builds directly from **Actions** via **[On-Demand & Tagged Release Build](./.github/workflows/release.yml)** (`target_app`: `all`, `boringlauncher`, `boringwidgets`, or `boringlink`) or **[BoringWidgets On-Demand Release Build](./.github/workflows/boring-widgets-release.yml)**.
+- **Build, Sign & Install Locally (Launcher, Widgets & Link):** Step-by-step instructions to clone the repo, create your release keystore, compile APKs, and install via `adb` or sideloading are in **[docs/BUILDING.md](./docs/BUILDING.md)**.
 
 ---
 
