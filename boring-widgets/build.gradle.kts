@@ -32,8 +32,12 @@ android {
             if (!storePath.isNullOrBlank()) {
                 storeFile = file(storePath)
                 storePassword = props.getProperty("storePassword") ?: System.getenv("ANDROID_KEYSTORE_PASSWORD")
-                keyAlias = props.getProperty("keyAlias") ?: System.getenv("ANDROID_KEYSTORE_ALIAS")
-                keyPassword = props.getProperty("keyPassword") ?: System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = props.getProperty("keyAlias")
+                    ?: System.getenv("ANDROID_KEY_ALIAS")
+                    ?: System.getenv("ANDROID_KEYSTORE_ALIAS")
+                keyPassword = props.getProperty("keyPassword")
+                    ?: System.getenv("ANDROID_KEY_PASSWORD")
+                    ?: System.getenv("ANDROID_KEYSTORE_PASSWORD")
             }
         }
     }

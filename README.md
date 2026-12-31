@@ -7,7 +7,7 @@ This repository contains an offline, privacy-first Android 14+ customization eco
 - **BoringLink (`:boring-link`)** — `com.susobhandash.boringlink` (`v0.2.0` / Build 3): optional LAN / private-VPN companion app for local QR pairing, clipboard/link/file handoff, opt-in notifications/DND/call alerts, and launcher sync ([docs/boringlink/README.md](./docs/boringlink/README.md)).
 
 ### Get the Builds & APKs
-- **Pre-built APKs:** Download signed Release APKs (`BoringLauncher.apk`, `BoringLink.apk`) and `.sha256` checksums from [GitHub Releases](https://github.com/susobhandashpro/BoringLauncher/releases) (or run/download from **Actions → On-Demand & Tagged Release Build**). *(`BoringWidgets.apk` is currently built from source on `experiment/standalone-widgets` using the guide below.)*
+- **Pre-built APKs:** Download signed Release APKs (`BoringLauncher.apk`, `BoringLink.apk`) and `.sha256` checksums from [GitHub Releases](https://github.com/susobhandashpro/BoringLauncher/releases) (or run/download from **Actions → On-Demand & Tagged Release Build**). Standalone `BoringWidgets.apk` builds on demand via **[`.github/workflows/boring-widgets-release.yml`](./.github/workflows/boring-widgets-release.yml)** (**Actions → BoringWidgets On-Demand Release Build**, once synced to the default branch) or locally from `experiment/standalone-widgets` via [docs/BUILDING.md](./docs/BUILDING.md).
 - **Build, Sign & Install Locally (Launcher, Widgets & Link):** Step-by-step instructions to clone the repo (including `experiment/standalone-widgets`), create your release keystore, compile APKs, and install via `adb` or sideloading are in **[docs/BUILDING.md](./docs/BUILDING.md)**.
 
 ---

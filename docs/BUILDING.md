@@ -7,7 +7,7 @@ This guide covers cloning the repository, creating your own signing keystore, bu
 ## Option A: Pre-Built GitHub Releases & Actions
 
 - **GitHub Releases ([Releases page](https://github.com/susobhandashpro/BoringLauncher/releases)):** Automated signed Release APKs (`BoringLauncher.apk` and `BoringLink.apk`) plus `.sha256` checksums are built and published via [`.github/workflows/release.yml`](../.github/workflows/release.yml).
-- **BoringWidgets (`:boring-widgets`):** Standalone BoringWidgets development currently lives on branch **`experiment/standalone-widgets`** and is built locally using the steps below. *(Future release workflow integration will also package `BoringWidgets.apk` alongside BoringLauncher.)*
+- **BoringWidgets (`:boring-widgets`):** Standalone BoringWidgets development currently lives on branch **`experiment/standalone-widgets`**. You can trigger an on-demand Release or Debug APK build in GitHub Actions via **[`.github/workflows/boring-widgets-release.yml`](../.github/workflows/boring-widgets-release.yml)** (**Actions → BoringWidgets On-Demand Release Build**), or build locally using the steps below. *(Note: GitHub Actions shows `workflow_dispatch` workflows in the repository **Actions** tab once the workflow file also exists on the default branch `main`.)*
 
 ---
 
@@ -70,7 +70,7 @@ storePassword=YOUR_STORE_PASSWORD
 keyAlias=boringrelease
 keyPassword=YOUR_KEY_PASSWORD
 ```
-*(Alternatively, export `ANDROID_KEYSTORE_PATH`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEYSTORE_ALIAS`, and `ANDROID_KEYSTORE_PASSWORD` as environment variables.)*
+*(Alternatively, export `ANDROID_KEYSTORE_PATH`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` — or `ANDROID_KEYSTORE_ALIAS` — and `ANDROID_KEY_PASSWORD` as environment variables.)*
 
 > **BoringLink Sync Note:** `BoringLauncher` and `BoringLink` verify matching APK signing certificates before syncing launcher settings. Build both modules with the **same** keystore if you use BoringLink launcher sync.
 
@@ -111,14 +111,15 @@ chmod +x gradlew
 
 > Want a quick local test build without generating a keystore first? Use `:boring-widgets:assembleDebug` (`boring-widgets/build/outputs/apk/debug/boring-widgets-debug.apk`) or `:app:assembleDebug` (`app/build/outputs/apk/debug/app-debug.apk`). Note that contactless payment apps like Google Pay require a non-debug **Release** build for daily-driver launcher installs.
 
-#### Automated GitHub Actions Release Build ([.github/workflows/release.yml](../.github/workflows/release.yml))
-To run signed Release builds in GitHub Actions (either on-demand via **Actions → Run workflow** or automatically on pushing a `v*` tag), add four repository secrets under **Settings → Secrets and variables → Actions**:
+#### Automated GitHub Actions Release Builds
+- **BoringLauncher & BoringLink ([`.github/workflows/release.yml`](../.github/workflows/release.yml)):** Runs on-demand (**Actions → On-Demand & Tagged Release Build**) or on `v*` tag pushes. Sets up JDK 21 + Android SDK 37, runs `testDebugUnitTest`, `:app:lintVitalRelease`, and `:boring-link:lintVitalRelease`, builds both signed APKs, verifies zero `INTERNET`/location permissions on `BoringLauncher.apk` (and zero location permissions on `BoringLink.apk`) via `aapt2`, validates signatures via `apksigner`, and attaches both `.apk` files + `.sha256` checksums to a GitHub Release.
+- **BoringWidgets ([`.github/workflows/boring-widgets-release.yml`](../.github/workflows/boring-widgets-release.yml)):** Runs on-demand (**Actions → BoringWidgets On-Demand Release Build**) to build `:boring-widgets` (`release`, `debug`, or `both`), optionally run `:boring-widgets:testDebugUnitTest`, run `:boring-widgets:lintVitalRelease`, verify `com.susobhandash.boringwidgets` and zero network/location permissions via `aapt2`, validate signatures via `apksigner`, upload a 30-day workflow Artifact + SHA-256 checksum, and optionally publish a `boring-widgets-v<version>-build<code>` GitHub Release (`make_latest: false`). Because GitHub only displays manual `workflow_dispatch` entries from the repository default branch, sync/merge `.github/workflows/boring-widgets-release.yml` to `main` if you haven't merged `experiment/standalone-widgets` yet (the workflow automatically falls back to checking out `experiment/standalone-widgets` when triggered from `main`).
+
+To enable **signed** Release builds in either workflow, add four repository secrets under **Settings → Secrets and variables → Actions**:
 - `KEYSTORE_BASE64`: Base64 string of your `.jks` keystore (`[Convert]::ToBase64String([IO.File]::ReadAllBytes("path\to\keystore.jks"))`)
 - `KEYSTORE_PASSWORD`: Keystore password
 - `KEY_ALIAS`: Release key alias
 - `KEY_PASSWORD`: Release key password
-
-The workflow sets up JDK 21 + Android SDK 37, runs `testDebugUnitTest`, `:app:lintVitalRelease`, and `:boring-link:lintVitalRelease`, builds both signed APKs, verifies zero `INTERNET`/location permissions on `BoringLauncher.apk` (and zero location permissions on `BoringLink.apk`) via `aapt2`, validates signatures via `apksigner`, and attaches both `.apk` files + `.sha256` checksums to a GitHub Release.
 
 ### Step 6: Install on Your Phone or Tablet
 - **Via USB (`adb`):** Enable **Developer Options → USB Debugging** on your Android device *(and **Install via USB** under Developer Options on Xiaomi HyperOS/MIUI)*, verify `adb devices`, and run:
