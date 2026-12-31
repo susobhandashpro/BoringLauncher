@@ -2,13 +2,37 @@
 
 This repository contains an offline, privacy-first Android 14+ customization ecosystem built in Kotlin & Jetpack Compose:
 
-- **BoringLauncher (`:app`)** — `com.susobhandash.boringlauncher` (`v0.9.42` / Build 61): 100% offline dual-mode launcher (**Regular** + **Minimal & Focus**), interactive dial folders, camera-aware Dynamic Island Status Pill, Left Shelf, built-in widgets & Swipeable Stack, and custom themes.
+- **BoringLauncher (`:app`)** — `com.susobhandash.boringlauncher` (`v0.9.46` / Build 65): 100% offline dual-mode launcher (**Regular** + **Minimal & Focus**), interactive dial folders, camera-aware Dynamic Island Status Pill, Left Shelf, built-in widgets (including animated Teddy Coffee Tracker & interactive **Buddy Playground**), and custom themes.
 - **BoringWidgets (`:boring-widgets`)** — `com.susobhandash.boringwidgets` (`v0.13.0` / Build 13): **standalone** 100% offline Android widget suite bringing BoringLauncher's tested widgets, clocks, and self-contained theme/font engine to **any Android launcher** (HyperOS/MIUI Home, Smart Launcher, Pixel Launcher, Nova, BoringLauncher, and more).
 - **BoringLink (`:boring-link`)** — `com.susobhandash.boringlink` (`v0.2.0` / Build 3): standalone LAN / private-VPN companion app in this same repository for local QR pairing, clipboard/link/file handoff, opt-in notifications/DND/call alerts, and launcher sync ([docs/boringlink/README.md](./docs/boringlink/README.md)).
 
 ### Get the Builds & APKs
 - **Pre-built APKs & On-Demand CI Artifacts:** Download published Release APKs and `.sha256` checksums from [GitHub Releases](https://github.com/susobhandashpro/BoringLauncher/releases), or trigger on-demand signed APK builds directly from **Actions** via **[On-Demand & Tagged Release Build](./.github/workflows/release.yml)** (`target_app`: `all`, `boringlauncher`, `boringwidgets`, or `boringlink`) or **[BoringWidgets On-Demand Release Build](./.github/workflows/boring-widgets-release.yml)**.
 - **Build, Sign & Install Locally (Launcher, Widgets & Link):** Step-by-step instructions to clone the repo, create your release keystore, compile APKs, and install via `adb` or sideloading are in **[docs/BUILDING.md](./docs/BUILDING.md)**.
+
+---
+
+## Meet **Buddy** — Your Interactive Office-Intern Mascot *(Flagship USP)*
+
+<table>
+  <tr>
+    <td width="250" align="center" valign="top">
+      <img src="docs/screenshots/Buddy_Mascot.jpg" width="230" alt="Buddy — BoringLauncher's pranky, coffee-addicted office intern teddy mascot in black Wayfarer sunglasses and a Vixeny Technologies hoodie" />
+      <br />
+      <sub><strong>Buddy</strong> · Isolated <code>:utility:buddy</code> Compose engine</sub>
+    </td>
+    <td valign="top">
+      <strong>Not a static sticker — Buddy is a live, personality-driven office intern teddy</strong> built natively in Jetpack Compose Canvas (<code>100%</code> offline inside independent library module <code>:utility:buddy</code>):
+      <ul>
+        <li><strong>Widget &amp; True Behind-Widget Free-Roam:</strong> Play with him inside the resizable <strong>Buddy Playground</strong> widget (<code>BUDDY_PLAYGROUND</code>), or enable the <strong>Home screen roaming overlay</strong> so he wanders across your Home pages, <strong>sneaks behind placed widgets</strong> (<code>Hide &amp; Peek</code> / <code>Mischief</code> mode or 1-tap <em>"Sneak Behind a Widget Now"</em>), keeps all icons &amp; widgets clickable, and pretends to work when you open an app.</li>
+        <li><strong>Live Coffee Tracker Sync:</strong> Pulls his tiny steel <em>davara-tumbler</em> out of his <strong>Vixeny Technologies</strong> hoodie to sip, breaks into a celebration party dance when you log a coffee on the animated <strong>Coffee Tracker</strong> widget, and drops his black Wayfarers into a grumpy pout if you undo or hit <code>0</code>.</li>
+        <li><strong>6 Gestures &amp; Grumpy Naps:</strong> Tap his head (nose boop), tap his body (wave/peek), double-tap (excited dance), long-press &amp; drag (dangling hoodie pickup), swipe (fast dash), or shake (opt-in startle) — leave him idle and he curls up into <code>SLEEP</code> (and glares if disturbed!).</li>
+        <li><strong>Battery-Safe &amp; 100% Offline:</strong> Ticks strictly while Home is visible in Regular mode (<code>Calm</code>, <code>Balanced</code>, <code>Hyper Intern</code>), disappears in Minimal &amp; Focus mode, scales identically (<code>75%–165%</code>) across widget and free-roam, and celebrates 5 offline occasions (New Year, Rainy-day coffee, Winter snowballs, Birthday, Vixeny Anniversary).</li>
+      </ul>
+      <p><a href="./docs/BUDDY-MODULE-PLAN.md">Read the full <code>:utility:buddy</code> architecture &amp; gesture guide →</a></p>
+    </td>
+  </tr>
+</table>
 
 ---
 
@@ -108,7 +132,7 @@ Both **BoringLauncher** and **BoringWidgets** request optional permissions only 
 | Alarms & Reminders (`SCHEDULE_EXACT_ALARM`) | BoringWidgets | Optional minute-accurate custom-font Digital Clock updates when Notification Access is off | Optional |
 | Bind AppWidgets (`BIND_APPWIDGET`) | Both | Hosting 3rd-party widgets inside Shelf / Widget Stack containers | Optional |
 | Hidden Profiles (`ACCESS_HIDDEN_PROFILES`) | BoringLauncher | Discover and toggle Android 15+ Private Space apps | Install-time |
-| **Internet / Location** | **Both** | **Never requested** | **Never** |
+| **Internet / Location** | **Both** | **Never requested** *(WorkManager transitively merges unused `ACCESS_NETWORK_STATE` only)* | **Never** |
 
 *(For optional companion sync permissions, see [docs/boringlink/PERMISSIONS.md](./docs/boringlink/PERMISSIONS.md).)*
 
@@ -157,6 +181,9 @@ Please keep personal account info, notification text, and backup files private w
 
 ## Documentation Index
 
+- [LICENSE](./LICENSE) — Apache License 2.0 (`Copyright 2026 Susobhan Dash`)
+- [PRIVACY.md](./PRIVACY.md) — Offline & zero-telemetry privacy commitment
+- [CONTRIBUTING.md](./CONTRIBUTING.md) — Build, lint/test checks & contribution guidelines
 - [docs/BUILDING.md](./docs/BUILDING.md) — Clone, keystore generation, Release/Debug APK builds & ADB install instructions
 - [PROJECT.md](./PROJECT.md) — Architecture map, tech stack, and done vs. pending summary
 - [AGENTS.md](./AGENTS.md) — Standing documentation & privacy rules for contributors / AI threads
@@ -165,5 +192,6 @@ Please keep personal account info, notification text, and backup files private w
 - [docs/ROADMAP.md](./docs/ROADMAP.md) — Phased project roadmap
 - [docs/NEXT-BUILD-CHECKLIST.md](./docs/NEXT-BUILD-CHECKLIST.md) — Active backlog & build specs
 - [docs/PHASE-LOG.md](./docs/PHASE-LOG.md) — Complete build-by-build engineering changelog & APK checksums
+- [docs/BUDDY-MODULE-PLAN.md](./docs/BUDDY-MODULE-PLAN.md) — Isolated `:utility:buddy` companion module architecture & gestures spec
 - [docs/BORING_WIDGETS_FEASIBILITY.md](./docs/BORING_WIDGETS_FEASIBILITY.md) — Standalone BoringWidgets design notes & host matrix
 - [docs/boringlink/README.md](./docs/boringlink/README.md) — Optional **BoringLink** companion app setup, permissions & protocol

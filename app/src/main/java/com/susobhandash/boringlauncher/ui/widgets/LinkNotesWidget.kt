@@ -1,5 +1,8 @@
 package com.susobhandash.boringlauncher.ui.widgets
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
@@ -48,9 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -69,6 +70,11 @@ import com.susobhandash.boringlauncher.ui.theme.rememberFrostedLayerState
 import com.susobhandash.boringlauncher.ui.theme.rememberResolvedSurfaceTokensAndBrushes
 import com.susobhandash.boringlauncher.ui.theme.tactilePressScale
 
+private fun copyToClipboard(context: Context, label: String, text: String) {
+    context.getSystemService(ClipboardManager::class.java)
+        ?.setPrimaryClip(ClipData.newPlainText(label, text))
+}
+
 /**
  * Built-in Link Notes widget capturing browser shares & dropped shortcuts as visitable,
  * copy-pasteable text notes for manual backup.
@@ -84,7 +90,6 @@ fun LinkNotesWidgetCard(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
     val haptics = rememberBoringHaptics()
     val frostedState = if (!transparentBackground) rememberFrostedLayerState() else null
     val (tokens, brushes) = rememberResolvedSurfaceTokensAndBrushes(frostedState)
@@ -178,7 +183,7 @@ fun LinkNotesWidgetCard(
                                     onClick = {
                                         haptics.tap()
                                         val exportText = LinkNotesCodec.formatForManualBackupText(items)
-                                        clipboard.setText(AnnotatedString(exportText))
+                                        copyToClipboard(context, "Link notes", exportText)
                                         Toast.makeText(
                                             context,
                                             "Copied ${items.size} link note(s) as text",
@@ -324,7 +329,6 @@ fun LinkNotesManagerDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
     val haptics = rememberBoringHaptics()
 
     var editingItem by remember { mutableStateOf<LinkNoteItem?>(null) }
@@ -356,7 +360,7 @@ fun LinkNotesManagerDialog(
                 onClick = {
                     haptics.tap()
                     val text = LinkNotesCodec.formatForManualBackupText(items)
-                    clipboard.setText(AnnotatedString(text))
+                    copyToClipboard(context, "Link notes", text)
                     Toast.makeText(context, "Copied all links as text", Toast.LENGTH_SHORT).show()
                 },
                 modifier = Modifier.weight(1f)
@@ -463,7 +467,7 @@ fun LinkNotesManagerDialog(
                                 onClick = {
                                     haptics.tap()
                                     val copyText = item.url ?: LinkNotesCodec.formatForManualBackupText(listOf(item))
-                                    clipboard.setText(AnnotatedString(copyText))
+                                    copyToClipboard(context, "Link note", copyText)
                                     Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
                                 },
                                 modifier = Modifier.size(32.dp)

@@ -542,9 +542,7 @@ class IconPackManager(private val context: Context) {
         val canvas = Canvas(mask)
         var hasExplicitMono = false
         if (drawable is AdaptiveIconDrawable) {
-            val monochrome = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                drawable.monochrome
-            } else null
+            val monochrome = drawable.monochrome
             if (monochrome != null) {
                 hasExplicitMono = true
                 val tinted = monochrome.constantState?.newDrawable()?.mutate() ?: monochrome.mutate()

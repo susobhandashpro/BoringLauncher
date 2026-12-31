@@ -1,6 +1,6 @@
 # BoringLauncher — Project & Architecture Handoff Hub
 
-> **Multi-App Repository (`main`)** — Houses three standalone Android apps in one shared repo: **BoringLauncher** (`:app`, `v0.9.42` / Build 61), **BoringWidgets** (`:boring-widgets`, `v0.13.0` / Build 13, merged from `experiment/standalone-widgets`), and **BoringLink** (`:boring-link`, `v0.2.0` / Build 3), with modular on-demand and tagged builds in `.github/workflows/`.
+> **Multi-App Repository (`main`)** — Houses three standalone Android apps in one shared repo: **BoringLauncher** (`:app`, `v0.9.46` / Build 65), **BoringWidgets** (`:boring-widgets`, `v0.13.0` / Build 13, merged from `experiment/standalone-widgets`), and **BoringLink** (`:boring-link`, `v0.2.0` / Build 3), with modular on-demand and tagged builds in `.github/workflows/`.
 
 
 > Living project brief designed so any developer or new AI thread can immediately understand the app vision, tech stack, implemented builds, pending backlog, and engineering constraints.
@@ -58,8 +58,8 @@
 | `system/` | `AppLockMonitorService` (Usage-Access outside-launcher App Lock monitor without Accessibility), `BoringDeviceAdminReceiver` (`force-lock` Device Admin screen lock avoiding Accessibility), `BoringAccessibilityService` (optional Notification Shade swipe fallback only), `MinimalSoundController` (`AudioManager` / DND Policy), `TorchController`, `MinimalSystemActions` (`openDefaultBrowserSearch`). |
 | `ui/home/` & `ui/shelf/` & `ui/folders/` & `ui/drawer/` | Home grid/dock/immediate-hold quick options/drag-drop/edge-resize, Left Shelf (`LeftShelfPage`), hero Folders, Categorized & A–Z Drawer with curved letter rail & `CategoryOrganizerSheet`. |
 | `ui/minimal/` | Four-screen Minimal & Focus experience (`MinimalShell`, `MinimalClockSoundScreen`, `MinimalEssentialsScreen`, `MinimalAppsScreen`, `MinimalFocusScreen` with per-app limits, `MinimalComponents`, `MinimalTheme`). |
-| `ui/widgets/` | `BuiltinWidgets` (`Search`, `Clock`, `QuickActions`, `ScribblePad`, `PhotoSlider`, `NextWallpaper`, `MediaPlayer`, all-apps `ScreenTime`), `LinkNotesWidget` (`LinkNotesWidgetCard` + `LinkNotesManagerDialog`), `ClockWidgetFaces`, `ReferenceClockFaces` (`Bubble Time`, `Bold Day`), `HostedAppWidgetCard`, `WidgetStackCard`, `WidgetPickerSheet`, `WidgetActionSheet`. |
-| `ui/settings/` & `ui/theme/` & `ui/components/` | `LauncherSettingsSheet` (including `App Lock PIN`), `AutoMinimalRulesSection`, 5 surface themes + Frosted/Neon shaders (`BoringTheme`, `BoringSurfaceEffects`, `LauncherSurfaceRoles`), `BoringHaptics`, `AppActionSheet`, `ShortcutComponents`, `AppLockPinDialogs`. |
+| `ui/widgets/` | `BuiltinWidgets` (`Search`, `Clock`, `QuickActions`, `ScribblePad`, `PhotoSlider`, `NextWallpaper`, `MediaPlayer`, all-apps `ScreenTime`), `CoffeeTrackerWidget`, `BuddyWidgets` (`BUDDY_PLAYGROUND`), `LinkNotesWidget` (`LinkNotesWidgetCard` + `LinkNotesManagerDialog`), `ClockWidgetFaces`, `ReferenceClockFaces` (`Bubble Time`, `Bold Day`), `HostedAppWidgetCard`, `WidgetStackCard`, `WidgetPickerSheet`, `WidgetActionSheet`. |
+| `ui/settings/` & `ui/theme/` & `ui/components/` | `LauncherSettingsSheet` (including `App Lock PIN`), `BuddySettingsSection`, `AutoMinimalRulesSection`, 5 surface themes + Frosted/Neon shaders (`BoringTheme`, `BoringSurfaceEffects`, `LauncherSurfaceRoles`), `BoringHaptics`, `AppActionSheet`, `ShortcutComponents`, `AppLockPinDialogs`. |
 
 ---
 
@@ -78,7 +78,7 @@
 - **Build `13` (`v0.6.4`):** Signed **Release** build (`BoringLauncher.apk`) merging `exp/device-admin-lock` after Pixel 8 acceptance: GPay-safe minimal `<force-lock />` **Device Admin Lock** (`BoringDeviceAdminReceiver`, `ScreenLockPlanner`) replacing mandatory Accessibility lock, `EXPAND_STATUS_BAR` shade fallback + one-tap deactivation, **non-blocking Muzei/Backdrops sync + wider Next Wallpaper live preview thumbnails** & `Open Muzei` source shortcut, **Digital Wellbeing parity fix** (`midnightContinuationEligible` + `CATEGORY_HOME` exclusions), and `53/53` unit tests passing.
 
 ### Pending (Logged in [docs/NEXT-BUILD-CHECKLIST.md](./docs/NEXT-BUILD-CHECKLIST.md))
-- **Pre-Open-Source Housekeeping (when ready):** Add GitHub Actions release secrets (optional), add an open-source `LICENSE`, and tag initial public release.
+- **Pending Future Work:** Notification dots/unread badges and optional Biometric Gate for Hidden Apps logged in [docs/NEXT-BUILD-CHECKLIST.md](./docs/NEXT-BUILD-CHECKLIST.md). *(Buddy flagship companion & Phase B behind-widget pass delivered in Builds 63–65.)*
 
 ---
 
@@ -407,3 +407,30 @@ The independent offline `:boring-widgets` APK v0.1.0 (1) includes six experiment
 **BoringWidgets v0.12.0 (12)** — Expanded standalone `:boring-widgets` to **17 providers**: expanded `ControlsProvider` with direct **Ring**, **Vibrate**, **Silent**, and **Do Not Disturb** 1-tap quick toggles (`ACCESS_NOTIFICATION_POLICY` optional; excluded Lock & Settings-page links per owner direction), and added **Photo Slider** (SAF folder + left/right browse + fullscreen viewer + optional auto-cycle), **Link Notes** (`ACTION_SEND` Share target + Compose quick notes + URL launcher + Copy), **Screen-Time Budget** (daily foreground usage vs. configurable goal gauge), **Priority Contacts** (direct Call/Dial, SMS & Email buttons straight from widget), and **Coffee Tracker** (single text entry for people/coffee types, side-by-side wide / stacked tall layout, independent counters with multi-step undo & last tap time, and brief teddy-holding-coffee celebration). Verified offline (`WidgetModelsTest`: `13/13`, `:boring-widgets:lintVitalRelease`, Debug/Release APKs, `11/11` Insights hashes intact) and installed in place on Xiaomi Pad 7 (`versionCode = 12`, `versionName = 0.12.0`, `READ_CALENDAR` preserved, zero `logcat` errors); owner runtime QA pending.
 
 **BoringWidgets v0.13.0 (13)** — Fixed Xiaomi Pad 7 Build 12 QA issues: removed unsupported `RemoteViews.setInt(..., "setOrientation", ...)` calls in `CoffeeProvider` (replacing `coffee_cards_host` with static horizontal/vertical `coffee_cards_h` & `coffee_cards_v` containers in `widget_coffee.xml`) that caused `AppWidgetHostView` `"Can't load widget"` inflation errors, and wrapped weighted `ImageView` text labels (`widget_screen_time_row.xml` `st_app_name` and `widget_coffee_card_h.xml` `coffee_card_label` / `coffee_card_count`) inside weighted `LinearLayout` containers so `adjustViewBounds` never stretches short app names or card labels vertically. Added body-tap goal configuration on Screen Budget. Verified offline (`WidgetModelsTest`: `13/13`, `:boring-widgets:lintVitalRelease`, Debug/Release APKs, `11/11` Insights hashes intact), installed in place on Xiaomi Pad 7 (`versionCode = 13`), and visually verified via Home screenshot + `logcat` (Coffee Tracker loaded cleanly and Screen Budget app rows rendered at crisp native size).
+
+---
+
+## v0.9.43 Build 62 — Widget Placement P0, Animated Coffee Tracker, Zero Lint Errors & Open-Source Readiness (2026-12-31)
+
+Resolves BoringLauncher's third-party widget `Placement P0` bug (`WidgetFootprintCalculator`, `LauncherWidgetHost`, `LauncherWorkspaceRepository`, `EdgeResizeOverlay`, `WidgetPickerSheet`, `WidgetActionSheet`, `HomeShellScreen`) by honoring Android 12+ `targetCellWidth`/`Height` first, converting px -> dp with real display density against measured `GridCellMetrics`, stepping down within `[minSpan..preferredSpan]` on the target page instead of collapsing to `1×1`, and enforcing `resizeMode`/`minResize`/`maxResize` bounds. Adds the built-in **`COFFEE_TRACKER`** widget (`CoffeeTrackerWidget.kt`, `CoffeeTrackerConfig`, Room `TEXT`-backed with zero schema change) with a real Jetpack Compose Canvas animated Teddy celebration (`AnimatedTeddyCoffeeArt`). Cleans all pre-existing `lintRelease` errors (`0` errors) and deprecated Compose/Clipboard/Tile/Locale/Icon APIs, adds Apache-2.0 `LICENSE`, `PRIVACY.md`, `CONTRIBUTING.md`, Android CI (`.github/workflows/ci.yml`), and BoringLauncher issue templates, and logs the upcoming `:utility:buddy` ("Teddy Office Intern") module plan in `docs/NEXT-BUILD-CHECKLIST.md`.
+
+- Signed APK: `app/build/outputs/apk/release/BoringLauncher.apk`, **56,454,230 bytes**, SHA-256 `88A5105F64000BED957F9A611BD60B9BD318BA6C16AF6CDE21C656EEBF50918B` (V2 signer `133fac6d...`).
+- `:app:testDebugUnitTest` (**93/93 across 22 suites, 0 failures, 0 skipped**), `:app:lintRelease` (**0 errors, 94 warnings**), and signed `:app:assembleRelease` passed locally; device installation & runtime QA pending owner test.
+
+---
+
+## v0.9.44 Build 63 — `:utility:buddy` ("Buddy" Office Intern Companion Module) & Pixel 6a Install (2026-12-31)
+
+Introduces the isolated `:utility:buddy` Android library module (`com.susobhandash.utilities.buddy`, zero `:app` deps, 100% offline, Room v8 untouched) featuring **Buddy** — a cinnamon teddy in slide-down black Wayfarer shades and a Vixeny Technologies black hoodie — with a 6-action state machine (`IDLE`, `WANDER`, `COFFEE`, `CELEBRATE`, `MISCHIEF`, `SLEEP` + grumpy wake-up when disturbed), battery-friendly `ON_RESUME` Compose ticker & `Calm`/`Balanced`/`Hyper Intern` frequencies, Coffee Tracker party/empty sync, `AppLaunched` pretend-working reaction, 6 pointer/sensor gestures (Shake opt-in `OFF` by default), 5 offline special occasions, dedicated **`BUDDY_PLAYGROUND`** Home/Stack/Shelf widget, optional Home-grid roaming overlay, and **Settings → Buddy Companion**. Architecture spec: [docs/BUDDY-MODULE-PLAN.md](./docs/BUDDY-MODULE-PLAN.md).
+
+- Signed APK: `app/build/outputs/apk/release/BoringLauncher.apk`, **56,699,990 bytes**, SHA-256 `30CB531F2DC44517B0FD1F4FD20A90B9F938C3FBD70E9933A5F5CC4421FE5056` (V2 signer `133fac6d...`).
+- `:app:testDebugUnitTest` (`93/93` across `22` suites) + `:utility:buddy:testDebugUnitTest` (`5/5`) = **98/98 unit tests passed**, `:app:lintRelease` (**0 errors, 94 warnings**), and signed `:app:assembleRelease` passed. Installed in place on connected Pixel 6a (`Success`, `versionCode=63`, `versionName=0.9.44`, existing user data and permissions preserved); owner interactive QA pending.
+
+---
+
+## v0.9.45 Build 64 — Unified Enlarged Buddy Size, Coffee Add/Remove Reactions, Behind-Widget Peeking & Folder Blur Fix (2026-12-31)
+
+Enlarges **Buddy** (`BASE_SPRITE_DP = 128f`) and adds shared `BuddySizeControl` (`75%–165%` stepper + `80%`/`100%/125%/150%` presets) across **Settings → Buddy Companion** and `WidgetActionSheet` so both `BUDDY_PLAYGROUND` and free-roam render at identical physical size; fires happy `CELEBRATE` dances on Coffee Tracker increments and sad/grumpy `COFFEE_OFFENDED_EMPTY` reactions (with teardrop + lowered shades) whenever coffee cups are removed/undone or empty; wires hoisted `BuddyHomeRoamState` behind-widget and front layers inside `HomeGridPage` using real placed `BuddyCoverRect` geometry (plus `BuddyInWidgetCornerCover` inside the widget card); removes placeholder multi-character slots while keeping Buddy's **Vixeny Technologies** hoodie & anniversary intact; and fixes the folder-close double-flash blur bug in `HomeShellScreen.kt` & `FolderPopupDialog.kt`.
+
+- Signed APK: `app/build/outputs/apk/release/BoringLauncher.apk`, **56,749,142 bytes**, SHA-256 `88D2D6F927C8373D16C6C62E79C8A36BD334781DC16B0E9FDF716A7A97ED4A05` (V2 signer `133fac6d...`).
+- `:app:testDebugUnitTest` (`93/93` across `22` suites) + `:utility:buddy:testDebugUnitTest` (`6/6`) = **99/99 unit tests passed**, `:app:lintRelease` (**0 errors, 94 warnings**), and signed `:app:assembleRelease` passed. Installed in place on Pixel 6a (`Success`, `versionCode=64`, `versionName=0.9.45`, `LAUNCHER_PID=26466`); owner QA pending.

@@ -1,11 +1,11 @@
 package com.susobhandash.boringlauncher.system
 
+import android.app.PendingIntent
 import android.app.StatusBarManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.Icon
-import android.os.Build
 import android.provider.Settings
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
@@ -34,7 +34,13 @@ class CameraPillTileService : TileService() {
             val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-            runCatching { startActivityAndCollapse(intent) }
+            val pendingIntent = PendingIntent.getActivity(
+                this,
+                0,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            runCatching { startActivityAndCollapse(pendingIntent) }
             return
         }
 
@@ -67,12 +73,10 @@ class CameraPillTileService : TileService() {
             hasGrant -> Tile.STATE_INACTIVE
             else -> Tile.STATE_INACTIVE
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            tile.subtitle = when {
-                isActive -> "Pill + Cutout ON"
-                hasGrant -> "OFF (overlays off)"
-                else -> "Open Accessibility"
-            }
+        tile.subtitle = when {
+            isActive -> "Pill + Cutout ON"
+            hasGrant -> "OFF (overlays off)"
+            else -> "Open Accessibility"
         }
         runCatching { tile.updateTile() }
     }

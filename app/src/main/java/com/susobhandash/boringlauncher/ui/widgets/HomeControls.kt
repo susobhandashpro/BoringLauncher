@@ -12,6 +12,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -45,7 +47,7 @@ internal enum class Control(val label: String, val icon: ImageVector, val intent
     RING("Ring", Icons.Outlined.Notifications),
     VIBRATE("Vibrate", Icons.Outlined.Vibration),
     SILENT("Silent", Icons.Outlined.NotificationsOff),
-    VOLUME("Volume", Icons.Outlined.VolumeUp, Settings.Panel.ACTION_VOLUME),
+    VOLUME("Volume", Icons.AutoMirrored.Outlined.VolumeUp, Settings.Panel.ACTION_VOLUME),
     INTERNET("Internet", Icons.Outlined.Language, Settings.Panel.ACTION_INTERNET_CONNECTIVITY),
     WIFI("Wi-Fi", Icons.Outlined.Wifi, Settings.Panel.ACTION_WIFI),
     BLUETOOTH("Bluetooth", Icons.Outlined.Bluetooth, Settings.ACTION_BLUETOOTH_SETTINGS),
@@ -167,7 +169,7 @@ internal fun GridEditor(
                             Spacer(Modifier.width(12.dp))
                             Text(action.label, Modifier.weight(1f))
                             if (slots[selected] == action) Icon(Icons.Outlined.Check, "Selected")
-                            else if (action.intent != null) Icon(Icons.Outlined.OpenInNew, "Opens settings", Modifier.size(16.dp))
+                            else if (action.intent != null) Icon(Icons.AutoMirrored.Outlined.OpenInNew, "Opens settings", Modifier.size(16.dp))
                         }
                     }
                 }

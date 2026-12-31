@@ -298,7 +298,7 @@ fun FolderPopupDialog(
     val progress = (dragProgress ?: openProgress.value).coerceIn(0f, 1.15f)
     val clampedProgress = progress.coerceIn(0f, 1f)
     androidx.compose.runtime.SideEffect { onVisibilityProgress(clampedProgress) }
-    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { onVisibilityProgress(1f) } }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { onVisibilityProgress(0f) } }
     val targetCenter = rootBounds?.center ?: Offset.Zero
     val sourceCenter = sourceBoundsInWindow?.center ?: targetCenter
     val minScale = if (sourceBoundsInWindow != null && popupWidthPx > 1f) {

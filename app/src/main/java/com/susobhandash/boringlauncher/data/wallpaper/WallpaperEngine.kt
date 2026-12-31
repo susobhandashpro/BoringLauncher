@@ -1132,6 +1132,9 @@ class WallpaperEngine(
         return true
     }
 
+    // Broad storage/internal wallpaper permissions are intentionally omitted to keep BoringLauncher
+    // offline and minimally privileged; failures are caught safely and fall back to ambient colors.
+    @android.annotation.SuppressLint("MissingPermission")
     private fun tryCaptureSystemWallpaperBackdrop(wm: WallpaperManager): Boolean {
         runCatching {
             wm.getWallpaperFile(WallpaperManager.FLAG_SYSTEM)?.use { pfd ->

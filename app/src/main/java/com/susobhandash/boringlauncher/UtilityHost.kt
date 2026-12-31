@@ -7,6 +7,7 @@ import android.provider.Settings
 import com.susobhandash.boringlauncher.core.model.LauncherMode
 import com.susobhandash.boringlauncher.core.model.MinimalDestination
 import com.susobhandash.boringlauncher.data.notifications.ShelfNotificationTracker
+import com.susobhandash.utilities.buddy.BuddyRuntime
 import com.susobhandash.utilities.capsule.CapsulePolicy
 import com.susobhandash.utilities.capsule.CapsuleRuntime
 import kotlinx.coroutines.*
@@ -17,6 +18,7 @@ import kotlinx.coroutines.flow.collectLatest
 class UtilityHost(private val app: BoringApplication) {
     private val scope=CoroutineScope(SupervisorJob()+Dispatchers.Default)
     fun observe() {
+        BuddyRuntime.ensureLoaded(app)
         CapsuleRuntime.listenerComponent=ComponentName(app,ShelfNotificationTracker::class.java)
         CapsuleRuntime.dismissNotice = { key ->
             ShelfNotificationTracker.dismissNotification(key)
@@ -46,6 +48,10 @@ class UtilityHost(private val app: BoringApplication) {
                     val boot=Settings.Global.getInt(app.contentResolver,Settings.Global.BOOT_COUNT,0)
                     val focus=p.minimal.focus.remainingMs(SystemClock.elapsedRealtime(),System.currentTimeMillis(),boot)>0
                     val watch=p.minimal.stopwatch
+                    BuddyRuntime.updatePolicy(
+                        regularModeActive = p.launcherMode == LauncherMode.REGULAR && !focus,
+                        reducedEffects = p.reducedEffects
+                    )
                     CapsuleRuntime.policy.value=CapsulePolicy(p.launcherMode==LauncherMode.REGULAR && !focus,
                         p.reducedEffects,if(watch.isRunning || watch.accumulatedMs>0) watch.elapsedMs(SystemClock.elapsedRealtime(),boot) else null,watch.isRunning)
                     delay(if(CapsuleRuntime.enabled(app)) 1000 else 10_000)

@@ -469,11 +469,18 @@ class LauncherWorkspaceRepository(private val dao: LauncherDao) {
         preferredSpanRows: Int,
         formFactor: DeviceFormFactor,
         grid: GridSpec,
-        preferredPage: Int
+        preferredPage: Int,
+        minSpanCols: Int = 1,
+        minSpanRows: Int = 1
     ): Boolean {
         val current = dao.getPlacements(formFactor.name)
-        var spanCols = preferredSpanCols.coerceIn(1, grid.columns)
-        var spanRows = preferredSpanRows.coerceIn(1, grid.rows)
+        val targetCols = preferredSpanCols.coerceIn(1, grid.columns)
+        val targetRows = preferredSpanRows.coerceIn(1, grid.rows)
+        val safeMinCols = minSpanCols.coerceIn(1, targetCols)
+        val safeMinRows = minSpanRows.coerceIn(1, targetRows)
+
+        var spanCols = targetCols
+        var spanRows = targetRows
         var slot = HomePlacementSolver.findNextFreeHomeSlotWithSpan(
             placements = current,
             grid = grid,
@@ -482,19 +489,43 @@ class LauncherWorkspaceRepository(private val dao: LauncherDao) {
             preferredPage = preferredPage
         )
         if (slot == null) {
-            spanCols = 1
-            spanRows = 1
-            slot = HomePlacementSolver.findNextFreeHomeSlot(current, grid, preferredPage)
-                ?: return false
+            val candidates = buildList {
+                for (c in targetCols downTo safeMinCols) {
+                    for (r in targetRows downTo safeMinRows) {
+                        if (c == targetCols && r == targetRows) continue
+                        add(c to r)
+                    }
+                }
+            }.sortedWith(
+                compareByDescending<Pair<Int, Int>> { it.first * it.second }
+                    .thenByDescending { it.first }
+                    .thenByDescending { it.second }
+            )
+            for ((c, r) in candidates) {
+                val found = HomePlacementSolver.findNextFreeHomeSlotWithSpan(
+                    placements = current,
+                    grid = grid,
+                    spanCols = c,
+                    spanRows = r,
+                    preferredPage = preferredPage
+                )
+                if (found != null) {
+                    spanCols = c
+                    spanRows = r
+                    slot = found
+                    break
+                }
+            }
         }
+        val resolvedSlot = slot ?: return false
 
         dao.insertPlacement(
             HomePlacementEntity(
                 formFactor = formFactor.name,
                 container = PlacementContainer.HOME.name,
-                pageIndex = slot.pageIndex,
-                column = slot.column,
-                row = slot.row,
+                pageIndex = resolvedSlot.pageIndex,
+                column = resolvedSlot.column,
+                row = resolvedSlot.row,
                 dockSlot = -1,
                 packageName = providerPackage,
                 activityName = providerClass,

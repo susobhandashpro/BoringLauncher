@@ -247,4 +247,36 @@ class Build51WidgetModelsTest {
         assertTrue(strengths[8 * 17 + 3] > 0.9f)
         assertTrue(strengths[8 * 17 + 13] > 0.9f)
     }
+
+    @Test
+    fun coffeeTracker_roundTripsAddRenameTapMultiUndoResetAndCelebration() {
+        val base = CoffeeTrackerConfig(transparentBackground = true)
+            .addEntry("Alex")
+            .renameEntry("cf_espresso", "Double Shot")
+        val alexId = base.entries.last().id
+
+        val tapped1 = base.recordTap(alexId, nowEpochMs = 1_000L, celebrationWindowMs = 3_000L)
+        val tapped2 = tapped1.recordTap(alexId, nowEpochMs = 2_000L, celebrationWindowMs = 3_000L)
+
+        val decoded = CoffeeTrackerConfig.parse(tapped2.toJson())
+        assertTrue(decoded.transparentBackground)
+        assertEquals(3, decoded.entries.size)
+        assertEquals("Double Shot", decoded.entries[0].label)
+
+        val alex = decoded.entries.last()
+        assertEquals(2, alex.count)
+        assertEquals(2_000L, alex.lastTapEpochMs)
+        assertTrue(alex.canUndo)
+        assertTrue(alex.isCelebrating(nowEpochMs = 4_500L))
+        assertFalse(alex.isCelebrating(nowEpochMs = 5_500L))
+
+        val undone1 = decoded.undoTap(alexId)
+        assertEquals(1, undone1.entries.last().count)
+        assertEquals(1_000L, undone1.entries.last().lastTapEpochMs)
+        assertFalse(undone1.entries.last().isCelebrating(nowEpochMs = 2_000L))
+
+        val reset = undone1.resetAllCounts()
+        assertEquals(0, reset.entries.last().count)
+        assertFalse(reset.entries.last().canUndo)
+    }
 }

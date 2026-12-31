@@ -26,7 +26,11 @@ data class WidgetProviderEntry(
     val appIcon: Drawable?,
     val previewIcon: Drawable?,
     val suggestedCols: Int,
-    val suggestedRows: Int
+    val suggestedRows: Int,
+    val minCols: Int = 1,
+    val maxCols: Int = 4,
+    val minRows: Int = 1,
+    val maxRows: Int = 5
 )
 
 /**
@@ -147,10 +151,54 @@ class LauncherWidgetHost(private val context: Context) {
         }
     }
 
-    fun loadInstalledProviders(grid: GridSpec): List<WidgetProviderEntry> {
+    fun defaultCellMetrics(grid: GridSpec): GridCellMetrics {
+        val dm = context.resources.displayMetrics
+        val density = dm.density.coerceAtLeast(0.5f)
+        val screenWidthDp = dm.widthPixels / density
+        val screenHeightDp = dm.heightPixels / density
+        val isTablet = minOf(screenWidthDp, screenHeightDp) >= 600f
+        return GridCellMetrics.estimate(
+            screenWidthDp = screenWidthDp,
+            screenHeightDp = screenHeightDp,
+            isTablet = isTablet,
+            grid = grid
+        )
+    }
+
+    fun resolveResizeBounds(
+        appWidgetId: Int,
+        currentCols: Int,
+        currentRows: Int,
+        grid: GridSpec,
+        cellMetrics: GridCellMetrics? = null
+    ): WidgetResizeBounds {
+        val info = getAppWidgetInfo(appWidgetId)
+            ?: return WidgetResizeBounds(1, grid.columns, 1, grid.rows)
+        val density = context.resources.displayMetrics.density.coerceAtLeast(0.5f)
+        val metrics = cellMetrics ?: defaultCellMetrics(grid)
+        return WidgetFootprintCalculator.calculateResizeBounds(
+            resizeMode = info.resizeMode,
+            minResizeWidthPx = info.minResizeWidth,
+            minResizeHeightPx = info.minResizeHeight,
+            maxResizeWidthPx = info.maxResizeWidth,
+            maxResizeHeightPx = info.maxResizeHeight,
+            currentCols = currentCols,
+            currentRows = currentRows,
+            density = density,
+            grid = grid,
+            cellMetrics = metrics
+        )
+    }
+
+    fun loadInstalledProviders(
+        grid: GridSpec,
+        cellMetrics: GridCellMetrics? = null
+    ): List<WidgetProviderEntry> {
         val manager = appWidgetManager ?: return emptyList()
         val pm = context.packageManager
         val providers = runCatching { manager.installedProviders }.getOrDefault(emptyList())
+        val density = context.resources.displayMetrics.density.coerceAtLeast(0.5f)
+        val metrics = cellMetrics ?: defaultCellMetrics(grid)
 
         return providers.mapNotNull { info ->
             val pkg = info.provider?.packageName ?: return@mapNotNull null
@@ -177,9 +225,25 @@ class LauncherWidgetHost(private val context: Context) {
             }.getOrNull()
 
             val span = WidgetFootprintCalculator.calculateInitialSpan(
-                minWidthDp = info.minWidth,
-                minHeightDp = info.minHeight,
-                grid = grid
+                targetCellWidth = info.targetCellWidth,
+                targetCellHeight = info.targetCellHeight,
+                minWidthPx = info.minWidth,
+                minHeightPx = info.minHeight,
+                density = density,
+                grid = grid,
+                cellMetrics = metrics
+            )
+            val resizeBounds = WidgetFootprintCalculator.calculateResizeBounds(
+                resizeMode = info.resizeMode,
+                minResizeWidthPx = info.minResizeWidth,
+                minResizeHeightPx = info.minResizeHeight,
+                maxResizeWidthPx = info.maxResizeWidth,
+                maxResizeHeightPx = info.maxResizeHeight,
+                currentCols = span.cols,
+                currentRows = span.rows,
+                density = density,
+                grid = grid,
+                cellMetrics = metrics
             )
 
             WidgetProviderEntry(
@@ -190,7 +254,11 @@ class LauncherWidgetHost(private val context: Context) {
                 appIcon = appIcon,
                 previewIcon = preview,
                 suggestedCols = span.cols,
-                suggestedRows = span.rows
+                suggestedRows = span.rows,
+                minCols = resizeBounds.minCols,
+                maxCols = resizeBounds.maxCols,
+                minRows = resizeBounds.minRows,
+                maxRows = resizeBounds.maxRows
             )
         }.sortedWith(
             compareBy<WidgetProviderEntry>(

@@ -70,6 +70,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -116,10 +117,14 @@ import com.susobhandash.boringlauncher.ui.theme.rememberFrostedLayerState
 import com.susobhandash.boringlauncher.ui.theme.rememberResolvedSurfaceTokensAndBrushes
 import com.susobhandash.boringlauncher.ui.theme.rememberSurfaceBrushes
 import com.susobhandash.boringlauncher.ui.theme.tactilePressScale
+import com.susobhandash.boringlauncher.ui.widgets.BuddyPlaygroundConfig
+import com.susobhandash.boringlauncher.ui.widgets.BuddyPlaygroundWidgetCard
 import com.susobhandash.boringlauncher.ui.widgets.CalendarAgendaConfig
 import com.susobhandash.boringlauncher.ui.widgets.CalendarAgendaWidgetCard
 import com.susobhandash.boringlauncher.ui.widgets.ClockWidgetCard
 import com.susobhandash.boringlauncher.ui.widgets.ClockWidgetConfig
+import com.susobhandash.boringlauncher.ui.widgets.CoffeeTrackerConfig
+import com.susobhandash.boringlauncher.ui.widgets.CoffeeTrackerWidgetCard
 import com.susobhandash.boringlauncher.ui.widgets.DailyQuoteConfig
 import com.susobhandash.boringlauncher.ui.widgets.DailyQuoteWidgetCard
 import com.susobhandash.boringlauncher.ui.widgets.HabitTrackerConfig
@@ -240,7 +245,7 @@ fun LeftShelfPage(
         }
     }
 
-    var systemStatsTick by remember { mutableStateOf(0) }
+    var systemStatsTick by remember { mutableIntStateOf(0) }
     val batteryStatus = remember(now.minute, systemStatsTick) { readBatterySummary(context) }
     val storageSummary = remember(now.minute, systemStatsTick) { readStorageSummaryGb(context) }
     val ramSummary = remember(now.minute, systemStatsTick) { readRamUsageSummary(context) }
@@ -978,7 +983,6 @@ fun LeftShelfPage(
                     } else {
                         widgetHost.getAppWidgetInfo(placement.appWidgetId)
                             ?.loadLabel(context.packageManager)
-                            ?.toString()
                             ?.takeIf { it.isNotBlank() }
                             ?: placement.packageName.substringAfterLast('.')
                     }
@@ -1154,6 +1158,17 @@ fun LeftShelfPage(
                                     config = DailyQuoteConfig.parse(placement.widgetConfigJson),
                                     isMoveSource = false,
                                     onUpdateConfig = { onUpdateShelfWidgetConfig(placement, it.toJson()) },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                                BuiltinWidgetType.COFFEE_TRACKER -> CoffeeTrackerWidgetCard(
+                                    config = CoffeeTrackerConfig.parse(placement.widgetConfigJson),
+                                    isMoveSource = false,
+                                    onUpdateConfig = { onUpdateShelfWidgetConfig(placement, it.toJson()) },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                                BuiltinWidgetType.BUDDY_PLAYGROUND -> BuddyPlaygroundWidgetCard(
+                                    config = BuddyPlaygroundConfig.parse(placement.widgetConfigJson),
+                                    isMoveSource = false,
                                     modifier = Modifier.fillMaxSize()
                                 )
                                 BuiltinWidgetType.QUICK_ACTIONS -> QuickActionsWidgetCard(

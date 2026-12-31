@@ -3,7 +3,7 @@ package com.susobhandash.boringlauncher.ui.settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.material.icons.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.material.icons.outlined.ChevronRight
@@ -55,6 +55,7 @@ import androidx.compose.material.icons.outlined.FontDownload
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Pets
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.SettingsBackupRestore
@@ -76,7 +77,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -157,7 +157,8 @@ private enum class SettingsSection {
     AUTO_RULES,
     APP_LOCK,
     BACKUP_RESTORE,
-    UTILITIES
+    UTILITIES,
+    BUDDY
 }
 
 /**
@@ -240,6 +241,7 @@ fun LauncherSettingsSheet(
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
     onSetBoringLinkSyncEnabled: (Boolean) -> Unit = {},
+    openToBuddy: Boolean = false,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -277,7 +279,10 @@ fun LauncherSettingsSheet(
 
     val routeStates = rememberSaveableStateHolder()
     val haptics = rememberBoringHaptics()
-    var expandedSection by rememberSaveable { mutableStateOf<SettingsSection?>(null) }
+    var expandedSection by rememberSaveable { mutableStateOf<SettingsSection?>(if (openToBuddy) SettingsSection.BUDDY else null) }
+    LaunchedEffect(openToBuddy) {
+        if (openToBuddy) expandedSection = SettingsSection.BUDDY
+    }
     fun toggleSection(section: SettingsSection) {
         haptics.tap()
         expandedSection = section
@@ -288,7 +293,7 @@ fun LauncherSettingsSheet(
     Surface(modifier = Modifier.fillMaxSize().zIndex(30f), color = MaterialTheme.colorScheme.surface) {
       Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { navigateBack() }) { Icon(Icons.Outlined.ArrowBack, "Back") }
+            IconButton(onClick = { navigateBack() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") }
             Text(if (expandedSection == null) "BoringLauncher" else when (expandedSection!!) {
                 SettingsSection.ICONS -> "Icons & Shapes"
                 SettingsSection.DOCK -> "Dock"
@@ -301,6 +306,7 @@ fun LauncherSettingsSheet(
                 SettingsSection.APP_LOCK -> "App Lock"
                 SettingsSection.BACKUP_RESTORE -> "Backup & Restore"
                 SettingsSection.UTILITIES -> "Usage & Status Pill"
+                SettingsSection.BUDDY -> "Buddy Companion"
             }, style = MaterialTheme.typography.titleLarge)
         }
         routeStates.SaveableStateProvider(expandedSection?.name ?: "landing") {
@@ -1496,7 +1502,7 @@ fun LauncherSettingsSheet(
                     )
                 }
 
-                val clipboardManager = androidx.compose.ui.platform.LocalClipboardManager.current
+                val context = LocalContext.current
                 val adbGrantCommands =
                     "adb shell pm grant com.susobhandash.boringlauncher android.permission.WRITE_SECURE_SETTINGS\n" +
                         "adb shell appops set com.susobhandash.boringlauncher ACCESS_RESTRICTED_SETTINGS allow"
@@ -1535,7 +1541,8 @@ fun LauncherSettingsSheet(
                             OutlinedButton(
                                 onClick = {
                                     haptics.tap()
-                                    clipboardManager.setText(androidx.compose.ui.text.AnnotatedString(adbGrantCommands))
+                                    val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
+                                    clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("ADB commands", adbGrantCommands))
                                 },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -1761,6 +1768,25 @@ fun LauncherSettingsSheet(
                         autoPausePackages = preferences.accessibilityAutoPausePackages,
                         onSetAutoPauseEnabled = onSetAccessibilityAutoPauseEnabled,
                         onSetAutoPausePackages = onSetAccessibilityAutoPausePackages
+                    )
+                }
+            }
+
+            if (expandedSection == null || expandedSection == SettingsSection.BUDDY) {
+                SettingsAccordionCard(
+                    title = "Buddy Companion",
+                    summary = "Interactive animated Teddy, modes, battery rhythm & offline occasions",
+                    icon = Icons.Outlined.Pets,
+                    expanded = expandedSection == SettingsSection.BUDDY,
+                    cardBorder = tokens.cardBorder,
+                    onToggle = { toggleSection(SettingsSection.BUDDY) }
+                ) {
+                    com.susobhandash.boringlauncher.ui.settings.BuddySettingsSection(
+                        onAddWidget = {
+                            onOpenWidgetPicker()
+                            onDismiss()
+                        },
+                        onCloseSettings = onDismiss
                     )
                 }
             }

@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'app/**'
+      - 'utility/**'
+      - 'gradle/**'
+      - '*.gradle.kts'
+      - 'gradle.properties'
+      - '.github/workflows/ci.yml'
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'app/**'
+      - 'utility/**'
+      - 'gradle/**'
+      - '*.gradle.kts'
+      - 'gradle.properties'
+      - '.github/workflows/ci.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Unit Tests, Lint & Privacy Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Enforce offline privacy & repo hygiene boundaries
+        run: |
+          set -euo pipefail
+          if grep -E "android\.permission\.(INTERNET|ACCESS_FINE_LOCATION|ACCESS_COARSE_LOCATION|ACCESS_BACKGROUND_LOCATION)" app/src/main/AndroidManifest.xml; then
+            echo "ERROR: Forbidden network or location permission found in app manifest."
+            exit 1
+          fi
+          tracked_secrets=$(git ls-files '*.apk' '*.aab' '*.keystore' '*.jks' 'keystore.properties' 'signing.properties' 'local.properties')
+          if [ -n "$tracked_secrets" ]; then
+            echo "ERROR: Forbidden build artifacts or keystore/local properties are tracked:"
+            echo "$tracked_secrets"
+            exit 1
+          fi
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Run BoringLauncher unit tests and Release Lint
+        run: ./gradlew :app:testDebugUnitTest :utility:buddy:testDebugUnitTest :app:lintRelease --no-daemon --stacktrace
+
+      - name: Upload test & lint reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-verification-reports
+          path: |
+            app/build/reports/tests/testDebugUnitTest/
+            app/build/reports/lint-results-release.html
+            app/build/reports/lint-results-release.sarif
+          if-no-files-found: ignore

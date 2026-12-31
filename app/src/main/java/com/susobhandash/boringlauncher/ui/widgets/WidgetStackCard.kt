@@ -429,6 +429,23 @@ fun WidgetStackCard(
                                     onUpdateConfig = { onUpdateStackItemConfig(item.id, it.toJson()) },
                                     modifier = Modifier.fillMaxSize()
                                 )
+
+                                BuiltinWidgetType.COFFEE_TRACKER -> CoffeeTrackerWidgetCard(
+                                    config = CoffeeTrackerConfig.parse(childConfigJson),
+                                    isMoveSource = false,
+                                    inMoveMode = inMoveMode,
+                                    onMoveSelect = onSelectMoveTarget,
+                                    onUpdateConfig = { onUpdateStackItemConfig(item.id, it.toJson()) },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+
+                                BuiltinWidgetType.BUDDY_PLAYGROUND -> BuddyPlaygroundWidgetCard(
+                                    config = BuddyPlaygroundConfig.parse(childConfigJson),
+                                    isMoveSource = false,
+                                    inMoveMode = inMoveMode,
+                                    onMoveSelect = onSelectMoveTarget,
+                                    modifier = Modifier.fillMaxSize()
+                                )
                             }
                         }
                     }

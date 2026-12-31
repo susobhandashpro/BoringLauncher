@@ -152,4 +152,5 @@ Final Build17 APK: `.artifacts/np01-07-polish/BoringLauncher-v0.7.0-build17-revi
   - **First change:** Zero-disk-storage for incoming SMS / OTP alerts (`SMS_ALERT`) — stop writing SMS bodies or OTP codes to `boring_link_transfers.json`, keep alerts notification/RAM-only with 1-tap `Copy OTP`, and scrub legacy `TransferKind.SMS` entries on upgrade.
   - Opt-in **Enhanced Mode (Shizuku)** under *Settings → Advanced* for automatic background clipboard sync (ignoring `ClipDescription.EXTRA_IS_SENSITIVE`, debounced, per-app exclusions), graceful fallback to the manual Quick Settings tile when Shizuku stops after reboot, and optional 1-tap Shizuku permission grant helper.
 - **Future Backlog (Post-Phase 3 Candidates):**
-  - Remote media playback control across paired devices, experimental hotspot prompt helper, multi-tablet OEM keep-alive soak pass (OnePlus Pad Go / Xiaomi tablet), and open-source `LICENSE` + GitHub Release tag.
+  - Remote media playback control across paired devices, experimental hotspot prompt helper, and multi-tablet OEM keep-alive soak pass (OnePlus Pad Go / Xiaomi tablet).
+  - Manual GitHub Actions APK pipeline (`workflow_dispatch` refinement/verification to pull signed `BoringLink.apk` & `BoringLauncher.apk` on demand as workflow artifacts or Releases after thorough testing), `KEYSTORE_*` secret verification, and open-source `LICENSE`.

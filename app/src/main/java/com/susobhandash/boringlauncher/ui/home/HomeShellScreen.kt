@@ -162,6 +162,7 @@ import com.susobhandash.boringlauncher.data.preferences.LauncherPreferences
 import com.susobhandash.boringlauncher.data.usage.UsageStatsRepository
 import com.susobhandash.boringlauncher.data.usage.UsageSummaryState
 import com.susobhandash.boringlauncher.data.wallpaper.WallpaperEngine
+import com.susobhandash.boringlauncher.data.widgets.GridCellMetrics
 import com.susobhandash.boringlauncher.data.widgets.LauncherWidgetHost
 import com.susobhandash.boringlauncher.data.widgets.WidgetProviderEntry
 import com.susobhandash.boringlauncher.data.workspace.LauncherWorkspaceRepository
@@ -212,8 +213,19 @@ import com.susobhandash.boringlauncher.ui.widgets.SearchWidgetCard
 import com.susobhandash.boringlauncher.ui.widgets.SearchWidgetConfig
 import com.susobhandash.boringlauncher.ui.widgets.ScribbleEditorDialog
 import com.susobhandash.boringlauncher.ui.widgets.ScribblePadWidgetCard
+import com.susobhandash.boringlauncher.ui.widgets.BuddyPlaygroundConfig
+import com.susobhandash.boringlauncher.ui.widgets.BuddyPlaygroundWidgetCard
 import com.susobhandash.boringlauncher.ui.widgets.CalendarAgendaConfig
+import com.susobhandash.boringlauncher.ui.widgets.rememberBuddyThemeSpec
+import com.susobhandash.utilities.buddy.BuddyRuntime
+import com.susobhandash.utilities.buddy.model.BuddyCoverRect
+import com.susobhandash.utilities.buddy.model.BuddyThemeSpec
+import com.susobhandash.utilities.buddy.ui.BuddyHomeRoamState
+import com.susobhandash.utilities.buddy.ui.BuddyRoamLayer
+import com.susobhandash.utilities.buddy.ui.rememberBuddyHomeRoamState
 import com.susobhandash.boringlauncher.ui.widgets.CalendarAgendaWidgetCard
+import com.susobhandash.boringlauncher.ui.widgets.CoffeeTrackerConfig
+import com.susobhandash.boringlauncher.ui.widgets.CoffeeTrackerWidgetCard
 import com.susobhandash.boringlauncher.ui.widgets.DailyQuoteConfig
 import com.susobhandash.boringlauncher.ui.widgets.DailyQuoteWidgetCard
 import com.susobhandash.boringlauncher.ui.widgets.HabitTrackerConfig
@@ -481,13 +493,17 @@ fun HomeShellScreen(
     val mediaSnapshot by mediaPlaybackController.state.collectAsStateWithLifecycle()
 
     var showSettings by remember { mutableStateOf(openSettingsFromEntry) }
+    var openSettingsToBuddy by remember { mutableStateOf(false) }
     var entryWasOpen by remember { mutableStateOf(openSettingsFromEntry) }
     LaunchedEffect(openSettingsFromEntry) {
         if (openSettingsFromEntry) showSettings = true
         else if (entryWasOpen) showSettings = false
         entryWasOpen = openSettingsFromEntry
     }
-    fun closeSettings() { showSettings = false }
+    fun closeSettings() {
+        showSettings = false
+        openSettingsToBuddy = false
+    }
     var showWidgetPicker by remember { mutableStateOf(false) }
     LaunchedEffect(openSettingsFromEntry, showSettings, showWidgetPicker) {
         if (openSettingsFromEntry && !showSettings && !showWidgetPicker) onSettingsEntryClosed()
@@ -497,7 +513,7 @@ fun HomeShellScreen(
     var showDrawer by remember { mutableStateOf(false) }
     var drawerOpeningProgress by remember { mutableStateOf<Float?>(null) }
     var drawerOpeningJob by remember { mutableStateOf<Job?>(null) }
-    var folderPresence by remember { mutableFloatStateOf(1f) }
+    var folderPresence by remember { mutableFloatStateOf(0f) }
     var pendingPhotoSliderPlacementId by remember { mutableStateOf<Long?>(null) }
     var pendingStackPhotoItemId by remember { mutableStateOf<Long?>(null) }
     var isWallpaperSwitchBusy by remember { mutableStateOf(false) }
@@ -560,6 +576,17 @@ fun HomeShellScreen(
     val haptics = rememberBoringHaptics()
     val quietEffects = BoringThemeTokens.reducedEffects
     val density = LocalDensity.current
+    val homeCellMetrics = remember(homeGridBounds, activeGrid, density) {
+        homeGridBounds?.let { bounds ->
+            with(density) {
+                GridCellMetrics.fromGridBoundsDp(
+                    gridWidthDp = bounds.width.toDp().value,
+                    gridHeightDp = bounds.height.toDp().value,
+                    grid = activeGrid
+                )
+            }
+        }
+    }
     val motionReduced = BoringThemeTokens.reducedEffects
     val drawerTravelPx = with(density) { configuration.screenHeightDp.dp.toPx() }
     fun interruptDrawerOpening() {
@@ -668,6 +695,12 @@ fun HomeShellScreen(
             homeUsageState = usageStatsRepository.loadTodayUsage(apps.any { it.userSerial != 0L })
         }
     }
+
+    SeedBuddyCoffeeTotalEffect(
+        context = context,
+        placements = placements,
+        widgetStackItemsMap = widgetStackItemsMap
+    )
 
     val triggerNextWallpaperAction: () -> Unit = {
         if (!isWallpaperSwitchBusy) {
@@ -1218,91 +1251,36 @@ fun HomeShellScreen(
         }
     }
 
-    val shouldBlurHomeBackdrop = !BoringThemeTokens.reducedEffects && (preferences.surfaceStyle == SurfaceStyle.FROSTED ||
-        preferences.surfaceStyle == SurfaceStyle.NEON) &&
-        (showSettings || showWidgetPicker || openFolderState != null)
-    val homeBlurDp by animateDpAsState(
-        targetValue = when {
-            !shouldBlurHomeBackdrop -> 0.dp
-            preferences.surfaceStyle == SurfaceStyle.FROSTED -> 34.dp
-            else -> 26.dp
-        },
-        animationSpec = tween(durationMillis = 220),
-        label = "frostedHomeBlur"
+    val activeHomeBlurDp = rememberActiveHomeBlurDp(
+        surfaceStyle = preferences.surfaceStyle,
+        reducedEffects = BoringThemeTokens.reducedEffects,
+        showSettings = showSettings,
+        showWidgetPicker = showWidgetPicker,
+        isFolderOpen = openFolderState != null,
+        folderPresence = folderPresence
     )
-    val overlayPresence = when {
-        showSettings || showWidgetPicker -> 1f
-        openFolderState != null -> folderPresence
-        else -> 1f
-    }
-    val effectiveWindowBlurDp = if (BoringThemeTokens.reducedEffects) 0.dp
-        else preferences.wallpaperBlurDp.dp
-    val windowBlurPx = with(density) { effectiveWindowBlurDp.toPx().roundToInt() }
-    val hostActivity = context as? Activity
-    val hostView = LocalView.current
-    LaunchedEffect(hostView, pagerState.currentPage, pagerState.currentPageOffsetFraction, totalPagerPages) {
-        val token = hostView.windowToken ?: return@LaunchedEffect
-        val wm = runCatching { WallpaperManager.getInstance(context) }.getOrNull() ?: return@LaunchedEffect
-        if (totalPagerPages <= 1) {
-            runCatching {
-                wm.setWallpaperOffsetSteps(1f, 1f)
-                wm.setWallpaperOffsets(token, 0.5f, 0.5f)
-            }
-        } else {
-            val step = 1f / (totalPagerPages - 1).toFloat()
-            val fraction = ((pagerState.currentPage + pagerState.currentPageOffsetFraction) /
-                (totalPagerPages - 1).toFloat()).coerceIn(0f, 1f)
-            runCatching {
-                wm.setWallpaperOffsetSteps(step, 1f)
-                wm.setWallpaperOffsets(token, fraction, 0.5f)
-            }
-        }
-    }
-    LaunchedEffect(hostActivity, windowBlurPx) {
-        val window = hostActivity?.window ?: return@LaunchedEffect
-        runCatching {
-            if (windowBlurPx > 0) {
-                window.addFlags(
-                    WindowManager.LayoutParams.FLAG_BLUR_BEHIND or
-                        WindowManager.LayoutParams.FLAG_DIM_BEHIND
-                )
-            } else {
-                window.clearFlags(
-                    WindowManager.LayoutParams.FLAG_BLUR_BEHIND or
-                        WindowManager.LayoutParams.FLAG_DIM_BEHIND
-                )
-            }
-            val attrs = window.attributes
-            attrs.blurBehindRadius = windowBlurPx
-            // SurfaceFlinger culls Dim Layer if alpha == 0 (dimAmount == 0f); keep minimal non-zero
-            // dim so Dim Layer composes KawaseDualFilterV2 blur while focused without darkening glass.
-            attrs.dimAmount = if (windowBlurPx > 0) 0.01f else 0f
-            window.attributes = attrs
-            window.setBackgroundDrawable(
-                ColorDrawable(
-                    if (windowBlurPx > 0) 0x01000000 else android.graphics.Color.TRANSPARENT
-                )
-            )
-            window.setBackgroundBlurRadius(windowBlurPx)
-        }
-    }
-    DisposableEffect(hostActivity) {
-        onDispose {
-            val window = hostActivity?.window ?: return@onDispose
-            runCatching {
-                window.clearFlags(
-                    WindowManager.LayoutParams.FLAG_BLUR_BEHIND or
-                        WindowManager.LayoutParams.FLAG_DIM_BEHIND
-                )
-                val attrs = window.attributes
-                attrs.blurBehindRadius = 0
-                attrs.dimAmount = 0f
-                window.attributes = attrs
-                window.setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
-                window.setBackgroundBlurRadius(0)
-            }
-        }
-    }
+    HomeWindowBlurAndWallpaperEffects(
+        context = context,
+        wallpaperBlurDp = preferences.wallpaperBlurDp,
+        reducedEffects = BoringThemeTokens.reducedEffects,
+        currentPage = pagerState.currentPage,
+        currentPageOffsetFraction = pagerState.currentPageOffsetFraction,
+        totalPagerPages = totalPagerPages
+    )
+    val buddyThemeSpec = rememberBuddyThemeSpec()
+    BuddyRuntime.ensureLoaded(context)
+    val buddyPreferences by BuddyRuntime.preferences.collectAsStateWithLifecycle()
+    val buddyRoamState = rememberBuddyHomeRoamState(
+        overlayAllowed = !isOnShelf &&
+            !showDrawer &&
+            !showSettings &&
+            movingPlacement == null &&
+            resizingPlacementId == null &&
+            dragSession == null &&
+            openFolderState == null,
+        reducedEffects = quietEffects,
+        onFeedbackHaptic = { strong -> if (strong) haptics.confirm() else haptics.tap() }
+    )
 
     BackHandler(enabled = true) {
         when {
@@ -1414,7 +1392,7 @@ fun HomeShellScreen(
                 .align(Alignment.Center)
                 .graphicsLayer { translationY = -searchImeShiftPx }
                 .then(
-                    if (homeBlurDp > 0.5.dp) Modifier.blur(homeBlurDp * overlayPresence) else Modifier
+                    if (activeHomeBlurDp > 0.5.dp) Modifier.blur(activeHomeBlurDp) else Modifier
                 )
                 .padding(
                     horizontal = if (formFactor.isTablet) 28.dp else 16.dp,
@@ -1551,6 +1529,9 @@ fun HomeShellScreen(
                         isWallpaperBusy = isWallpaperSwitchBusy,
                         mediaSnapshot = mediaSnapshot,
                         usageState = homeUsageState,
+                        buddyRoamState = if (pageIndex == currentHomePage) buddyRoamState else null,
+                        buddyThemeSpec = buddyThemeSpec,
+                        buddySizeScale = buddyPreferences.sizeScale,
                         movingPlacement = movingPlacement,
                         resizingPlacementId = resizingPlacementId,
                         activeDragPlacementId = dragSession?.placementIdOrNull,
@@ -2207,67 +2188,21 @@ fun HomeShellScreen(
         }
 
         // Floating non-layout-shifting status banners for move & resize modes
-        AnimatedVisibility(
-            visible = movingPlacement != null || resizingPlacementId != null,
-            enter = fadeIn(tween(150)) + slideInVertically(initialOffsetY = { -it / 2 }),
-            exit = fadeOut(tween(130)) + slideOutVertically(targetOffsetY = { -it / 2 }),
+        HomeModeStatusBanners(
+            movingPlacement = movingPlacement,
+            resizingPlacementId = resizingPlacementId,
+            foldersMap = foldersMap,
+            appsByKey = appsByKey,
+            widgetHost = widgetHost,
+            cardContainer = tokens.cardContainer,
+            contentOnOverlay = tokens.contentOnOverlay,
+            onCancelMove = { movingPlacement = null },
+            onDoneResize = { resizingPlacementId = null },
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                 .padding(top = 12.dp, start = 16.dp, end = 16.dp)
-        ) {
-            if (movingPlacement != null) {
-                val movingLabel = resolvePlacementTitle(
-                    placement = movingPlacement!!,
-                    foldersMap = foldersMap,
-                    appsByKey = appsByKey,
-                    widgetHost = widgetHost
-                )
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = tokens.cardContainer,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
-                    shadowElevation = 6.dp
-                ) {
-                    Row(
-                        modifier = Modifier.padding(start = 16.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Tap a slot to place $movingLabel",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = tokens.contentOnOverlay
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        TextButton(onClick = { movingPlacement = null }) {
-                            Text("Cancel")
-                        }
-                    }
-                }
-            } else if (resizingPlacementId != null) {
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = tokens.cardContainer,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
-                    shadowElevation = 6.dp
-                ) {
-                    Row(
-                        modifier = Modifier.padding(start = 16.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Drag edges to resize",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = tokens.contentOnOverlay
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        TextButton(onClick = { resizingPlacementId = null }) {
-                            Text("Done")
-                        }
-                    }
-                }
-            }
-        }
+        )
 
         SnackbarHost(
             hostState = snackbarHostState,
@@ -2372,6 +2307,7 @@ fun HomeShellScreen(
                 onExportBackup = onExportBackup,
                 onImportBackup = onImportBackup,
                 onSetBoringLinkSyncEnabled = onSetBoringLinkSyncEnabled,
+                openToBuddy = openSettingsToBuddy,
                 onDismiss = { closeSettings() }
             )
         }
@@ -2381,6 +2317,7 @@ fun HomeShellScreen(
             WidgetPickerSheet(
                 activeGrid = activeGrid,
                 widgetHost = widgetHost,
+                cellMetrics = homeCellMetrics,
                 includeBuiltins = true,
                 excludeStackContainer = targetStackId != null || widgetPickerForShelf,
                 excludedBuiltinTypes = if (widgetPickerForShelf) {
@@ -2630,6 +2567,7 @@ fun HomeShellScreen(
                 title = title,
                 stackItems = stackChildren,
                 widgetHost = widgetHost,
+                cellMetrics = homeCellMetrics,
                 installedApps = apps,
                 onStartEdgeResize = { resizingPlacementId = livePlacement.id },
                 onResize = { newCols, newRows ->
@@ -2772,6 +2710,10 @@ fun HomeShellScreen(
                 },
                 onEditStackScribble = { scribbleId ->
                     editingScribblePlacementId = scribbleId
+                },
+                onOpenBuddySettings = {
+                    openSettingsToBuddy = true
+                    showSettings = true
                 },
                 onStartMove = { movingPlacement = livePlacement },
                 onRemove = {
@@ -3353,6 +3295,9 @@ private fun HomeGridPage(
     isWallpaperBusy: Boolean,
     mediaSnapshot: MediaPlaybackSnapshot,
     usageState: UsageSummaryState,
+    buddyRoamState: BuddyHomeRoamState? = null,
+    buddyThemeSpec: BuddyThemeSpec? = null,
+    buddySizeScale: Float = 1.0f,
     movingPlacement: HomePlacementEntity?,
     resizingPlacementId: Long?,
     activeDragPlacementId: Long?,
@@ -3422,6 +3367,7 @@ private fun HomeGridPage(
         HomePlacementSolver.occupiedCellsOnPage(pagePlacements, pageIndex)
     }
     val density = LocalDensity.current
+    val gridHaptics = rememberBoringHaptics()
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val colGap = if (grid.columns >= 7) 6.dp else 8.dp
@@ -3481,6 +3427,55 @@ private fun HomeGridPage(
                                 Modifier
                             }
                         )
+                )
+            }
+        }
+
+        if (buddyRoamState != null) {
+            val pageW = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
+            val pageH = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
+            val minDimDp = minOf(maxWidth.value, maxHeight.value)
+            val coverRects = remember(pagePlacements, grid, pageW, pageH, cellWidth, cellHeight, colGap, rowGap) {
+                with(density) {
+                    pagePlacements
+                        .filter {
+                            it.itemType == PlacementItemType.BUILTIN_WIDGET.name ||
+                                it.itemType == PlacementItemType.APP_WIDGET.name ||
+                                it.itemType == PlacementItemType.FOLDER.name
+                        }
+                        .map { pl ->
+                            val sCols = pl.spanCols.coerceIn(1, grid.columns)
+                            val sRows = pl.spanRows.coerceIn(1, grid.rows)
+                            val cCol = pl.column.coerceIn(0, (grid.columns - sCols).coerceAtLeast(0))
+                            val cRow = pl.row.coerceIn(0, (grid.rows - sRows).coerceAtLeast(0))
+                            val left = ((cellWidth + colGap) * cCol).toPx() / pageW
+                            val top = ((cellHeight + rowGap) * cRow).toPx() / pageH
+                            val w = (cellWidth * sCols + colGap * (sCols - 1)).toPx() / pageW
+                            val h = (cellHeight * sRows + rowGap * (sRows - 1)).toPx() / pageH
+                            BuddyCoverRect(
+                                left = left.coerceIn(0f, 1f),
+                                top = top.coerceIn(0f, 1f),
+                                right = (left + w).coerceIn(0f, 1f),
+                                bottom = (top + h).coerceIn(0f, 1f)
+                            )
+                        }
+                }
+            }
+            buddyRoamState.updatePageGeometry(
+                widthPx = pageW,
+                heightPx = pageH,
+                minDimDp = minDimDp,
+                sizeScale = buddySizeScale,
+                coverRects = coverRects,
+                densityPxPerDp = density.density
+            )
+            if (buddyThemeSpec != null) {
+                BuddyRoamLayer(
+                    roamState = buddyRoamState,
+                    themeSpec = buddyThemeSpec,
+                    isBehindWidgetsLayer = true,
+                    onFeedbackHaptic = { strong -> if (strong) gridHaptics.confirm() else gridHaptics.tap() },
+                    modifier = Modifier.fillMaxSize()
                 )
             }
         }
@@ -3677,11 +3672,39 @@ private fun HomeGridPage(
                             modifier = Modifier.fillMaxSize().padding(2.dp)
                         )
                         if (isResizingThis) {
+                            val cellMetrics = remember(cellWidth, cellHeight, colGap, rowGap) {
+                                GridCellMetrics(
+                                    cellWidthDp = cellWidth.value,
+                                    cellHeightDp = cellHeight.value,
+                                    colGapDp = colGap.value,
+                                    rowGapDp = rowGap.value
+                                )
+                            }
+                            val resizeBounds = remember(
+                                placement.id,
+                                placement.appWidgetId,
+                                spanCols,
+                                spanRows,
+                                grid,
+                                cellMetrics
+                            ) {
+                                widgetHost.resolveResizeBounds(
+                                    appWidgetId = placement.appWidgetId,
+                                    currentCols = spanCols,
+                                    currentRows = spanRows,
+                                    grid = grid,
+                                    cellMetrics = cellMetrics
+                                )
+                            }
                             EdgeResizeOverlay(
                                 placement = placement,
                                 grid = grid,
                                 cellStepWidthPx = cellStepWidthPx,
                                 cellStepHeightPx = cellStepHeightPx,
+                                minCols = resizeBounds.minCols,
+                                maxCols = resizeBounds.maxCols,
+                                minRows = resizeBounds.minRows,
+                                maxRows = resizeBounds.maxRows,
                                 onResizeBounds = { c, r, w, h ->
                                     onResizeBounds(placement, c, r, w, h)
                                 }
@@ -4004,6 +4027,27 @@ private fun HomeGridPage(
                                     modifier = Modifier.fillMaxSize()
                                 )
 
+                                BuiltinWidgetType.COFFEE_TRACKER -> CoffeeTrackerWidgetCard(
+                                    config = CoffeeTrackerConfig.parse(placement.widgetConfigJson),
+                                    isMoveSource = isMoveSource,
+                                    inMoveMode = inMoveMode,
+                                    onMoveSelect = {
+                                        onSelectMoveTarget(placement.column, placement.row, placement)
+                                    },
+                                    onUpdateConfig = { onUpdateBuiltinWidgetConfig(placement.id, it.toJson()) },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+
+                                BuiltinWidgetType.BUDDY_PLAYGROUND -> BuddyPlaygroundWidgetCard(
+                                    config = BuddyPlaygroundConfig.parse(placement.widgetConfigJson),
+                                    isMoveSource = isMoveSource,
+                                    inMoveMode = inMoveMode,
+                                    onMoveSelect = {
+                                        onSelectMoveTarget(placement.column, placement.row, placement)
+                                    },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+
                                 BuiltinWidgetType.WIDGET_STACK -> {
                                     val isStackDropTarget = isDraggingWidget &&
                                         !isDraggingThis &&
@@ -4196,6 +4240,220 @@ private fun HomeGridPage(
                             onLongPress = {},
                             modifier = Modifier.fillMaxSize()
                         )
+                    }
+                }
+            }
+        }
+
+        if (buddyRoamState != null && buddyThemeSpec != null) {
+            BuddyRoamLayer(
+                roamState = buddyRoamState,
+                themeSpec = buddyThemeSpec,
+                isBehindWidgetsLayer = false,
+                onFeedbackHaptic = { strong -> if (strong) gridHaptics.confirm() else gridHaptics.tap() },
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+    }
+}
+
+@Composable
+private fun SeedBuddyCoffeeTotalEffect(
+    context: Context,
+    placements: List<HomePlacementEntity>,
+    widgetStackItemsMap: Map<Long, List<WidgetStackItemEntity>>
+) {
+    LaunchedEffect(placements, widgetStackItemsMap) {
+        val homeCoffeeTotal = placements
+            .filter {
+                it.itemType == PlacementItemType.BUILTIN_WIDGET.name &&
+                    it.builtinWidgetType == BuiltinWidgetType.COFFEE_TRACKER.name
+            }
+            .sumOf { CoffeeTrackerConfig.parse(it.widgetConfigJson).entries.sumOf { e -> e.count } }
+        val stackCoffeeTotal = widgetStackItemsMap.values.flatten()
+            .filter {
+                it.itemType == PlacementItemType.BUILTIN_WIDGET.name &&
+                    it.builtinWidgetType == BuiltinWidgetType.COFFEE_TRACKER.name
+            }
+            .sumOf { CoffeeTrackerConfig.parse(it.widgetConfigJson).entries.sumOf { e -> e.count } }
+        BuddyRuntime.seedCoffeeTotal(
+            context = context,
+            totalCount = homeCoffeeTotal + stackCoffeeTotal
+        )
+    }
+}
+
+@Composable
+private fun rememberActiveHomeBlurDp(
+    surfaceStyle: SurfaceStyle,
+    reducedEffects: Boolean,
+    showSettings: Boolean,
+    showWidgetPicker: Boolean,
+    isFolderOpen: Boolean,
+    folderPresence: Float
+): androidx.compose.ui.unit.Dp {
+    val blurStyleActive = !reducedEffects &&
+        (surfaceStyle == SurfaceStyle.FROSTED || surfaceStyle == SurfaceStyle.NEON)
+    val maxHomeBlurDp = if (surfaceStyle == SurfaceStyle.FROSTED) 34.dp else 26.dp
+    val settingsOrPickerBlurDp by animateDpAsState(
+        targetValue = if (blurStyleActive && (showSettings || showWidgetPicker)) maxHomeBlurDp else 0.dp,
+        animationSpec = tween(durationMillis = 220),
+        label = "frostedHomeBlur"
+    )
+    return when {
+        !blurStyleActive -> 0.dp
+        showSettings || showWidgetPicker -> settingsOrPickerBlurDp
+        isFolderOpen -> maxHomeBlurDp * folderPresence.coerceIn(0f, 1f)
+        else -> settingsOrPickerBlurDp
+    }
+}
+
+@Composable
+private fun HomeWindowBlurAndWallpaperEffects(
+    context: Context,
+    wallpaperBlurDp: Float,
+    reducedEffects: Boolean,
+    currentPage: Int,
+    currentPageOffsetFraction: Float,
+    totalPagerPages: Int
+) {
+    val density = LocalDensity.current
+    val effectiveWindowBlurDp = if (reducedEffects) 0.dp else wallpaperBlurDp.dp
+    val windowBlurPx = with(density) { effectiveWindowBlurDp.toPx().roundToInt() }
+    val hostActivity = context as? Activity
+    val hostView = LocalView.current
+
+    LaunchedEffect(hostView, currentPage, currentPageOffsetFraction, totalPagerPages) {
+        val token = hostView.windowToken ?: return@LaunchedEffect
+        val wm = runCatching { WallpaperManager.getInstance(context) }.getOrNull() ?: return@LaunchedEffect
+        if (totalPagerPages <= 1) {
+            runCatching {
+                wm.setWallpaperOffsetSteps(1f, 1f)
+                wm.setWallpaperOffsets(token, 0.5f, 0.5f)
+            }
+        } else {
+            val step = 1f / (totalPagerPages - 1).toFloat()
+            val fraction = ((currentPage + currentPageOffsetFraction) /
+                (totalPagerPages - 1).toFloat()).coerceIn(0f, 1f)
+            runCatching {
+                wm.setWallpaperOffsetSteps(step, 1f)
+                wm.setWallpaperOffsets(token, fraction, 0.5f)
+            }
+        }
+    }
+
+    LaunchedEffect(hostActivity, windowBlurPx) {
+        val window = hostActivity?.window ?: return@LaunchedEffect
+        runCatching {
+            if (windowBlurPx > 0) {
+                window.addFlags(
+                    WindowManager.LayoutParams.FLAG_BLUR_BEHIND or
+                        WindowManager.LayoutParams.FLAG_DIM_BEHIND
+                )
+            } else {
+                window.clearFlags(
+                    WindowManager.LayoutParams.FLAG_BLUR_BEHIND or
+                        WindowManager.LayoutParams.FLAG_DIM_BEHIND
+                )
+            }
+            val attrs = window.attributes
+            attrs.blurBehindRadius = windowBlurPx
+            attrs.dimAmount = if (windowBlurPx > 0) 0.01f else 0f
+            window.attributes = attrs
+            window.setBackgroundDrawable(
+                ColorDrawable(
+                    if (windowBlurPx > 0) 0x01000000 else android.graphics.Color.TRANSPARENT
+                )
+            )
+            window.setBackgroundBlurRadius(windowBlurPx)
+        }
+    }
+
+    DisposableEffect(hostActivity) {
+        onDispose {
+            val window = hostActivity?.window ?: return@onDispose
+            runCatching {
+                window.clearFlags(
+                    WindowManager.LayoutParams.FLAG_BLUR_BEHIND or
+                        WindowManager.LayoutParams.FLAG_DIM_BEHIND
+                )
+                val attrs = window.attributes
+                attrs.blurBehindRadius = 0
+                attrs.dimAmount = 0f
+                window.attributes = attrs
+                window.setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
+                window.setBackgroundBlurRadius(0)
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeModeStatusBanners(
+    movingPlacement: HomePlacementEntity?,
+    resizingPlacementId: Long?,
+    foldersMap: Map<Long, FolderEntity>,
+    appsByKey: Map<String, InstalledApp>,
+    widgetHost: LauncherWidgetHost,
+    cardContainer: Color,
+    contentOnOverlay: Color,
+    onCancelMove: () -> Unit,
+    onDoneResize: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    AnimatedVisibility(
+        visible = movingPlacement != null || resizingPlacementId != null,
+        enter = fadeIn(tween(150)) + slideInVertically(initialOffsetY = { -it / 2 }),
+        exit = fadeOut(tween(130)) + slideOutVertically(targetOffsetY = { -it / 2 }),
+        modifier = modifier
+    ) {
+        if (movingPlacement != null) {
+            val movingLabel = resolvePlacementTitle(
+                placement = movingPlacement,
+                foldersMap = foldersMap,
+                appsByKey = appsByKey,
+                widgetHost = widgetHost
+            )
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = cardContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                shadowElevation = 6.dp
+            ) {
+                Row(
+                    modifier = Modifier.padding(start = 16.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Tap a slot to place $movingLabel",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = contentOnOverlay
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    TextButton(onClick = onCancelMove) {
+                        Text("Cancel")
+                    }
+                }
+            }
+        } else if (resizingPlacementId != null) {
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = cardContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                shadowElevation = 6.dp
+            ) {
+                Row(
+                    modifier = Modifier.padding(start = 16.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Drag edges to resize",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = contentOnOverlay
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    TextButton(onClick = onDoneResize) {
+                        Text("Done")
                     }
                 }
             }

@@ -131,6 +131,18 @@ enum class BuiltinWidgetType(
         description = "Daily rotating quote or mantra from a curated & custom list",
         defaultSpanCols = 3,
         defaultSpanRows = 2
+    ),
+    COFFEE_TRACKER(
+        displayName = "Coffee Tracker",
+        description = "Count cups for people or brews with an animated teddy celebration",
+        defaultSpanCols = 3,
+        defaultSpanRows = 2
+    ),
+    BUDDY_PLAYGROUND(
+        displayName = "Buddy Playground",
+        description = "Interactive animated Teddy Buddy with coffee mode, mischief & nap time",
+        defaultSpanCols = 3,
+        defaultSpanRows = 2
     )
 }
 

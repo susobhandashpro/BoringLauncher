@@ -73,7 +73,7 @@ private data class PendingWidgetRequest(
 class MainActivity : ComponentActivity() {
 
     private val settingsEntryRequested = mutableStateOf(false)
-    private val resumeCheckTrigger = mutableStateOf(0)
+    private val resumeCheckTrigger = mutableIntStateOf(0)
     private var pendingWidgetBind: PendingWidgetRequest? = null
     private var pendingWidgetConfigure: PendingWidgetRequest? = null
 
@@ -211,7 +211,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            val triggerValue = resumeCheckTrigger.value
+            val triggerValue = resumeCheckTrigger.intValue
             LaunchedEffect(triggerValue) {
                 LauncherSystemActions.resumeAccessibilityIfPaused(this@MainActivity)
                 isDefaultHome = roleManager?.isRoleHeld(RoleManager.ROLE_HOME) == true
@@ -475,17 +475,23 @@ class MainActivity : ComponentActivity() {
                 }
                 when (action) {
                     is PendingPinAction.LaunchApp -> {
-                        if (!appsRepository.launchApp(action.app)) {
+                        if (appsRepository.launchApp(action.app)) {
+                            com.susobhandash.utilities.buddy.BuddyRuntime.notifyAppLaunched()
+                        } else {
                             Toast.makeText(this@MainActivity, "Could not open ${action.app.label}", Toast.LENGTH_SHORT).show()
                         }
                     }
                     is PendingPinAction.LaunchPinnedShortcut -> {
-                        if (!appsRepository.launchPinnedShortcut(action.packageName, action.shortcutId, action.userSerial)) {
+                        if (appsRepository.launchPinnedShortcut(action.packageName, action.shortcutId, action.userSerial)) {
+                            com.susobhandash.utilities.buddy.BuddyRuntime.notifyAppLaunched()
+                        } else {
                             Toast.makeText(this@MainActivity, "Shortcut unavailable", Toast.LENGTH_SHORT).show()
                         }
                     }
                     is PendingPinAction.LaunchAppShortcut -> {
-                        if (!appsRepository.launchShortcut(action.shortcut)) {
+                        if (appsRepository.launchShortcut(action.shortcut)) {
+                            com.susobhandash.utilities.buddy.BuddyRuntime.notifyAppLaunched()
+                        } else {
                             Toast.makeText(this@MainActivity, "Shortcut unavailable", Toast.LENGTH_SHORT).show()
                         }
                     }
@@ -1025,7 +1031,7 @@ class MainActivity : ComponentActivity() {
         (application as BoringApplication).appLockManager.onLauncherResumed()
         AppLockMonitorService.cancelFallbackLockNotification(this)
         requestHighRefreshRate()
-        resumeCheckTrigger.value += 1
+        resumeCheckTrigger.intValue += 1
     }
 
     private fun requestHighRefreshRate() {
@@ -1081,7 +1087,8 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    @Deprecated("Deprecated in Java")
+    // AppWidgetHost only exposes startAppWidgetConfigureActivityForResult (no IntentSender factory exists in Android SDK)
+    @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQUEST_CONFIGURE_APPWIDGET) {
@@ -1144,7 +1151,9 @@ class MainActivity : ComponentActivity() {
                     preferredSpanRows = request.entry.suggestedRows,
                     formFactor = request.formFactor,
                     grid = request.grid,
-                    preferredPage = request.preferredPage
+                    preferredPage = request.preferredPage,
+                    minSpanCols = request.entry.minCols,
+                    minSpanRows = request.entry.minRows
                 )
             }
             if (!placed) {

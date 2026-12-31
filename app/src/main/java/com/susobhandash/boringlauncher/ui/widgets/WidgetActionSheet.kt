@@ -52,11 +52,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -79,7 +81,9 @@ import com.susobhandash.boringlauncher.data.db.HomePlacementEntity
 import com.susobhandash.boringlauncher.data.db.LauncherDao
 import com.susobhandash.boringlauncher.data.db.PlacementItemType
 import com.susobhandash.boringlauncher.data.db.WidgetStackItemEntity
+import com.susobhandash.boringlauncher.data.widgets.GridCellMetrics
 import com.susobhandash.boringlauncher.data.widgets.LauncherWidgetHost
+import com.susobhandash.boringlauncher.data.widgets.WidgetResizeBounds
 import com.susobhandash.boringlauncher.ui.components.ActionSheetQuickBar
 import com.susobhandash.boringlauncher.ui.components.QuickBarAction
 import com.susobhandash.boringlauncher.ui.theme.BoringThemeTokens
@@ -88,6 +92,9 @@ import com.susobhandash.boringlauncher.ui.theme.ThemedLauncherDialog
 import com.susobhandash.boringlauncher.ui.theme.launcherTextFieldColors
 import com.susobhandash.boringlauncher.ui.theme.rememberBoringHaptics
 import com.susobhandash.boringlauncher.ui.theme.tactilePressScale
+import com.susobhandash.utilities.buddy.BuddyRuntime
+import com.susobhandash.utilities.buddy.model.BuddyAnimationFrequency
+import com.susobhandash.utilities.buddy.model.BuddyBehaviorMode
 
 /**
  * Long-press context sheet for built-in and 3rd-party widgets with a fixed top bar
@@ -101,6 +108,7 @@ fun WidgetActionSheet(
     title: String,
     stackItems: List<WidgetStackItemEntity> = emptyList(),
     widgetHost: LauncherWidgetHost? = null,
+    cellMetrics: GridCellMetrics? = null,
     installedApps: List<InstalledApp> = emptyList(),
     onStartEdgeResize: () -> Unit,
     onResize: (newSpanCols: Int, newSpanRows: Int) -> Unit,
@@ -123,6 +131,7 @@ fun WidgetActionSheet(
     onPickStackPhotoFolder: (WidgetStackItemEntity) -> Unit = {},
     onEditStackScribble: (Long) -> Unit = {},
     onManageLinkNotes: () -> Unit = {},
+    onOpenBuddySettings: () -> Unit = {},
     onStartMove: () -> Unit,
     onRemove: () -> Unit,
     onDismiss: () -> Unit
@@ -149,7 +158,22 @@ fun WidgetActionSheet(
         placement.builtinWidgetType == BuiltinWidgetType.WIDGET_STACK.name
     val isCalendarAgenda = placement.itemType == PlacementItemType.BUILTIN_WIDGET.name &&
         placement.builtinWidgetType == BuiltinWidgetType.CALENDAR_AGENDA.name
+    val isBuddyPlayground = placement.itemType == PlacementItemType.BUILTIN_WIDGET.name &&
+        placement.builtinWidgetType == BuiltinWidgetType.BUDDY_PLAYGROUND.name
     val appearance = WidgetAppearanceConfig.parse(placement.widgetConfigJson)
+    val resizeBounds = remember(placement.id, placement.appWidgetId, placement.spanCols, placement.spanRows, activeGrid, cellMetrics) {
+        if (placement.itemType == PlacementItemType.APP_WIDGET.name && widgetHost != null) {
+            widgetHost.resolveResizeBounds(
+                appWidgetId = placement.appWidgetId,
+                currentCols = placement.spanCols,
+                currentRows = placement.spanRows,
+                grid = activeGrid,
+                cellMetrics = cellMetrics
+            )
+        } else {
+            WidgetResizeBounds(1, activeGrid.columns, 1, activeGrid.rows)
+        }
+    }
 
     var showSizeSteppers by remember { mutableStateOf(false) }
     var showGrid by remember(placement.id) { mutableStateOf(false) }
@@ -229,20 +253,38 @@ fun WidgetActionSheet(
                     text = "Exact Grid Span",
                     style = MaterialTheme.typography.labelLarge
                 )
+                val stepMinCols = minOf(resizeBounds.minCols, placement.spanCols).coerceIn(1, activeGrid.columns)
+                val stepMaxCols = maxOf(resizeBounds.maxCols, placement.spanCols).coerceIn(stepMinCols, activeGrid.columns)
+                val stepMinRows = minOf(resizeBounds.minRows, placement.spanRows).coerceIn(1, activeGrid.rows)
+                val stepMaxRows = maxOf(resizeBounds.maxRows, placement.spanRows).coerceIn(stepMinRows, activeGrid.rows)
                 WidgetStepperRow(
                     label = "Width (cells)",
                     value = placement.spanCols,
-                    min = 1,
-                    max = activeGrid.columns,
+                    min = stepMinCols,
+                    max = stepMaxCols,
                     onChange = { onResize(it, placement.spanRows) }
                 )
                 WidgetStepperRow(
                     label = "Height (cells)",
                     value = placement.spanRows,
-                    min = 1,
-                    max = activeGrid.rows,
+                    min = stepMinRows,
+                    max = stepMaxRows,
                     onChange = { onResize(placement.spanCols, it) }
                 )
+                if (placement.itemType == PlacementItemType.APP_WIDGET.name &&
+                    (resizeBounds.minCols > 1 || resizeBounds.maxCols < activeGrid.columns ||
+                        resizeBounds.minRows > 1 || resizeBounds.maxRows < activeGrid.rows)
+                ) {
+                    Text(
+                        text = if (!resizeBounds.canResizeHorizontal && !resizeBounds.canResizeVertical) {
+                            "Provider locks this widget to ${resizeBounds.minCols}×${resizeBounds.minRows}."
+                        } else {
+                            "Provider limits: ${resizeBounds.minCols}×${resizeBounds.minRows} to ${resizeBounds.maxCols}×${resizeBounds.maxRows}."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
 
             if (isClock) {
@@ -542,6 +584,76 @@ fun WidgetActionSheet(
                 }
             }
 
+            if (isBuddyPlayground) {
+                BuddyRuntime.ensureLoaded(context)
+                val buddyPrefs by BuddyRuntime.preferences.collectAsState()
+                HorizontalDivider()
+                BuddySizeControl(
+                    sizeScale = buddyPrefs.sizeScale,
+                    onSizeScaleChange = { nextScale ->
+                        BuddyRuntime.updatePreferences(context) { it.copy(sizeScale = nextScale) }
+                    }
+                )
+                Text(
+                    text = "Buddy Personality",
+                    style = MaterialTheme.typography.labelLarge
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    BuddyBehaviorMode.entries.forEach { mode ->
+                        FilterChip(
+                            selected = buddyPrefs.behaviorMode == mode,
+                            onClick = {
+                                haptics.tap()
+                                BuddyRuntime.updatePreferences(context) { it.copy(behaviorMode = mode) }
+                            },
+                            label = { Text(mode.displayName) }
+                        )
+                    }
+                }
+                Text(
+                    text = "Animation Frequency",
+                    style = MaterialTheme.typography.labelLarge
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    BuddyAnimationFrequency.entries.forEach { freq ->
+                        FilterChip(
+                            selected = buddyPrefs.animationFrequency == freq,
+                            onClick = {
+                                haptics.tap()
+                                BuddyRuntime.updatePreferences(context) { it.copy(animationFrequency = freq) }
+                            },
+                            label = { Text(freq.displayName) }
+                        )
+                    }
+                }
+                OutlinedButton(
+                    onClick = {
+                        haptics.confirm()
+                        BuddyRuntime.triggerHideAndPeekNow(context, enableRoamOverlay = true)
+                        onDismiss()
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Sneak Behind a Home Widget Now")
+                }
+                OutlinedButton(
+                    onClick = {
+                        haptics.tap()
+                        onDismiss()
+                        onOpenBuddySettings()
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Open Buddy Settings (Occasions & Shake)")
+                }
+            }
+
             if (isCalendarAgenda) {
                 val calConfig = CalendarAgendaConfig.parse(placement.widgetConfigJson)
                 HorizontalDivider()
@@ -724,7 +836,6 @@ fun WidgetActionSheet(
                             val childLabel = if (child.itemType == PlacementItemType.APP_WIDGET.name) {
                                 widgetHost?.getAppWidgetInfo(child.appWidgetId)
                                     ?.loadLabel(context.packageManager)
-                                    ?.toString()
                                     ?.takeIf { it.isNotBlank() }
                                     ?: child.packageName.substringAfterLast('.')
                             } else {

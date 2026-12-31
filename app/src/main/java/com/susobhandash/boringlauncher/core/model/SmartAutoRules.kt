@@ -2,6 +2,7 @@ package com.susobhandash.boringlauncher.core.model
 
 import java.time.DayOfWeek
 import java.time.LocalDateTime
+import java.util.Locale
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -69,7 +70,7 @@ data class AutoMinimalRule(
             val clamped = minute.coerceIn(0, 23 * 60 + 59)
             val h = clamped / 60
             val m = clamped % 60
-            return String.format("%02d:%02d", h, m)
+            return String.format(Locale.US, "%02d:%02d", h, m)
         }
 
         fun defaultPresets(): List<AutoMinimalRule> = listOf(

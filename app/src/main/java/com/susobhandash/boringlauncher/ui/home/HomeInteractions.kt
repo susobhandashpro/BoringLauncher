@@ -181,6 +181,10 @@ fun EdgeResizeOverlay(
     grid: GridSpec,
     cellStepWidthPx: Float,
     cellStepHeightPx: Float,
+    minCols: Int = 1,
+    maxCols: Int = grid.columns,
+    minRows: Int = 1,
+    maxRows: Int = grid.rows,
     onResizeBounds: (newCol: Int, newRow: Int, newSpanCols: Int, newSpanRows: Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -188,6 +192,12 @@ fun EdgeResizeOverlay(
     val currentPlacement by rememberUpdatedState(placement)
     val latestResize by rememberUpdatedState(onResizeBounds)
     val borderColor = MaterialTheme.colorScheme.primary
+    val safeMinCols = minCols.coerceIn(1, grid.columns)
+    val safeMaxCols = maxCols.coerceIn(safeMinCols, grid.columns)
+    val safeMinRows = minRows.coerceIn(1, grid.rows)
+    val safeMaxRows = maxRows.coerceIn(safeMinRows, grid.rows)
+    val canResizeHoriz = safeMaxCols > safeMinCols || placement.spanCols !in safeMinCols..safeMaxCols
+    val canResizeVert = safeMaxRows > safeMinRows || placement.spanRows !in safeMinRows..safeMaxRows
     val enterScale = remember(placement.id) { Animatable(0.92f) }
     LaunchedEffect(placement.id) {
         enterScale.animateTo(
@@ -208,69 +218,81 @@ fun EdgeResizeOverlay(
             }
             .border(2.dp, borderColor, RoundedCornerShape(22.dp))
     ) {
-        // Right edge handle
-        EdgeDragHandle(
-            isHorizontal = false,
-            modifier = Modifier.align(Alignment.CenterEnd),
-            stepPx = cellStepWidthPx,
-            onStep = { stepDelta ->
-                val p = currentPlacement
-                val nextCols = (p.spanCols + stepDelta).coerceIn(1, grid.columns - p.column)
-                if (nextCols != p.spanCols) {
-                    haptic.dragTick()
-                    latestResize(p.column, p.row, nextCols, p.spanRows)
+        if (canResizeHoriz) {
+            // Right edge handle
+            EdgeDragHandle(
+                isHorizontal = false,
+                modifier = Modifier.align(Alignment.CenterEnd),
+                stepPx = cellStepWidthPx,
+                onStep = { stepDelta ->
+                    val p = currentPlacement
+                    val maxAllowedCols = minOf(safeMaxCols, grid.columns - p.column).coerceAtLeast(1)
+                    val minAllowedCols = minOf(safeMinCols, maxAllowedCols)
+                    val nextCols = (p.spanCols + stepDelta).coerceIn(minAllowedCols, maxAllowedCols)
+                    if (nextCols != p.spanCols) {
+                        haptic.dragTick()
+                        latestResize(p.column, p.row, nextCols, p.spanRows)
+                    }
                 }
-            }
-        )
+            )
 
-        // Left edge handle
-        EdgeDragHandle(
-            isHorizontal = false,
-            modifier = Modifier.align(Alignment.CenterStart),
-            stepPx = cellStepWidthPx,
-            onStep = { stepDelta ->
-                val p = currentPlacement
-                val rightEdge = p.column + p.spanCols
-                val nextCol = (p.column + stepDelta).coerceIn(0, rightEdge - 1)
-                val nextCols = rightEdge - nextCol
-                if (nextCol != p.column || nextCols != p.spanCols) {
-                    haptic.dragTick()
-                    latestResize(nextCol, p.row, nextCols, p.spanRows)
+            // Left edge handle
+            EdgeDragHandle(
+                isHorizontal = false,
+                modifier = Modifier.align(Alignment.CenterStart),
+                stepPx = cellStepWidthPx,
+                onStep = { stepDelta ->
+                    val p = currentPlacement
+                    val rightEdge = p.column + p.spanCols
+                    val minColAllowed = (rightEdge - safeMaxCols).coerceAtLeast(0)
+                    val maxColAllowed = (rightEdge - safeMinCols).coerceIn(minColAllowed, (rightEdge - 1).coerceAtLeast(0))
+                    val nextCol = (p.column + stepDelta).coerceIn(minColAllowed, maxColAllowed)
+                    val nextCols = rightEdge - nextCol
+                    if (nextCol != p.column || nextCols != p.spanCols) {
+                        haptic.dragTick()
+                        latestResize(nextCol, p.row, nextCols, p.spanRows)
+                    }
                 }
-            }
-        )
+            )
+        }
 
-        // Bottom edge handle
-        EdgeDragHandle(
-            isHorizontal = true,
-            modifier = Modifier.align(Alignment.BottomCenter),
-            stepPx = cellStepHeightPx,
-            onStep = { stepDelta ->
-                val p = currentPlacement
-                val nextRows = (p.spanRows + stepDelta).coerceIn(1, grid.rows - p.row)
-                if (nextRows != p.spanRows) {
-                    haptic.dragTick()
-                    latestResize(p.column, p.row, p.spanCols, nextRows)
+        if (canResizeVert) {
+            // Bottom edge handle
+            EdgeDragHandle(
+                isHorizontal = true,
+                modifier = Modifier.align(Alignment.BottomCenter),
+                stepPx = cellStepHeightPx,
+                onStep = { stepDelta ->
+                    val p = currentPlacement
+                    val maxAllowedRows = minOf(safeMaxRows, grid.rows - p.row).coerceAtLeast(1)
+                    val minAllowedRows = minOf(safeMinRows, maxAllowedRows)
+                    val nextRows = (p.spanRows + stepDelta).coerceIn(minAllowedRows, maxAllowedRows)
+                    if (nextRows != p.spanRows) {
+                        haptic.dragTick()
+                        latestResize(p.column, p.row, p.spanCols, nextRows)
+                    }
                 }
-            }
-        )
+            )
 
-        // Top edge handle
-        EdgeDragHandle(
-            isHorizontal = true,
-            modifier = Modifier.align(Alignment.TopCenter),
-            stepPx = cellStepHeightPx,
-            onStep = { stepDelta ->
-                val p = currentPlacement
-                val bottomEdge = p.row + p.spanRows
-                val nextRow = (p.row + stepDelta).coerceIn(0, bottomEdge - 1)
-                val nextRows = bottomEdge - nextRow
-                if (nextRow != p.row || nextRows != p.spanRows) {
-                    haptic.dragTick()
-                    latestResize(p.column, nextRow, p.spanCols, nextRows)
+            // Top edge handle
+            EdgeDragHandle(
+                isHorizontal = true,
+                modifier = Modifier.align(Alignment.TopCenter),
+                stepPx = cellStepHeightPx,
+                onStep = { stepDelta ->
+                    val p = currentPlacement
+                    val bottomEdge = p.row + p.spanRows
+                    val minRowAllowed = (bottomEdge - safeMaxRows).coerceAtLeast(0)
+                    val maxRowAllowed = (bottomEdge - safeMinRows).coerceIn(minRowAllowed, (bottomEdge - 1).coerceAtLeast(0))
+                    val nextRow = (p.row + stepDelta).coerceIn(minRowAllowed, maxRowAllowed)
+                    val nextRows = bottomEdge - nextRow
+                    if (nextRow != p.row || nextRows != p.spanRows) {
+                        haptic.dragTick()
+                        latestResize(p.column, nextRow, p.spanCols, nextRows)
+                    }
                 }
-            }
-        )
+            )
+        }
     }
 }
 

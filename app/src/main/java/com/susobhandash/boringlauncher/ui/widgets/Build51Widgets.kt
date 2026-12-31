@@ -49,6 +49,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Message
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Call
@@ -57,7 +58,6 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FormatQuote
-import androidx.compose.material.icons.outlined.Message
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Star
@@ -81,6 +81,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -93,6 +94,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -438,7 +440,7 @@ fun HabitTrackerWidgetCard(
         modifier = modifier
     ) {
         val cardTokens = BoringThemeTokens.surfaces
-        BoxWithConstraints(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(12.dp)
@@ -848,7 +850,7 @@ fun CalendarAgendaWidgetCard(
                 PackageManager.PERMISSION_GRANTED
         )
     }
-    var refreshTick by remember { mutableStateOf(0) }
+    var refreshTick by remember { mutableIntStateOf(0) }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
@@ -886,7 +888,9 @@ fun CalendarAgendaWidgetCard(
     ) {
         val cardTokens = BoringThemeTokens.surfaces
         val accent = MaterialTheme.colorScheme.primary
-        val timeFmt = remember { DateTimeFormatter.ofPattern("HH:mm") }
+        val platformLocale = LocalLocale.current.platformLocale
+        val timeFmt = remember(platformLocale) { DateTimeFormatter.ofPattern("HH:mm", platformLocale) }
+        val dayNumFmt = remember(platformLocale) { DateTimeFormatter.ofPattern("dd", platformLocale) }
         val zone = remember { ZoneId.systemDefault() }
 
         Column(
@@ -920,7 +924,7 @@ fun CalendarAgendaWidgetCard(
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = yearMonth.month.getDisplayName(TextStyle.FULL, Locale.getDefault()) + " ${yearMonth.year}",
+                        text = yearMonth.month.getDisplayName(TextStyle.FULL, platformLocale) + " ${yearMonth.year}",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = cardTokens.contentOnOverlay,
@@ -1143,7 +1147,7 @@ fun CalendarAgendaWidgetCard(
                                     verticalArrangement = Arrangement.spacedBy(3.dp)
                                 ) {
                                     Text(
-                                        text = date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()).take(3).uppercase(),
+                                        text = date.dayOfWeek.getDisplayName(TextStyle.SHORT, platformLocale).take(3).uppercase(platformLocale),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontSize = 9.sp,
                                         color = if (isToday) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f) else cardTokens.mutedOnOverlay
@@ -1250,7 +1254,7 @@ fun CalendarAgendaWidgetCard(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Text(
-                                        text = ev.localDate.format(DateTimeFormatter.ofPattern("dd")),
+                                        text = ev.localDate.format(dayNumFmt),
                                         style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
                                         fontWeight = FontWeight.Bold,
                                         color = if (ev.localDate == today) accent else cardTokens.contentOnOverlay.copy(alpha = if (isPast) 0.55f else 1f)
@@ -1266,7 +1270,7 @@ fun CalendarAgendaWidgetCard(
                                         )
                                         Text(
                                             text = buildString {
-                                                append(ev.localDate.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()))
+                                                append(ev.localDate.dayOfWeek.getDisplayName(TextStyle.SHORT, platformLocale))
                                                 append(" · ")
                                                 append(
                                                     if (ev.allDay) "All day"
@@ -1502,7 +1506,7 @@ fun QuickContactsWidgetCard(
                         },
                         modifier = Modifier.weight(1f)
                     ) {
-                        Icon(Icons.Outlined.Message, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(Icons.AutoMirrored.Outlined.Message, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("SMS")
                     }

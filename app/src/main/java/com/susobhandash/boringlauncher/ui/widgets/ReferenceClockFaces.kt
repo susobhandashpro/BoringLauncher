@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -62,7 +63,7 @@ internal fun ReferenceDigitalFace(config: ClockWidgetConfig, now: LocalDateTime,
         else -> {
             val tokens = BoringThemeTokens.surfaces
             val density = LocalDensity.current
-            val locale = Locale.getDefault()
+            val locale = LocalLocale.current.platformLocale
             val time = now.format(DateTimeFormatter.ofPattern(if (config.use24Hour) "HH:mm" else "h:mm", locale))
             val date = now.format(DateTimeFormatter.ofPattern("dd MMM", locale))
             val day = now.format(DateTimeFormatter.ofPattern("EEE", locale)).trimEnd('.')
@@ -185,7 +186,7 @@ private fun BubbleTimeClockFace(
     val dynamicContainers = BoringThemeTokens.wallpaperDynamicContainers
     val isNeon = tokens.style == SurfaceStyle.NEON
     val isDarkSurface = BoringThemeTokens.isDarkTheme
-    val locale = Locale.getDefault()
+    val locale = LocalLocale.current.platformLocale
     val hourDigits = now.format(DateTimeFormatter.ofPattern(if (config.use24Hour) "HH" else "hh", locale))
     val minDigits = now.format(DateTimeFormatter.ofPattern("mm", locale))
     val dateTag = now.format(DateTimeFormatter.ofPattern("EEE d MMM", locale)).uppercase(locale)
@@ -438,7 +439,7 @@ private fun QuirkyBoldDayFace(
     val context = LocalContext.current
     val tokens = BoringThemeTokens.surfaces
     val scheme = MaterialTheme.colorScheme
-    val locale = Locale.getDefault()
+    val locale = LocalLocale.current.platformLocale
     val dayLetters = now.format(DateTimeFormatter.ofPattern("EEE", locale))
         .trimEnd('.')
         .uppercase(locale)
@@ -595,7 +596,8 @@ internal fun ReferenceAnalogFace(style: ClockStyle, now: LocalDateTime, previewM
             typeface = Typeface.create("sans-serif-rounded", Typeface.BOLD)
         }
     }
-    val weekday = now.format(DateTimeFormatter.ofPattern("EEE", Locale.getDefault())).uppercase(Locale.getDefault())
+    val locale = LocalLocale.current.platformLocale
+    val weekday = now.format(DateTimeFormatter.ofPattern("EEE", locale)).uppercase(locale)
     Canvas(Modifier.fillMaxSize().padding(if (previewMode) 4.dp else 10.dp)) {
         val r = size.minDimension * 0.43f
         val c = center
@@ -772,8 +774,9 @@ internal fun ExtendedAnalogFace(
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
         }
     }
-    val dateShort = now.format(DateTimeFormatter.ofPattern("EEE d", Locale.getDefault())).uppercase(Locale.getDefault())
-    val dayNum = now.format(DateTimeFormatter.ofPattern("dd", Locale.getDefault()))
+    val locale = LocalLocale.current.platformLocale
+    val dateShort = now.format(DateTimeFormatter.ofPattern("EEE d", locale)).uppercase(locale)
+    val dayNum = now.format(DateTimeFormatter.ofPattern("dd", locale))
 
     Canvas(Modifier.fillMaxSize().padding(if (previewMode) 4.dp else 9.dp)) {
         val r = size.minDimension * 0.44f
@@ -944,7 +947,7 @@ internal fun ExtendedAnalogFace(
                     drawCircle(primary, r * 0.042f, secPos)
                 }
                 drawTextAt(
-                    String.format(Locale.getDefault(), "%02d:%02d", now.hour, now.minute),
+                    String.format(locale, "%02d:%02d", now.hour, now.minute),
                     c + Offset(0f, -r * 0.05f),
                     r * 0.23f,
                     ink

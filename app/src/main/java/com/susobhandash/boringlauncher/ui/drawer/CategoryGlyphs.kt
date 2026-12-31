@@ -1,6 +1,7 @@
 package com.susobhandash.boringlauncher.ui.drawer
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.DirectionsBike
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.Bolt
@@ -34,7 +35,6 @@ import androidx.compose.material.icons.outlined.Pets
 import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material.icons.outlined.LocalCafe
 import androidx.compose.material.icons.outlined.FitnessCenter
-import androidx.compose.material.icons.outlined.DirectionsBike
 import androidx.compose.material.icons.outlined.Train
 import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.LocalHospital
@@ -95,7 +95,7 @@ object CategoryGlyphs {
         CategoryGlyphOption("food", "Food", Icons.Outlined.Restaurant),
         CategoryGlyphOption("coffee", "Coffee", Icons.Outlined.LocalCafe),
         CategoryGlyphOption("fitness", "Fitness", Icons.Outlined.FitnessCenter),
-        CategoryGlyphOption("cycling", "Cycling", Icons.Outlined.DirectionsBike),
+        CategoryGlyphOption("cycling", "Cycling", Icons.AutoMirrored.Outlined.DirectionsBike),
         CategoryGlyphOption("train", "Transport", Icons.Outlined.Train),
         CategoryGlyphOption("location", "Navigation", Icons.Outlined.Map),
         CategoryGlyphOption("medical", "Medical", Icons.Outlined.LocalHospital),

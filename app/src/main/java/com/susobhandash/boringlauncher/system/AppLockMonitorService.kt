@@ -290,15 +290,11 @@ class AppLockMonitorService : Service() {
 
     private fun startForegroundSafely(limitCount: Int) {
         val notification = buildMonitorNotification(limitCount)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(
-                MONITOR_NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-            )
-        } else {
-            startForeground(MONITOR_NOTIFICATION_ID, notification)
-        }
+        startForeground(
+            MONITOR_NOTIFICATION_ID,
+            notification,
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+        )
     }
 
     private fun buildMonitorNotification(limitCount: Int): Notification {

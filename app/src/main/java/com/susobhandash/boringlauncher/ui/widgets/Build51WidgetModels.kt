@@ -590,3 +590,176 @@ data class DailyQuoteConfig(
         }
     }
 }
+
+// ---------------------------------------------------------------------------
+// 6. Coffee Tracker Config, Multi-Step Undo & Animated Teddy Celebration
+// ---------------------------------------------------------------------------
+
+data class CoffeeTapSnapshot(
+    val count: Int,
+    val lastTapEpochMs: Long
+)
+
+data class CoffeeEntry(
+    val id: String,
+    val label: String,
+    val count: Int = 0,
+    val lastTapEpochMs: Long = 0L,
+    val undoHistory: List<CoffeeTapSnapshot> = emptyList(),
+    val celebrateUntilEpochMs: Long = 0L
+) {
+    val canUndo: Boolean
+        get() = undoHistory.isNotEmpty() || count > 0
+
+    fun isCelebrating(nowEpochMs: Long): Boolean =
+        celebrateUntilEpochMs > nowEpochMs
+}
+
+data class CoffeeTrackerConfig(
+    val entries: List<CoffeeEntry> = defaultEntries(),
+    val transparentBackground: Boolean = false
+) {
+    fun addEntry(label: String): CoffeeTrackerConfig {
+        val clean = label.trim().take(24)
+        if (clean.isEmpty() || entries.size >= MAX_ENTRIES) return this
+        return copy(
+            entries = entries + CoffeeEntry(
+                id = "cf_${UUID.randomUUID().toString().take(8)}",
+                label = clean
+            )
+        )
+    }
+
+    fun renameEntry(id: String, label: String): CoffeeTrackerConfig {
+        val clean = label.trim().take(24)
+        if (clean.isEmpty()) return this
+        return copy(entries = entries.map { if (it.id == id) it.copy(label = clean) else it })
+    }
+
+    fun removeEntry(id: String): CoffeeTrackerConfig =
+        copy(entries = entries.filterNot { it.id == id })
+
+    fun recordTap(
+        id: String,
+        nowEpochMs: Long,
+        celebrationWindowMs: Long = DEFAULT_CELEBRATION_MS
+    ): CoffeeTrackerConfig = copy(
+        entries = entries.map { entry ->
+            if (entry.id != id) {
+                if (entry.celebrateUntilEpochMs > 0L) entry.copy(celebrateUntilEpochMs = 0L) else entry
+            } else {
+                val snapshot = CoffeeTapSnapshot(entry.count, entry.lastTapEpochMs)
+                val updatedHistory = (entry.undoHistory + snapshot).takeLast(MAX_UNDO_HISTORY)
+                entry.copy(
+                    count = (entry.count + 1).coerceAtMost(9_999),
+                    lastTapEpochMs = nowEpochMs,
+                    undoHistory = updatedHistory,
+                    celebrateUntilEpochMs = nowEpochMs + celebrationWindowMs
+                )
+            }
+        }
+    )
+
+    fun undoTap(id: String): CoffeeTrackerConfig = copy(
+        entries = entries.map { entry ->
+            when {
+                entry.id != id -> entry
+                entry.undoHistory.isNotEmpty() -> {
+                    val prev = entry.undoHistory.last()
+                    entry.copy(
+                        count = prev.count.coerceAtLeast(0),
+                        lastTapEpochMs = prev.lastTapEpochMs.coerceAtLeast(0L),
+                        undoHistory = entry.undoHistory.dropLast(1),
+                        celebrateUntilEpochMs = 0L
+                    )
+                }
+                entry.count > 0 -> entry.copy(
+                    count = entry.count - 1,
+                    lastTapEpochMs = if (entry.count - 1 == 0) 0L else entry.lastTapEpochMs,
+                    celebrateUntilEpochMs = 0L
+                )
+                else -> entry.copy(celebrateUntilEpochMs = 0L)
+            }
+        }
+    )
+
+    fun clearCelebrations(): CoffeeTrackerConfig =
+        copy(entries = entries.map { if (it.celebrateUntilEpochMs > 0L) it.copy(celebrateUntilEpochMs = 0L) else it })
+
+    fun resetAllCounts(): CoffeeTrackerConfig = copy(
+        entries = entries.map {
+            it.copy(count = 0, lastTapEpochMs = 0L, undoHistory = emptyList(), celebrateUntilEpochMs = 0L)
+        }
+    )
+
+    fun toJson(): String {
+        val serialized = entries.take(MAX_ENTRIES).joinToString(";") { entry ->
+            val hist = entry.undoHistory.takeLast(MAX_UNDO_HISTORY)
+                .joinToString(",") { "${it.count}:${it.lastTapEpochMs}" }
+            listOf(
+                FlatWidgetJson.enc(entry.id),
+                FlatWidgetJson.enc(entry.label),
+                entry.count.toString(),
+                entry.lastTapEpochMs.toString(),
+                FlatWidgetJson.enc(hist),
+                entry.celebrateUntilEpochMs.toString()
+            ).joinToString("~")
+        }
+        return FlatWidgetJson.encode(transparentBackground, "v1|$serialized")
+    }
+
+    companion object {
+        const val MAX_ENTRIES = 6
+        const val MAX_UNDO_HISTORY = 12
+        const val DEFAULT_CELEBRATION_MS = 3_000L
+
+        fun defaultEntries(): List<CoffeeEntry> = listOf(
+            CoffeeEntry(id = "cf_espresso", label = "Espresso"),
+            CoffeeEntry(id = "cf_brew", label = "House Brew")
+        )
+
+        fun parse(raw: String?): CoffeeTrackerConfig {
+            val transparent = FlatWidgetJson.readTransparentBg(raw)
+            val payload = FlatWidgetJson.readPayload(raw)
+            if (payload.isBlank()) return CoffeeTrackerConfig(transparentBackground = transparent)
+            val parts = payload.split('|', limit = 2)
+            if (parts.size < 2 || parts[0] != "v1") {
+                return CoffeeTrackerConfig(transparentBackground = transparent)
+            }
+            if (parts[1].isBlank()) {
+                return CoffeeTrackerConfig(entries = emptyList(), transparentBackground = transparent)
+            }
+            val list = parts[1].split(';')
+                .filter { it.isNotBlank() }
+                .mapNotNull { chunk ->
+                    val f = chunk.split('~', limit = 6)
+                    if (f.size < 4) return@mapNotNull null
+                    val id = FlatWidgetJson.dec(f[0]).takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    val label = FlatWidgetJson.dec(f[1]).takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    val count = f[2].toIntOrNull()?.coerceAtLeast(0) ?: 0
+                    val lastTap = f[3].toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+                    val undo = f.getOrNull(4)?.let { FlatWidgetJson.dec(it) }.orEmpty()
+                        .split(',')
+                        .mapNotNull { pair ->
+                            val kv = pair.split(':', limit = 2)
+                            if (kv.size != 2) return@mapNotNull null
+                            val c = kv[0].toIntOrNull() ?: return@mapNotNull null
+                            val t = kv[1].toLongOrNull() ?: return@mapNotNull null
+                            CoffeeTapSnapshot(c.coerceAtLeast(0), t.coerceAtLeast(0L))
+                        }
+                        .takeLast(MAX_UNDO_HISTORY)
+                    val celebrateUntil = f.getOrNull(5)?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+                    CoffeeEntry(
+                        id = id,
+                        label = label,
+                        count = count,
+                        lastTapEpochMs = lastTap,
+                        undoHistory = undo,
+                        celebrateUntilEpochMs = celebrateUntil
+                    )
+                }
+                .take(MAX_ENTRIES)
+            return CoffeeTrackerConfig(entries = list, transparentBackground = transparent)
+        }
+    }
+}

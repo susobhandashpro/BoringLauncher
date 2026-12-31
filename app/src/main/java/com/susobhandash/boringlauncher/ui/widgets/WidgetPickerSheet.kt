@@ -27,8 +27,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.GridView
-import androidx.compose.material.icons.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.AccessTime
 import androidx.compose.material.icons.outlined.Bolt
@@ -47,6 +47,8 @@ import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Contacts
 import androidx.compose.material.icons.outlined.FormatQuote
+import androidx.compose.material.icons.outlined.LocalCafe
+import androidx.compose.material.icons.outlined.Pets
 import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -55,9 +57,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -75,6 +78,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import com.susobhandash.boringlauncher.core.model.GridSpec
 import com.susobhandash.boringlauncher.data.db.BuiltinWidgetType
+import com.susobhandash.boringlauncher.data.widgets.GridCellMetrics
 import com.susobhandash.boringlauncher.data.widgets.LauncherWidgetHost
 import com.susobhandash.boringlauncher.data.widgets.WidgetProviderEntry
 import kotlinx.coroutines.Dispatchers
@@ -89,6 +93,7 @@ import kotlinx.coroutines.withContext
 fun WidgetPickerSheet(
     activeGrid: GridSpec,
     widgetHost: LauncherWidgetHost,
+    cellMetrics: GridCellMetrics? = null,
     includeBuiltins: Boolean = true,
     excludeStackContainer: Boolean = false,
     excludedBuiltinTypes: Set<BuiltinWidgetType> = emptySet(),
@@ -96,12 +101,16 @@ fun WidgetPickerSheet(
     onSelectAppWidget: (WidgetProviderEntry) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
+    )
     val providers by produceState<List<WidgetProviderEntry>>(
         initialValue = emptyList(),
-        key1 = activeGrid
+        key1 = activeGrid,
+        key2 = cellMetrics
     ) {
-        value = withContext(Dispatchers.IO) { widgetHost.loadInstalledProviders(activeGrid) }
+        value = withContext(Dispatchers.IO) { widgetHost.loadInstalledProviders(activeGrid, cellMetrics) }
     }
 
     var searchQuery by remember { mutableStateOf("") }
@@ -217,7 +226,7 @@ fun WidgetPickerSheet(
                                     BuiltinWidgetType.CLOCK -> Icons.Outlined.AccessTime
                                     BuiltinWidgetType.SEARCH -> Icons.Outlined.Search
                                     BuiltinWidgetType.CONTROL_GRID -> Icons.Outlined.GridView
-                                    BuiltinWidgetType.VOLUME_DIAL -> Icons.Outlined.VolumeUp
+                                    BuiltinWidgetType.VOLUME_DIAL -> Icons.AutoMirrored.Outlined.VolumeUp
                                     BuiltinWidgetType.RINGER -> Icons.Outlined.Notifications
                                     BuiltinWidgetType.QUICK_ACTIONS -> Icons.Outlined.Bolt
                                     BuiltinWidgetType.SCRIBBLE_PAD -> Icons.Outlined.EditNote
@@ -233,6 +242,8 @@ fun WidgetPickerSheet(
                                     BuiltinWidgetType.CALENDAR_AGENDA -> Icons.Outlined.CalendarMonth
                                     BuiltinWidgetType.QUICK_CONTACTS -> Icons.Outlined.Contacts
                                     BuiltinWidgetType.DAILY_QUOTE -> Icons.Outlined.FormatQuote
+                                    BuiltinWidgetType.COFFEE_TRACKER -> Icons.Outlined.LocalCafe
+                                    BuiltinWidgetType.BUDDY_PLAYGROUND -> Icons.Outlined.Pets
                                 }
                                 Surface(
                                     shape = RoundedCornerShape(16.dp),

@@ -62,6 +62,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import com.susobhandash.boringlauncher.R
@@ -353,7 +354,7 @@ fun <T> MinimalSegmentedToggle(
                     shape = RoundedCornerShape(innerCorner),
                     color = activeFill,
                     modifier = Modifier
-                        .offset(x = thumbOffsetX)
+                        .offset { IntOffset(thumbOffsetX.roundToPx(), 0) }
                         .width(itemWidth)
                         .fillMaxHeight()
                 ) {}
@@ -458,7 +459,7 @@ fun <T> MinimalVerticalSegmentedToggle(
                     shape = RoundedCornerShape(innerCorner),
                     color = p.surfaceSelected,
                     modifier = Modifier
-                        .offset(y = thumbOffsetY)
+                        .offset { IntOffset(0, thumbOffsetY.roundToPx()) }
                         .fillMaxWidth()
                         .height(itemHeight)
                 ) {}
