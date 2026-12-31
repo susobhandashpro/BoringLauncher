@@ -1,0 +1,28 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="@drawable/surface" android:padding="4dp">
+    <FrameLayout android:id="@+id/stack_page" android:layout_width="match_parent"
+        android:layout_height="0dp" android:layout_weight="1"/>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="48dp">
+        <TextView android:id="@+id/stack_back" android:layout_width="44dp"
+            android:layout_height="match_parent" android:layout_weight="0"
+            android:gravity="center" android:maxLines="1" android:ellipsize="end"
+            android:textColor="#FFFFFF" android:textSize="24sp" android:text="‹"
+            android:contentDescription="Previous widget"/>
+        <TextView android:id="@+id/stack_expand" android:layout_width="0dp"
+            android:layout_height="match_parent" android:layout_weight="1"
+            android:gravity="center" android:maxLines="1" android:ellipsize="end"
+            android:textColor="#FFFFFF" android:textSize="13sp" android:text="Open"
+            android:contentDescription="Open live stack"/>
+        <TextView android:id="@+id/stack_forward" android:layout_width="44dp"
+            android:layout_height="match_parent" android:layout_weight="0"
+            android:gravity="center" android:maxLines="1" android:ellipsize="end"
+            android:textColor="#FFFFFF" android:textSize="24sp" android:text="›"
+            android:contentDescription="Next widget"/>
+        <TextView android:id="@+id/stack_edit" android:layout_width="44dp"
+            android:layout_height="match_parent" android:layout_weight="0"
+            android:gravity="center" android:maxLines="1" android:ellipsize="end"
+            android:textColor="#FFFFFF" android:textSize="24sp" android:text="＋"
+            android:contentDescription="Edit stack"/>
+    </LinearLayout>
+</LinearLayout>

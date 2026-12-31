@@ -6,6 +6,16 @@ on:
       - "v*"
   workflow_dispatch:
     inputs:
+      target_app:
+        description: "App module(s) to test, lint, and package"
+        required: true
+        default: "all"
+        type: choice
+        options:
+          - all
+          - boringlauncher
+          - boringwidgets
+          - boringlink
       build_variant:
         description: "APK variant to assemble"
         required: true
@@ -21,9 +31,9 @@ on:
         default: true
         type: boolean
       publish_release:
-        description: "Publish APK directly to the repository Releases section"
+        description: "Also publish to GitHub Releases (leave unchecked for artifact-only build)"
         required: true
-        default: true
+        default: false
         type: boolean
       draft_release:
         description: "Keep as Draft Release instead of publishing publicly"
@@ -31,7 +41,7 @@ on:
         default: false
         type: boolean
       release_tag:
-        description: "Git tag for the release (e.g. v0.9.19-build38; leave blank to auto-derive)"
+        description: "Git tag when publishing a Release (leave blank to auto-derive)"
         required: false
         default: ""
         type: string
@@ -41,7 +51,7 @@ permissions:
 
 jobs:
   build:
-    name: Build BoringLauncher (${{ inputs.build_variant || 'release' }})
+    name: Build (${{ inputs.target_app || 'all' }} · ${{ inputs.build_variant || 'release' }})
     runs-on: ubuntu-latest
 
     steps:
@@ -55,6 +65,7 @@ jobs:
           java-version: "21"
 
       - name: Set up Android SDK 37.0
+        shell: bash
         run: |
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           if [ ! -x "$SDKMANAGER" ]; then
@@ -71,7 +82,12 @@ jobs:
 
       - name: Resolve build inputs & version metadata
         id: version
+        shell: bash
         run: |
+          TARGET="${{ inputs.target_app }}"
+          if [ -z "$TARGET" ] || [ "${{ github.event_name }}" = "push" ]; then
+            TARGET="all"
+          fi
           VARIANT="${{ inputs.build_variant }}"
           if [ -z "$VARIANT" ]; then
             VARIANT="release"
@@ -87,33 +103,81 @@ jobs:
             DRAFT_RELEASE="false"
           else
             if [ -z "$PUBLISH_RELEASE" ]; then
-              PUBLISH_RELEASE="true"
+              PUBLISH_RELEASE="false"
             fi
             if [ -z "$DRAFT_RELEASE" ]; then
               DRAFT_RELEASE="false"
             fi
           fi
 
-          VERSION_NAME=$(grep -E 'versionName\s*=' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
-          VERSION_CODE=$(grep -E 'versionCode\s*=' app/build.gradle.kts | head -n1 | sed -E 's/[^0-9]*([0-9]+).*/\1/')
+          LAUNCHER_VER=$(grep -E 'versionName\s*=' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
+          LAUNCHER_CODE=$(grep -E 'versionCode\s*=' app/build.gradle.kts | head -n1 | sed -E 's/[^0-9]*([0-9]+).*/\1/')
+          WIDGETS_VER=$(grep -E 'versionName\s*=' boring-widgets/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
+          WIDGETS_CODE=$(grep -E 'versionCode\s*=' boring-widgets/build.gradle.kts | head -n1 | sed -E 's/[^0-9]*([0-9]+).*/\1/')
+          LINK_VER=$(grep -E 'versionName\s*=' boring-link/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
+          LINK_CODE=$(grep -E 'versionCode\s*=' boring-link/build.gradle.kts | head -n1 | sed -E 's/[^0-9]*([0-9]+).*/\1/')
+
+          BUILD_LAUNCHER="false"
+          BUILD_WIDGETS="false"
+          BUILD_LINK="false"
+          if [ "$TARGET" = "all" ] || [ "$TARGET" = "boringlauncher" ]; then
+            BUILD_LAUNCHER="true"
+          fi
+          if [ "$TARGET" = "all" ] || [ "$TARGET" = "boringwidgets" ]; then
+            BUILD_WIDGETS="true"
+          fi
+          if [ "$TARGET" = "all" ] || [ "$TARGET" = "boringlink" ]; then
+            BUILD_LINK="true"
+          fi
+
           TAG="${{ inputs.release_tag }}"
           if [ -z "$TAG" ] && [ "${{ github.event_name }}" = "push" ]; then
             TAG="${{ github.ref_name }}"
           fi
           if [ -z "$TAG" ]; then
-            TAG="v${VERSION_NAME}-build${VERSION_CODE}"
+            if [ "$TARGET" = "boringwidgets" ]; then
+              TAG="boring-widgets-v${WIDGETS_VER}-build${WIDGETS_CODE}"
+            elif [ "$TARGET" = "boringlink" ]; then
+              TAG="boring-link-v${LINK_VER}-build${LINK_CODE}"
+            else
+              TAG="v${LAUNCHER_VER}-build${LAUNCHER_CODE}"
+            fi
           fi
 
+          RELEASE_TITLE="BoringLauncher ${TAG}"
+          if [ "$TARGET" = "boringwidgets" ]; then
+            RELEASE_TITLE="BoringWidgets ${TAG}"
+          elif [ "$TARGET" = "boringlink" ]; then
+            RELEASE_TITLE="BoringLink ${TAG}"
+          fi
+
+          MAKE_LATEST="false"
+          if [ "$DRAFT_RELEASE" != "true" ] && { [ "$TARGET" = "all" ] || [ "$TARGET" = "boringlauncher" ]; }; then
+            MAKE_LATEST="true"
+          fi
+
+          echo "target=$TARGET" >> "$GITHUB_OUTPUT"
           echo "variant=$VARIANT" >> "$GITHUB_OUTPUT"
           echo "run_tests=$RUN_TESTS" >> "$GITHUB_OUTPUT"
           echo "publish_release=$PUBLISH_RELEASE" >> "$GITHUB_OUTPUT"
           echo "draft_release=$DRAFT_RELEASE" >> "$GITHUB_OUTPUT"
-          echo "name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
-          echo "code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "make_latest=$MAKE_LATEST" >> "$GITHUB_OUTPUT"
+          echo "build_launcher=$BUILD_LAUNCHER" >> "$GITHUB_OUTPUT"
+          echo "build_widgets=$BUILD_WIDGETS" >> "$GITHUB_OUTPUT"
+          echo "build_link=$BUILD_LINK" >> "$GITHUB_OUTPUT"
+          echo "launcher_ver=$LAUNCHER_VER" >> "$GITHUB_OUTPUT"
+          echo "launcher_code=$LAUNCHER_CODE" >> "$GITHUB_OUTPUT"
+          echo "widgets_ver=$WIDGETS_VER" >> "$GITHUB_OUTPUT"
+          echo "widgets_code=$WIDGETS_CODE" >> "$GITHUB_OUTPUT"
+          echo "link_ver=$LINK_VER" >> "$GITHUB_OUTPUT"
+          echo "link_code=$LINK_CODE" >> "$GITHUB_OUTPUT"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "release_title=$RELEASE_TITLE" >> "$GITHUB_OUTPUT"
+          echo "commit_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Decode release signing keystore (if configured)
         id: signing
+        shell: bash
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_BASE64 }}
           KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -129,30 +193,54 @@ jobs:
             echo "signed=true" >> "$GITHUB_OUTPUT"
             echo "keystore_path=${{ runner.temp }}/release-keystore.jks" >> "$GITHUB_OUTPUT"
           else
-            echo "::notice::KEYSTORE_BASE64 secret not set; Release build will output an unsigned APK."
+            echo "::notice::KEYSTORE_BASE64 secret not set; Release build will output unsigned APKs."
             echo "signed=false" >> "$GITHUB_OUTPUT"
             echo "keystore_path=" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Run unit tests
         if: steps.version.outputs.run_tests == 'true'
-        run: ./gradlew testDebugUnitTest --no-daemon --console=plain
+        shell: bash
+        run: |
+          if [ "${{ steps.version.outputs.target }}" = "all" ]; then
+            ./gradlew testDebugUnitTest --no-daemon --console=plain
+          elif [ "${{ steps.version.outputs.target }}" = "boringlauncher" ]; then
+            ./gradlew :app:testDebugUnitTest :utility:status-pill:testDebugUnitTest :utility:usage-intelligence:testDebugUnitTest --no-daemon --console=plain
+          elif [ "${{ steps.version.outputs.target }}" = "boringwidgets" ]; then
+            ./gradlew :boring-widgets:testDebugUnitTest --no-daemon --console=plain
+          elif [ "${{ steps.version.outputs.target }}" = "boringlink" ]; then
+            ./gradlew :boring-link:testDebugUnitTest :utility:link-contract:testDebugUnitTest --no-daemon --console=plain
+          fi
 
       - name: Build Debug APKs
         if: steps.version.outputs.variant == 'debug' || steps.version.outputs.variant == 'both'
-        run: ./gradlew :app:assembleDebug :boring-link:assembleDebug --no-daemon --console=plain
+        shell: bash
+        run: |
+          TASKS=""
+          if [ "${{ steps.version.outputs.build_launcher }}" = "true" ]; then TASKS="$TASKS :app:assembleDebug"; fi
+          if [ "${{ steps.version.outputs.build_widgets }}" = "true" ]; then TASKS="$TASKS :boring-widgets:assembleDebug"; fi
+          if [ "${{ steps.version.outputs.build_link }}" = "true" ]; then TASKS="$TASKS :boring-link:assembleDebug"; fi
+          ./gradlew $TASKS --no-daemon --console=plain
 
       - name: Run Release lint & assemble Release APKs
         if: steps.version.outputs.variant == 'release' || steps.version.outputs.variant == 'both'
+        shell: bash
         env:
           ANDROID_KEYSTORE_PATH: ${{ steps.signing.outputs.keystore_path }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          ANDROID_KEYSTORE_ALIAS: ${{ secrets.KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: ./gradlew :app:lintVitalRelease :app:assembleRelease :boring-link:lintVitalRelease :boring-link:assembleRelease --no-daemon --console=plain
+        run: |
+          TASKS=""
+          if [ "${{ steps.version.outputs.build_launcher }}" = "true" ]; then TASKS="$TASKS :app:lintVitalRelease :app:assembleRelease"; fi
+          if [ "${{ steps.version.outputs.build_widgets }}" = "true" ]; then TASKS="$TASKS :boring-widgets:lintVitalRelease :boring-widgets:assembleRelease"; fi
+          if [ "${{ steps.version.outputs.build_link }}" = "true" ]; then TASKS="$TASKS :boring-link:lintVitalRelease :boring-link:assembleRelease"; fi
+          ./gradlew $TASKS --no-daemon --console=plain
 
       - name: Verify APK metadata, privacy & signature
         id: verify
+        shell: bash
         run: |
           BUILD_TOOLS_DIR="$ANDROID_HOME/build-tools/37.0.0"
           if [ ! -d "$BUILD_TOOLS_DIR" ]; then
@@ -166,7 +254,31 @@ jobs:
             local badging
             badging=$("$BUILD_TOOLS_DIR/aapt2" dump badging "$apk_path")
             echo "$badging" | grep -E "package:|native-code:"
-            if echo "$badging" | grep -qE "android\.permission\.INTERNET|android\.permission\.ACCESS_FINE_LOCATION|android\.permission\.ACCESS_COARSE_LOCATION"; then
+            if ! echo "$badging" | grep -q "package: name='com.susobhandash.boringlauncher'"; then
+              echo "::error::Unexpected package name in $apk_path"
+              exit 1
+            fi
+            if echo "$badging" | grep -qE "android\.permission\.INTERNET|android\.permission\.ACCESS_FINE_LOCATION|android\.permission\.ACCESS_COARSE_LOCATION|android\.permission\.ACCESS_BACKGROUND_LOCATION"; then
+              echo "::error::Forbidden network or location permission detected in $apk_path"
+              exit 1
+            fi
+            if [ "$expect_signed" = "true" ]; then
+              "$BUILD_TOOLS_DIR/apksigner" verify --print-certs "$apk_path"
+            fi
+          }
+
+          verify_widgets_apk() {
+            local apk_path="$1"
+            local expect_signed="$2"
+            echo "Verifying BoringWidgets $apk_path"
+            local badging
+            badging=$("$BUILD_TOOLS_DIR/aapt2" dump badging "$apk_path")
+            echo "$badging" | grep -E "package:|native-code:"
+            if ! echo "$badging" | grep -q "package: name='com.susobhandash.boringwidgets'"; then
+              echo "::error::Unexpected package name in $apk_path"
+              exit 1
+            fi
+            if echo "$badging" | grep -qE "android\.permission\.INTERNET|android\.permission\.ACCESS_NETWORK_STATE|android\.permission\.ACCESS_FINE_LOCATION|android\.permission\.ACCESS_COARSE_LOCATION|android\.permission\.ACCESS_BACKGROUND_LOCATION"; then
               echo "::error::Forbidden network or location permission detected in $apk_path"
               exit 1
             fi
@@ -182,6 +294,10 @@ jobs:
             local badging
             badging=$("$BUILD_TOOLS_DIR/aapt2" dump badging "$apk_path")
             echo "$badging" | grep -E "package:|native-code:"
+            if ! echo "$badging" | grep -q "package: name='com.susobhandash.boringlink'"; then
+              echo "::error::Unexpected package name in $apk_path"
+              exit 1
+            fi
             if echo "$badging" | grep -qE "android\.permission\.ACCESS_FINE_LOCATION|android\.permission\.ACCESS_COARSE_LOCATION|android\.permission\.ACCESS_BACKGROUND_LOCATION"; then
               echo "::error::Forbidden location permission detected in $apk_path"
               exit 1
@@ -191,75 +307,119 @@ jobs:
             fi
           }
 
-          if [ -f app/build/outputs/apk/release/BoringLauncher.apk ]; then
-            verify_launcher_apk "app/build/outputs/apk/release/BoringLauncher.apk" "true"
-          elif [ -f app/build/outputs/apk/release/BoringLauncher-unsigned.apk ]; then
-            verify_launcher_apk "app/build/outputs/apk/release/BoringLauncher-unsigned.apk" "false"
-          fi
-          if [ -f app/build/outputs/apk/debug/app-debug.apk ]; then
-            verify_launcher_apk "app/build/outputs/apk/debug/app-debug.apk" "false"
+          if [ "${{ steps.version.outputs.build_launcher }}" = "true" ]; then
+            if [ -f app/build/outputs/apk/release/BoringLauncher.apk ]; then
+              verify_launcher_apk "app/build/outputs/apk/release/BoringLauncher.apk" "true"
+            elif [ -f app/build/outputs/apk/release/BoringLauncher-unsigned.apk ]; then
+              verify_launcher_apk "app/build/outputs/apk/release/BoringLauncher-unsigned.apk" "false"
+            fi
+            if [ -f app/build/outputs/apk/debug/app-debug.apk ]; then
+              verify_launcher_apk "app/build/outputs/apk/debug/app-debug.apk" "false"
+            fi
           fi
 
-          if [ -f boring-link/build/outputs/apk/release/BoringLink.apk ]; then
-            verify_link_apk "boring-link/build/outputs/apk/release/BoringLink.apk" "true"
-          elif [ -f boring-link/build/outputs/apk/release/BoringLink-unsigned.apk ]; then
-            verify_link_apk "boring-link/build/outputs/apk/release/BoringLink-unsigned.apk" "false"
+          if [ "${{ steps.version.outputs.build_widgets }}" = "true" ]; then
+            if [ -f boring-widgets/build/outputs/apk/release/BoringWidgets.apk ]; then
+              verify_widgets_apk "boring-widgets/build/outputs/apk/release/BoringWidgets.apk" "true"
+            elif [ -f boring-widgets/build/outputs/apk/release/BoringWidgets-unsigned.apk ]; then
+              verify_widgets_apk "boring-widgets/build/outputs/apk/release/BoringWidgets-unsigned.apk" "false"
+            fi
+            if [ -f boring-widgets/build/outputs/apk/debug/boring-widgets-debug.apk ]; then
+              verify_widgets_apk "boring-widgets/build/outputs/apk/debug/boring-widgets-debug.apk" "false"
+            fi
           fi
-          if [ -f boring-link/build/outputs/apk/debug/boring-link-debug.apk ]; then
-            verify_link_apk "boring-link/build/outputs/apk/debug/boring-link-debug.apk" "false"
+
+          if [ "${{ steps.version.outputs.build_link }}" = "true" ]; then
+            if [ -f boring-link/build/outputs/apk/release/BoringLink.apk ]; then
+              verify_link_apk "boring-link/build/outputs/apk/release/BoringLink.apk" "true"
+            elif [ -f boring-link/build/outputs/apk/release/BoringLink-unsigned.apk ]; then
+              verify_link_apk "boring-link/build/outputs/apk/release/BoringLink-unsigned.apk" "false"
+            fi
+            if [ -f boring-link/build/outputs/apk/debug/boring-link-debug.apk ]; then
+              verify_link_apk "boring-link/build/outputs/apk/debug/boring-link-debug.apk" "false"
+            fi
           fi
 
       - name: Package & checksum APKs
         id: package
+        shell: bash
         run: |
           mkdir -p dist
-          if [ -f app/build/outputs/apk/release/BoringLauncher.apk ]; then
-            OUT="dist/BoringLauncher-${{ steps.version.outputs.tag }}-release.apk"
-            cp app/build/outputs/apk/release/BoringLauncher.apk "$OUT"
-            sha256sum "$OUT" > "${OUT}.sha256"
-          elif [ -f app/build/outputs/apk/release/app-release.apk ]; then
-            OUT="dist/BoringLauncher-${{ steps.version.outputs.tag }}-release.apk"
-            cp app/build/outputs/apk/release/app-release.apk "$OUT"
-            sha256sum "$OUT" > "${OUT}.sha256"
-          elif [ -f app/build/outputs/apk/release/BoringLauncher-unsigned.apk ]; then
-            OUT="dist/BoringLauncher-${{ steps.version.outputs.tag }}-release-unsigned.apk"
-            cp app/build/outputs/apk/release/BoringLauncher-unsigned.apk "$OUT"
-            sha256sum "$OUT" > "${OUT}.sha256"
-          elif [ -f app/build/outputs/apk/release/app-release-unsigned.apk ]; then
-            OUT="dist/BoringLauncher-${{ steps.version.outputs.tag }}-release-unsigned.apk"
-            cp app/build/outputs/apk/release/app-release-unsigned.apk "$OUT"
-            sha256sum "$OUT" > "${OUT}.sha256"
-          fi
-          if [ -f app/build/outputs/apk/debug/app-debug.apk ]; then
-            OUT_DBG="dist/BoringLauncher-${{ steps.version.outputs.tag }}-debug.apk"
-            cp app/build/outputs/apk/debug/app-debug.apk "$OUT_DBG"
-            sha256sum "$OUT_DBG" > "${OUT_DBG}.sha256"
+          LAUNCHER_PREFIX="BoringLauncher-v${{ steps.version.outputs.launcher_ver }}-build${{ steps.version.outputs.launcher_code }}"
+          WIDGETS_PREFIX="BoringWidgets-v${{ steps.version.outputs.widgets_ver }}-build${{ steps.version.outputs.widgets_code }}"
+          LINK_PREFIX="BoringLink-v${{ steps.version.outputs.link_ver }}-build${{ steps.version.outputs.link_code }}"
+
+          if [ "${{ steps.version.outputs.build_launcher }}" = "true" ]; then
+            if [ -f app/build/outputs/apk/release/BoringLauncher.apk ]; then
+              OUT="dist/${LAUNCHER_PREFIX}-release.apk"
+              cp app/build/outputs/apk/release/BoringLauncher.apk "$OUT"
+              sha256sum "$OUT" > "${OUT}.sha256"
+            elif [ -f app/build/outputs/apk/release/BoringLauncher-unsigned.apk ]; then
+              OUT="dist/${LAUNCHER_PREFIX}-release-unsigned.apk"
+              cp app/build/outputs/apk/release/BoringLauncher-unsigned.apk "$OUT"
+              sha256sum "$OUT" > "${OUT}.sha256"
+            fi
+            if [ -f app/build/outputs/apk/debug/app-debug.apk ]; then
+              OUT_DBG="dist/${LAUNCHER_PREFIX}-debug.apk"
+              cp app/build/outputs/apk/debug/app-debug.apk "$OUT_DBG"
+              sha256sum "$OUT_DBG" > "${OUT_DBG}.sha256"
+            fi
           fi
 
-          if [ -f boring-link/build/outputs/apk/release/BoringLink.apk ]; then
-            LINK_OUT="dist/BoringLink-${{ steps.version.outputs.tag }}-release.apk"
-            cp boring-link/build/outputs/apk/release/BoringLink.apk "$LINK_OUT"
-            sha256sum "$LINK_OUT" > "${LINK_OUT}.sha256"
-          elif [ -f boring-link/build/outputs/apk/release/BoringLink-unsigned.apk ]; then
-            LINK_OUT="dist/BoringLink-${{ steps.version.outputs.tag }}-release-unsigned.apk"
-            cp boring-link/build/outputs/apk/release/BoringLink-unsigned.apk "$LINK_OUT"
-            sha256sum "$LINK_OUT" > "${LINK_OUT}.sha256"
+          if [ "${{ steps.version.outputs.build_widgets }}" = "true" ]; then
+            if [ -f boring-widgets/build/outputs/apk/release/BoringWidgets.apk ]; then
+              OUT_W="dist/${WIDGETS_PREFIX}-release.apk"
+              cp boring-widgets/build/outputs/apk/release/BoringWidgets.apk "$OUT_W"
+              sha256sum "$OUT_W" > "${OUT_W}.sha256"
+            elif [ -f boring-widgets/build/outputs/apk/release/BoringWidgets-unsigned.apk ]; then
+              OUT_W="dist/${WIDGETS_PREFIX}-release-unsigned.apk"
+              cp boring-widgets/build/outputs/apk/release/BoringWidgets-unsigned.apk "$OUT_W"
+              sha256sum "$OUT_W" > "${OUT_W}.sha256"
+            fi
+            if [ -f boring-widgets/build/outputs/apk/debug/boring-widgets-debug.apk ]; then
+              OUT_W_DBG="dist/${WIDGETS_PREFIX}-debug.apk"
+              cp boring-widgets/build/outputs/apk/debug/boring-widgets-debug.apk "$OUT_W_DBG"
+              sha256sum "$OUT_W_DBG" > "${OUT_W_DBG}.sha256"
+            fi
           fi
-          if [ -f boring-link/build/outputs/apk/debug/boring-link-debug.apk ]; then
-            LINK_DBG="dist/BoringLink-${{ steps.version.outputs.tag }}-debug.apk"
-            cp boring-link/build/outputs/apk/debug/boring-link-debug.apk "$LINK_DBG"
-            sha256sum "$LINK_DBG" > "${LINK_DBG}.sha256"
+
+          if [ "${{ steps.version.outputs.build_link }}" = "true" ]; then
+            if [ -f boring-link/build/outputs/apk/release/BoringLink.apk ]; then
+              OUT_L="dist/${LINK_PREFIX}-release.apk"
+              cp boring-link/build/outputs/apk/release/BoringLink.apk "$OUT_L"
+              sha256sum "$OUT_L" > "${OUT_L}.sha256"
+            elif [ -f boring-link/build/outputs/apk/release/BoringLink-unsigned.apk ]; then
+              OUT_L="dist/${LINK_PREFIX}-release-unsigned.apk"
+              cp boring-link/build/outputs/apk/release/BoringLink-unsigned.apk "$OUT_L"
+              sha256sum "$OUT_L" > "${OUT_L}.sha256"
+            fi
+            if [ -f boring-link/build/outputs/apk/debug/boring-link-debug.apk ]; then
+              OUT_L_DBG="dist/${LINK_PREFIX}-debug.apk"
+              cp boring-link/build/outputs/apk/debug/boring-link-debug.apk "$OUT_L_DBG"
+              sha256sum "$OUT_L_DBG" > "${OUT_L_DBG}.sha256"
+            fi
           fi
+
           ls -lh dist/
 
       - name: Write build summary
+        shell: bash
         run: |
           {
-            echo "### BoringLauncher Build Summary"
-            echo "- **Version:** \`v${{ steps.version.outputs.name }}\` (Build \`${{ steps.version.outputs.code }}\`)"
+            echo "### Build Summary (${{ steps.version.outputs.target }})"
+            if [ "${{ steps.version.outputs.build_launcher }}" = "true" ]; then
+              echo "- **BoringLauncher:** \`v${{ steps.version.outputs.launcher_ver }}\` (Build \`${{ steps.version.outputs.launcher_code }}\`)"
+            fi
+            if [ "${{ steps.version.outputs.build_widgets }}" = "true" ]; then
+              echo "- **BoringWidgets:** \`v${{ steps.version.outputs.widgets_ver }}\` (Build \`${{ steps.version.outputs.widgets_code }}\`)"
+            fi
+            if [ "${{ steps.version.outputs.build_link }}" = "true" ]; then
+              echo "- **BoringLink:** \`v${{ steps.version.outputs.link_ver }}\` (Build \`${{ steps.version.outputs.link_code }}\`)"
+            fi
             echo "- **Variant:** \`${{ steps.version.outputs.variant }}\`"
             echo "- **Release Signing:** \`${{ steps.signing.outputs.signed }}\`"
             echo "- **Tests Run:** \`${{ steps.version.outputs.run_tests }}\`"
+            echo "- **GitHub Release Published:** \`${{ steps.version.outputs.publish_release }}\`"
             echo ""
             echo "#### Checksums"
             echo '```'
@@ -270,17 +430,18 @@ jobs:
       - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: BoringLauncher-${{ steps.version.outputs.tag }}-${{ steps.version.outputs.variant }}
+          name: BoringSuite-${{ steps.version.outputs.target }}-${{ steps.version.outputs.tag }}-${{ steps.version.outputs.variant }}
           path: dist/*
           retention-days: 30
 
-      - name: Publish GitHub Release (raw APK attached)
+      - name: Publish GitHub Release (raw APKs attached)
         if: steps.version.outputs.publish_release == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.version.outputs.tag }}
-          name: BoringLauncher ${{ steps.version.outputs.tag }}
+          target_commitish: ${{ steps.version.outputs.commit_sha }}
+          name: ${{ steps.version.outputs.release_title }}
           draft: ${{ steps.version.outputs.draft_release == 'true' }}
-          make_latest: ${{ steps.version.outputs.draft_release != 'true' && 'true' || 'false' }}
+          make_latest: ${{ steps.version.outputs.make_latest }}
           generate_release_notes: true
           files: dist/*

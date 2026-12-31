@@ -1,0 +1,115 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="horizontal" android:background="@drawable/bw_surface" android:padding="4dp">
+    <LinearLayout android:layout_width="0dp" android:layout_weight="1"
+        android:layout_height="match_parent" android:orientation="vertical">
+        <LinearLayout 
+            android:layout_width="match_parent" android:layout_height="0dp"
+            android:layout_weight="1" android:orientation="horizontal">
+            <LinearLayout android:id="@+id/key_first"
+                android:layout_width="0dp" android:layout_height="match_parent"
+                android:layout_weight="1" android:orientation="vertical" android:gravity="center"
+                android:background="@drawable/bw_press" android:focusable="true">
+                <ImageView android:id="@+id/control_first" android:layout_width="match_parent"
+                    android:layout_height="0dp" android:layout_weight="1" android:padding="2dp"
+                    android:importantForAccessibility="no" android:scaleType="fitCenter"/>
+                <TextView android:id="@+id/caption_first" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:visibility="gone"
+                    android:fontFamily="@font/space_grotesk_variable" android:gravity="center"
+                    android:includeFontPadding="false" android:textSize="12sp"
+                    android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp"
+                    android:autoSizeMaxTextSize="13sp" android:autoSizeStepGranularity="1sp"
+                    android:ellipsize="end" android:maxLines="1" android:paddingBottom="4dp"
+                    android:importantForAccessibility="no" android:textColor="@color/bw_secondary"/>
+            </LinearLayout>
+            <LinearLayout android:id="@+id/key_second"
+                android:layout_width="0dp" android:layout_height="match_parent"
+                android:layout_weight="1" android:orientation="vertical" android:gravity="center"
+                android:background="@drawable/bw_press" android:focusable="true">
+                <ImageView android:id="@+id/control_second" android:layout_width="match_parent"
+                    android:layout_height="0dp" android:layout_weight="1" android:padding="2dp"
+                    android:importantForAccessibility="no" android:scaleType="fitCenter"/>
+                <TextView android:id="@+id/caption_second" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:visibility="gone"
+                    android:fontFamily="@font/space_grotesk_variable" android:gravity="center"
+                    android:includeFontPadding="false" android:textSize="12sp"
+                    android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp"
+                    android:autoSizeMaxTextSize="13sp" android:autoSizeStepGranularity="1sp"
+                    android:ellipsize="end" android:maxLines="1" android:paddingBottom="4dp"
+                    android:importantForAccessibility="no" android:textColor="@color/bw_secondary"/>
+            </LinearLayout>
+            <LinearLayout android:id="@+id/key_third"
+                android:layout_width="0dp" android:layout_height="match_parent"
+                android:layout_weight="1" android:orientation="vertical" android:gravity="center"
+                android:background="@drawable/bw_press" android:focusable="true">
+                <ImageView android:id="@+id/control_third" android:layout_width="match_parent"
+                    android:layout_height="0dp" android:layout_weight="1" android:padding="2dp"
+                    android:importantForAccessibility="no" android:scaleType="fitCenter"/>
+                <TextView android:id="@+id/caption_third" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:visibility="gone"
+                    android:fontFamily="@font/space_grotesk_variable" android:gravity="center"
+                    android:includeFontPadding="false" android:textSize="12sp"
+                    android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp"
+                    android:autoSizeMaxTextSize="13sp" android:autoSizeStepGranularity="1sp"
+                    android:ellipsize="end" android:maxLines="1" android:paddingBottom="4dp"
+                    android:importantForAccessibility="no" android:textColor="@color/bw_secondary"/>
+            </LinearLayout>
+        </LinearLayout>
+        <LinearLayout android:id="@+id/control_second_row" android:visibility="gone"
+            android:layout_width="match_parent" android:layout_height="0dp"
+            android:layout_weight="1" android:orientation="horizontal">
+            <LinearLayout android:id="@+id/key_fourth"
+                android:layout_width="0dp" android:layout_height="match_parent"
+                android:layout_weight="1" android:orientation="vertical" android:gravity="center"
+                android:background="@drawable/bw_press" android:focusable="true">
+                <ImageView android:id="@+id/control_fourth" android:layout_width="match_parent"
+                    android:layout_height="0dp" android:layout_weight="1" android:padding="2dp"
+                    android:importantForAccessibility="no" android:scaleType="fitCenter"/>
+                <TextView android:id="@+id/caption_fourth" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:visibility="gone"
+                    android:fontFamily="@font/space_grotesk_variable" android:gravity="center"
+                    android:includeFontPadding="false" android:textSize="12sp"
+                    android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp"
+                    android:autoSizeMaxTextSize="13sp" android:autoSizeStepGranularity="1sp"
+                    android:ellipsize="end" android:maxLines="1" android:paddingBottom="4dp"
+                    android:importantForAccessibility="no" android:textColor="@color/bw_secondary"/>
+            </LinearLayout>
+            <LinearLayout android:id="@+id/key_fifth"
+                android:layout_width="0dp" android:layout_height="match_parent"
+                android:layout_weight="1" android:orientation="vertical" android:gravity="center"
+                android:background="@drawable/bw_press" android:focusable="true">
+                <ImageView android:id="@+id/control_fifth" android:layout_width="match_parent"
+                    android:layout_height="0dp" android:layout_weight="1" android:padding="2dp"
+                    android:importantForAccessibility="no" android:scaleType="fitCenter"/>
+                <TextView android:id="@+id/caption_fifth" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:visibility="gone"
+                    android:fontFamily="@font/space_grotesk_variable" android:gravity="center"
+                    android:includeFontPadding="false" android:textSize="12sp"
+                    android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp"
+                    android:autoSizeMaxTextSize="13sp" android:autoSizeStepGranularity="1sp"
+                    android:ellipsize="end" android:maxLines="1" android:paddingBottom="4dp"
+                    android:importantForAccessibility="no" android:textColor="@color/bw_secondary"/>
+            </LinearLayout>
+            <LinearLayout android:id="@+id/key_sixth"
+                android:layout_width="0dp" android:layout_height="match_parent"
+                android:layout_weight="1" android:orientation="vertical" android:gravity="center"
+                android:background="@drawable/bw_press" android:focusable="true">
+                <ImageView android:id="@+id/control_sixth" android:layout_width="match_parent"
+                    android:layout_height="0dp" android:layout_weight="1" android:padding="2dp"
+                    android:importantForAccessibility="no" android:scaleType="fitCenter"/>
+                <TextView android:id="@+id/caption_sixth" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:visibility="gone"
+                    android:fontFamily="@font/space_grotesk_variable" android:gravity="center"
+                    android:includeFontPadding="false" android:textSize="12sp"
+                    android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp"
+                    android:autoSizeMaxTextSize="13sp" android:autoSizeStepGranularity="1sp"
+                    android:ellipsize="end" android:maxLines="1" android:paddingBottom="4dp"
+                    android:importantForAccessibility="no" android:textColor="@color/bw_secondary"/>
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+    <ImageView android:id="@+id/control_settings" android:layout_width="40dp" android:layout_height="match_parent"
+        android:layout_marginStart="2dp" android:scaleType="center" android:background="@drawable/bw_grid_rail"
+        android:src="@drawable/control_settings" android:tint="@color/bw_secondary"
+        android:contentDescription="Configure control grid"/>
+</LinearLayout>

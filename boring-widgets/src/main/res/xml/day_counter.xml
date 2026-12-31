@@ -1,0 +1,11 @@
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:configure="com.susobhandash.boringwidgets.AppearanceActivity"
+    android:widgetFeatures="reconfigurable|configuration_optional"
+    android:minWidth="154dp" android:minHeight="112dp"
+    android:minResizeWidth="48dp" android:minResizeHeight="48dp"
+    android:targetCellWidth="2" android:targetCellHeight="2"
+    android:resizeMode="horizontal|vertical" android:widgetCategory="home_screen"
+    android:previewImage="@drawable/preview_day_counter"
+    android:previewLayout="@layout/preview_day_counter"
+    android:updatePeriodMillis="0"
+    android:initialLayout="@layout/loading"/>

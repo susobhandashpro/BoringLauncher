@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:baselineAligned="false"
+    android:layoutDirection="ltr"
+    android:orientation="horizontal"
+    android:paddingHorizontal="0dp">
+
+    <ImageButton
+        android:id="@+id/slider_mark_0"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:background="@drawable/slider_mark_press"
+        android:minWidth="0dp"
+        android:minHeight="0dp"
+        android:paddingVertical="0dp" android:paddingHorizontal="1dp"
+        android:scaleType="fitXY" />
+
+    <ImageButton
+        android:id="@+id/slider_mark_1"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:background="@drawable/slider_mark_press"
+        android:minWidth="0dp"
+        android:minHeight="0dp"
+        android:paddingVertical="0dp" android:paddingHorizontal="1dp"
+        android:scaleType="fitXY" />
+
+    <ImageButton
+        android:id="@+id/slider_mark_2"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:background="@drawable/slider_mark_press"
+        android:minWidth="0dp"
+        android:minHeight="0dp"
+        android:paddingVertical="0dp" android:paddingHorizontal="1dp"
+        android:scaleType="fitXY" />
+
+    <ImageButton
+        android:id="@+id/slider_mark_3"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:background="@drawable/slider_mark_press"
+        android:minWidth="0dp"
+        android:minHeight="0dp"
+        android:paddingVertical="0dp" android:paddingHorizontal="1dp"
+        android:scaleType="fitXY" />
+
+    <ImageButton
+        android:id="@+id/slider_mark_4"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:background="@drawable/slider_mark_press"
+        android:minWidth="0dp"
+        android:minHeight="0dp"
+        android:paddingVertical="0dp" android:paddingHorizontal="1dp"
+        android:scaleType="fitXY" />
+
+    <ImageButton
+        android:id="@+id/slider_mark_5"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:background="@drawable/slider_mark_press"
+        android:minWidth="0dp"
+        android:minHeight="0dp"
+        android:paddingVertical="0dp" android:paddingHorizontal="1dp"
+        android:scaleType="fitXY" />
+
+    <ImageButton
+        android:id="@+id/slider_mark_6"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:background="@drawable/slider_mark_press"
+        android:minWidth="0dp"
+        android:minHeight="0dp"
+        android:paddingVertical="0dp" android:paddingHorizontal="1dp"
+        android:scaleType="fitXY" />
+
+    <ImageButton
+        android:id="@+id/slider_mark_7"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:background="@drawable/slider_mark_press"
+        android:minWidth="0dp"
+        android:minHeight="0dp"
+        android:paddingVertical="0dp" android:paddingHorizontal="1dp"
+        android:scaleType="fitXY" />
+
+    <ImageButton
+        android:id="@+id/slider_mark_8"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:background="@drawable/slider_mark_press"
+        android:minWidth="0dp"
+        android:minHeight="0dp"
+        android:paddingVertical="0dp" android:paddingHorizontal="1dp"
+        android:scaleType="fitXY" />
+
+    <ImageButton
+        android:id="@+id/slider_mark_9"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:background="@drawable/slider_mark_press"
+        android:minWidth="0dp"
+        android:minHeight="0dp"
+        android:paddingVertical="0dp" android:paddingHorizontal="1dp"
+        android:scaleType="fitXY" />
+
+    <ImageButton
+        android:id="@+id/slider_mark_10"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:background="@drawable/slider_mark_press"
+        android:minWidth="0dp"
+        android:minHeight="0dp"
+        android:paddingVertical="0dp" android:paddingHorizontal="1dp"
+        android:scaleType="fitXY" />
+
+</LinearLayout>

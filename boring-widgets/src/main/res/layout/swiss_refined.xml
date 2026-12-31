@@ -1,0 +1,20 @@
+<FrameLayout android:id="@+id/clock_card" xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent">
+    <ImageView android:id="@+id/skin" android:layout_width="match_parent"
+        android:layout_height="match_parent" android:scaleType="fitXY"
+        android:importantForAccessibility="no"/>
+    <LinearLayout
+        android:layout_width="match_parent" android:layout_height="match_parent"
+         android:padding="5dp"
+        android:orientation="vertical" android:gravity="center">
+        <AnalogClock android:id="@+id/face_clock" android:layout_width="match_parent" android:layout_height="0dp"
+            android:layout_weight="1" android:dial="@drawable/swiss_marks" android:hand_hour="@drawable/swiss_hour"
+            android:hand_minute="@drawable/swiss_minute" android:hand_second="@drawable/swiss_seconds"/>
+        <TextClock android:id="@+id/swiss_date"
+            android:layout_width="match_parent" android:layout_height="28dp"
+            android:gravity="center" android:textAlignment="center" android:fontFamily="sans-serif-medium"
+            android:includeFontPadding="false" android:textColor="#D4D4DA" android:letterSpacing="0.04"
+            android:maxLines="1" android:textSize="13sp"
+            android:format12Hour="EEE d MMM" android:format24Hour="EEE d MMM"/>
+    </LinearLayout>
+</FrameLayout>

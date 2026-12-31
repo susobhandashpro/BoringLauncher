@@ -1,0 +1,40 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/control_second_row" android:visibility="gone"
+    android:layout_width="match_parent" android:layout_height="0dp"
+    android:layout_weight="1" android:orientation="horizontal">
+    <LinearLayout android:id="@+id/key_fourth"
+        android:layout_width="0dp" android:layout_height="match_parent"
+        android:layout_weight="1" android:orientation="vertical" android:gravity="center"
+        android:background="@drawable/bw_press" android:focusable="true">
+        <ImageView android:id="@+id/control_fourth" android:layout_width="match_parent"
+            android:layout_height="0dp" android:layout_weight="1" android:padding="3dp"
+            android:importantForAccessibility="no" android:scaleType="centerInside"/>
+        <ImageView android:id="@+id/caption_fourth" android:layout_width="match_parent"
+            android:layout_height="17dp" android:visibility="gone"
+            android:paddingBottom="3dp" android:importantForAccessibility="no"
+            android:scaleType="centerInside"/>
+    </LinearLayout>
+    <LinearLayout android:id="@+id/key_fifth"
+        android:layout_width="0dp" android:layout_height="match_parent"
+        android:layout_weight="1" android:orientation="vertical" android:gravity="center"
+        android:background="@drawable/bw_press" android:focusable="true">
+        <ImageView android:id="@+id/control_fifth" android:layout_width="match_parent"
+            android:layout_height="0dp" android:layout_weight="1" android:padding="3dp"
+            android:importantForAccessibility="no" android:scaleType="centerInside"/>
+        <ImageView android:id="@+id/caption_fifth" android:layout_width="match_parent"
+            android:layout_height="17dp" android:visibility="gone"
+            android:paddingBottom="3dp" android:importantForAccessibility="no"
+            android:scaleType="centerInside"/>
+    </LinearLayout>
+    <LinearLayout android:id="@+id/key_sixth"
+        android:layout_width="0dp" android:layout_height="match_parent"
+        android:layout_weight="1" android:orientation="vertical" android:gravity="center"
+        android:background="@drawable/bw_press" android:focusable="true">
+        <ImageView android:id="@+id/control_sixth" android:layout_width="match_parent"
+            android:layout_height="0dp" android:layout_weight="1" android:padding="3dp"
+            android:importantForAccessibility="no" android:scaleType="centerInside"/>
+        <ImageView android:id="@+id/caption_sixth" android:layout_width="match_parent"
+            android:layout_height="17dp" android:visibility="gone"
+            android:paddingBottom="3dp" android:importantForAccessibility="no"
+            android:scaleType="centerInside"/>
+    </LinearLayout>
+</LinearLayout>

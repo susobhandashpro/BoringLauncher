@@ -1,0 +1,9 @@
+<resources>
+    <style name="WidgetEditor" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/bw_base</item>
+        <item name="android:colorAccent">@color/bw_accent</item>
+        <item name="android:textColorPrimary">@color/bw_ink</item>
+        <item name="android:textColorSecondary">@color/bw_secondary</item>
+        <item name="android:fontFamily">@font/space_grotesk_variable</item>
+    </style>
+</resources>
