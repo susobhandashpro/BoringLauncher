@@ -95,7 +95,12 @@ private val widgetCatalog = listOf(
     CatalogEntry("Habit tracker", HabitProvider(), "Daily rhythm"),
     CatalogEntry("Checklist", ChecklistProvider(), "Daily rhythm"),
     CatalogEntry("Tap counter", CounterProvider(), "Daily rhythm"),
+    CatalogEntry("Coffee tracker", CoffeeProvider(), "Daily rhythm"),
+    CatalogEntry("Link notes", LinkNotesProvider(), "Daily rhythm"),
+    CatalogEntry("Photo slider", PhotoSliderProvider(), "Daily rhythm"),
+    CatalogEntry("Screen-time budget", ScreenTimeProvider(), "Daily rhythm"),
     CatalogEntry("Usage insights", InsightsProvider(), "Daily rhythm"),
+    CatalogEntry("Priority contacts", ContactsProvider(), "Controls & media"),
     CatalogEntry("Volume slider", DialProvider(), "Controls & media"),
     CatalogEntry("Control grid", ControlsProvider(), "Controls & media"),
     CatalogEntry("Music player", MediaProvider(), "Controls & media"),
@@ -138,6 +143,11 @@ class MainActivity : ComponentActivity() {
         refresh(this, HabitProvider::class.java)
         refresh(this, CalendarProvider::class.java)
         refresh(this, ChecklistProvider::class.java)
+        refresh(this, ScreenTimeProvider::class.java)
+        refresh(this, PhotoSliderProvider::class.java)
+        refresh(this, LinkNotesProvider::class.java)
+        refresh(this, ContactsProvider::class.java)
+        refresh(this, CoffeeProvider::class.java)
     }
 }
 
@@ -399,6 +409,30 @@ private fun WidgetGalleryCard(
                     .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, item.widgetId)
             )
         }
+        is PhotoSliderProvider -> "Photos" to {
+            context.startActivity(
+                Intent(context, PhotoSliderActivity::class.java)
+                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, item.widgetId)
+            )
+        }
+        is LinkNotesProvider -> "Notes" to {
+            context.startActivity(
+                Intent(context, LinkNotesActivity::class.java)
+                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, item.widgetId)
+            )
+        }
+        is ContactsProvider -> "People" to {
+            context.startActivity(
+                Intent(context, ContactsActivity::class.java)
+                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, item.widgetId)
+            )
+        }
+        is CoffeeProvider -> "Coffee" to {
+            context.startActivity(
+                Intent(context, CoffeeActivity::class.java)
+                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, item.widgetId)
+            )
+        }
         else -> null
     }
 
@@ -407,16 +441,21 @@ private fun WidgetGalleryCard(
     }
     val subtitle = when {
         discover -> when (provider) {
-            is ClockProvider -> "8 analog dial faces"
-            is DigitalProvider -> "4 digital layouts"
+            is ClockProvider -> "${Face.entries.size} analog dial faces"
+            is DigitalProvider -> "${digitalFaces.size} digital styles"
             is CalendarProvider -> "Month grid, strip & agenda"
             is QuoteProvider -> "30 built-in + custom"
             is HabitProvider -> "Up to 8 habits & streaks"
             is ChecklistProvider -> "Tasks with instant toggle"
             is CounterProvider -> "Step & reset tally"
+            is CoffeeProvider -> "Cards, undo & last tap time"
+            is LinkNotesProvider -> "Share links & quick notes"
+            is PhotoSliderProvider -> "Local folder frame"
+            is ScreenTimeProvider -> "Daily goal progress gauge"
+            is ContactsProvider -> "1-tap Call, SMS & Email"
             is InsightsProvider -> "Local 90-day usage charts"
             is DialProvider -> "Media & Ring step slider"
-            is ControlsProvider -> "Torch, audio & brightness"
+            is ControlsProvider -> "Direct quick toggles"
             is MediaProvider -> "Artwork & live progress"
             is StackProvider -> "Multi-widget Home card"
             else -> "＋ Add widget"
@@ -845,7 +884,7 @@ private fun WidgetsSettingsScreen(
 
                 HorizontalDivider()
                 Text(
-                    text = "BoringWidgets  ·  0.11.0 (Build 11)",
+                    text = "BoringWidgets  ·  0.12.0 (Build 12)",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 16.dp)

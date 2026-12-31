@@ -26,6 +26,7 @@ class ControlsActivity : Activity() {
     private lateinit var selection: MutableList<Control>
     private lateinit var entries: LinearLayout
     private lateinit var permissionButton: Button
+    private lateinit var policyPermissionButton: Button
     private val panels = mutableListOf<Pair<ImageView, TextView>>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -79,6 +80,13 @@ class ControlsActivity : Activity() {
         }
         entries.addView(permissionButton, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
 
+        policyPermissionButton = Button(this).apply {
+            isAllCaps = false
+            setBackgroundResource(R.drawable.bw_button)
+            setOnClickListener { openPolicyPermission() }
+        }
+        entries.addView(policyPermissionButton, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+
         val actions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(dp(16), dp(6), dp(16), dp(10))
@@ -101,6 +109,7 @@ class ControlsActivity : Activity() {
         setContentView(root)
         updateDraft()
         if (intent.action == "brightness-access" && savedInstanceState == null && !Settings.System.canWrite(this)) openPermission()
+        if (intent.action == "policy-access" && savedInstanceState == null && !hasPolicyAccess(this)) openPolicyPermission()
     }
 
     override fun onResume() {
@@ -109,7 +118,10 @@ class ControlsActivity : Activity() {
             updateDraft()
             refresh(this, ControlsProvider::class.java)
             if (intent.action == "brightness-access" && Settings.System.canWrite(this)) {
-                Toast.makeText(this, "Access enabled. Tap a brightness control to adjust.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Brightness access enabled.", Toast.LENGTH_SHORT).show()
+                finish()
+            } else if (intent.action == "policy-access" && hasPolicyAccess(this)) {
+                Toast.makeText(this, "Do Not Disturb access enabled.", Toast.LENGTH_SHORT).show()
                 finish()
             }
         }
@@ -179,6 +191,8 @@ class ControlsActivity : Activity() {
         }
         permissionButton.visibility = if (selection.any { it.isBrightness }) View.VISIBLE else View.GONE
         permissionButton.text = if (Settings.System.canWrite(this)) "Manage brightness access" else "Allow brightness access"
+        policyPermissionButton.visibility = if (selection.any { it.needsPolicyAccess || it == Control.RINGER }) View.VISIBLE else View.GONE
+        policyPermissionButton.text = if (hasPolicyAccess(this)) "Manage Do Not Disturb access" else "Allow Do Not Disturb access (for Silent & DND)"
     }
 
     private fun chooseControl(index: Int) {
@@ -203,6 +217,16 @@ class ControlsActivity : Activity() {
             Toast.makeText(this, "This device does not expose brightness access settings.", Toast.LENGTH_SHORT).show()
         } catch (_: SecurityException) {
             Toast.makeText(this, "Android blocked access to the brightness permission screen.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun openPolicyPermission() {
+        try {
+            startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(this, "This device does not expose Do Not Disturb access settings.", Toast.LENGTH_SHORT).show()
+        } catch (_: SecurityException) {
+            Toast.makeText(this, "Android blocked access to Do Not Disturb settings.", Toast.LENGTH_SHORT).show()
         }
     }
 

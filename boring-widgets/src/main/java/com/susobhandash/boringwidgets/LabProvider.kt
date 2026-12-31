@@ -22,6 +22,13 @@ fun refresh(context: Context, type: Class<out LabProvider>) {
 abstract class LabProvider : AppWidgetProvider() {
     abstract fun render(context: Context, id: Int): RemoteViews
     open fun act(context: Context, id: Int, action: String) = Unit
+    protected open fun deferBroadcastFinish(
+        context: Context,
+        manager: AppWidgetManager,
+        id: Int,
+        action: String,
+        result: PendingResult
+    ): Boolean = false
 
     private fun file(id: Int) = "${javaClass.simpleName}-$id"
     fun prefs(context: Context, id: Int) = context.getSharedPreferences(file(id), Context.MODE_PRIVATE)
@@ -38,7 +45,7 @@ abstract class LabProvider : AppWidgetProvider() {
         return PendingIntent.getBroadcast(context, id, intent, flags or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 
-    private fun publish(context: Context, manager: AppWidgetManager, id: Int) {
+    internal fun publish(context: Context, manager: AppWidgetManager, id: Int) {
         try {
             if (this is DialProvider || this is ControlsProvider) runCatching { AudioSignals.observe(context) }
             manager.updateAppWidget(id, render(context, id))
@@ -69,6 +76,7 @@ abstract class LabProvider : AppWidgetProvider() {
         val app = context.applicationContext
         val result = goAsync()
         queue.execute {
+            var deferred = false
             try {
                 val manager = AppWidgetManager.getInstance(app)
                 val component = ComponentName(app, javaClass)
@@ -90,13 +98,14 @@ abstract class LabProvider : AppWidgetProvider() {
                         } else action
                         act(app, id, command)
                         update(id)
+                        deferred = deferBroadcastFinish(app, manager, id, command, result)
                     }
                     else -> super.onReceive(app, intent)
                 }
             } catch (error: RuntimeException) {
                 Log.e("WidgetLab", javaClass.simpleName, error)
             } finally {
-                result.finish()
+                if (!deferred) result.finish()
             }
         }
     }

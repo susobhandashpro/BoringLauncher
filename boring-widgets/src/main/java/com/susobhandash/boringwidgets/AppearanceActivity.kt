@@ -114,6 +114,11 @@ class AppearanceActivity : ComponentActivity() {
             HabitProvider::class.java.name -> HabitProvider()
             CounterProvider::class.java.name -> CounterProvider()
             QuoteProvider::class.java.name -> QuoteProvider()
+            PhotoSliderProvider::class.java.name -> PhotoSliderProvider()
+            LinkNotesProvider::class.java.name -> LinkNotesProvider()
+            ScreenTimeProvider::class.java.name -> ScreenTimeProvider()
+            ContactsProvider::class.java.name -> ContactsProvider()
+            CoffeeProvider::class.java.name -> CoffeeProvider()
             else -> {
                 finish()
                 return
@@ -130,6 +135,13 @@ class AppearanceActivity : ComponentActivity() {
             var quoteConfig by remember {
                 mutableStateOf(DailyQuoteConfig.decode(prefs.getString("quotes_v8", null)))
             }
+            var screenTimeGoal by remember {
+                mutableIntStateOf(
+                    ScreenTimeBudgetCalculator.clampGoalMinutes(
+                        prefs.getInt(PREF_SCREEN_TIME_GOAL, ScreenTimeBudgetCalculator.DEFAULT_GOAL_MINUTES)
+                    )
+                )
+            }
             BoringWidgetsTheme(
                 look = draft.theme,
                 polarity = draft.polarity,
@@ -142,6 +154,7 @@ class AppearanceActivity : ComponentActivity() {
                     provider = provider,
                     draft = draft,
                     quoteConfig = quoteConfig,
+                    screenTimeGoal = screenTimeGoal,
                     resumeTick = resumeTick,
                     onDraftChange = {
                         draft = it
@@ -152,6 +165,11 @@ class AppearanceActivity : ComponentActivity() {
                         prefs.edit().putString("quotes_v8", next.encode()).apply()
                         runCatching { manager.updateAppWidget(widgetId, provider.render(this, widgetId)) }
                         refresh(this, QuoteProvider::class.java)
+                    },
+                    onScreenTimeGoalChange = { mins ->
+                        val clamped = ScreenTimeBudgetCalculator.clampGoalMinutes(mins)
+                        screenTimeGoal = clamped
+                        prefs.edit().putInt(PREF_SCREEN_TIME_GOAL, clamped).apply()
                     },
                     onSave = {
                         if (!valid()) {
@@ -194,9 +212,11 @@ private fun AppearanceEditorScreen(
     provider: LabProvider,
     draft: Appearance,
     quoteConfig: DailyQuoteConfig,
+    screenTimeGoal: Int,
     resumeTick: Int,
     onDraftChange: (Appearance) -> Unit,
     onQuoteConfigChange: (DailyQuoteConfig) -> Unit,
+    onScreenTimeGoalChange: (Int) -> Unit,
     onSave: () -> Unit,
     onCancel: () -> Unit
 ) {
@@ -273,7 +293,7 @@ private fun AppearanceEditorScreen(
                     .padding(12.dp),
                 contentAlignment = Alignment.Center
             ) {
-                val renderTrigger = Triple(draft, quoteConfig, resumeTick)
+                val renderTrigger = Triple(draft, Pair(quoteConfig, screenTimeGoal), resumeTick)
                 AndroidView(
                     factory = { ctx ->
                         object : FrameLayout(ctx) {
@@ -390,6 +410,58 @@ private fun AppearanceEditorScreen(
                     }
                     is QuoteProvider -> {
                         ToolRow("Quotes & mantras library (30 built-in + custom)") { showQuoteLibrary = true }
+                    }
+                    is PhotoSliderProvider -> {
+                        ToolRow("Choose photo folder & interval") {
+                            context.startActivity(
+                                Intent(context, PhotoSliderActivity::class.java)
+                                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+                            )
+                        }
+                    }
+                    is LinkNotesProvider -> {
+                        ToolRow("Manage links & quick notes") {
+                            context.startActivity(
+                                Intent(context, LinkNotesActivity::class.java)
+                                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+                            )
+                        }
+                    }
+                    is ContactsProvider -> {
+                        ToolRow("Manage priority contacts") {
+                            context.startActivity(
+                                Intent(context, ContactsActivity::class.java)
+                                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+                            )
+                        }
+                    }
+                    is CoffeeProvider -> {
+                        ToolRow("Edit people & coffee types") {
+                            context.startActivity(
+                                Intent(context, CoffeeActivity::class.java)
+                                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+                            )
+                        }
+                    }
+                    is ScreenTimeProvider -> {
+                        SectionLabel("Daily screen-time budget · ${ScreenTimeBudgetCalculator.formatDuration(screenTimeGoal * 60_000L)}")
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf(60 to "1h", 120 to "2h", 180 to "3h", 240 to "4h", 360 to "6h").forEach { (mins, label) ->
+                                FilterChip(
+                                    selected = screenTimeGoal == mins,
+                                    onClick = { onScreenTimeGoalChange(mins) },
+                                    label = { Text(label) }
+                                )
+                            }
+                        }
+                        Slider(
+                            value = screenTimeGoal.toFloat(),
+                            onValueChange = { onScreenTimeGoalChange((it / 15f).roundToInt() * 15) },
+                            valueRange = 30f..480f
+                        )
                     }
                     is CalendarProvider -> {
                         SectionLabel("Calendar view")

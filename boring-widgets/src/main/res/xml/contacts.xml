@@ -1,0 +1,11 @@
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:configure="com.susobhandash.boringwidgets.AppearanceActivity"
+    android:widgetFeatures="reconfigurable|configuration_optional"
+    android:minWidth="172dp" android:minHeight="124dp"
+    android:minResizeWidth="48dp" android:minResizeHeight="48dp"
+    android:targetCellWidth="3" android:targetCellHeight="2"
+    android:resizeMode="horizontal|vertical" android:widgetCategory="home_screen"
+    android:previewImage="@drawable/preview_contacts"
+    android:previewLayout="@layout/preview_contacts"
+    android:updatePeriodMillis="0"
+    android:initialLayout="@layout/loading"/>

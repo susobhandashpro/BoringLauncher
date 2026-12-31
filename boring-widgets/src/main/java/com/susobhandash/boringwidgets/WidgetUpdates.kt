@@ -1,5 +1,6 @@
 package com.susobhandash.boringwidgets
 
+import android.app.NotificationManager
 import android.appwidget.AppWidgetManager
 import android.content.*
 import android.database.ContentObserver
@@ -26,7 +27,9 @@ class WidgetUpgrade : BroadcastReceiver() {
                         CalendarProvider::class.java,
                         QuoteProvider::class.java,
                         ClockProvider::class.java,
-                        DigitalProvider::class.java
+                        DigitalProvider::class.java,
+                        ScreenTimeProvider::class.java,
+                        CoffeeProvider::class.java
                     )
                 )
                 DigitalClockScheduler.syncSchedule(context)
@@ -45,7 +48,9 @@ class WidgetUpgrade : BroadcastReceiver() {
         DialProvider::class.java, ControlsProvider::class.java, ClockProvider::class.java,
         MediaProvider::class.java, InsightsProvider::class.java, StackProvider::class.java,
         DigitalProvider::class.java, CalendarProvider::class.java, ChecklistProvider::class.java,
-        HabitProvider::class.java, CounterProvider::class.java, QuoteProvider::class.java
+        HabitProvider::class.java, CounterProvider::class.java, QuoteProvider::class.java,
+        PhotoSliderProvider::class.java, LinkNotesProvider::class.java, ScreenTimeProvider::class.java,
+        ContactsProvider::class.java, CoffeeProvider::class.java
     )
 }
 
@@ -58,10 +63,19 @@ internal object AudioSignals {
         if (registered) return
         val app = context.applicationContext
         val audio = app.getSystemService(AudioManager::class.java)
-        fun snapshot() = listOf(audio.getStreamVolume(AudioManager.STREAM_MUSIC),
-            audio.getStreamVolume(AudioManager.STREAM_RING), audio.ringerMode,
-            audio.isStreamMute(AudioManager.STREAM_MUSIC), audio.isStreamMute(AudioManager.STREAM_RING),
-            Settings.System.getInt(app.contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, -1))
+        fun snapshot(): List<Int> {
+            val nm = app.getSystemService(NotificationManager::class.java)
+            return listOf(
+                audio.getStreamVolume(AudioManager.STREAM_MUSIC),
+                audio.getStreamVolume(AudioManager.STREAM_RING),
+                audio.ringerMode,
+                if (audio.isStreamMute(AudioManager.STREAM_MUSIC)) 1 else 0,
+                if (audio.isStreamMute(AudioManager.STREAM_RING)) 1 else 0,
+                Settings.System.getInt(app.contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, -1),
+                nm?.currentInterruptionFilter ?: -1,
+                if (nm?.isNotificationPolicyAccessGranted == true) 1 else 0
+            )
+        }
         var previous = snapshot()
         val check = Runnable {
             val next = snapshot()
@@ -78,9 +92,14 @@ internal object AudioSignals {
             object : ContentObserver(handler) {
                 override fun onChange(selfChange: Boolean) = schedule()
             })
+        val audioFilter = IntentFilter().apply {
+            addAction(AudioManager.RINGER_MODE_CHANGED_ACTION)
+            addAction(NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED)
+            addAction(NotificationManager.ACTION_NOTIFICATION_POLICY_ACCESS_GRANTED_CHANGED)
+        }
         app.registerReceiver(object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) = schedule()
-        }, IntentFilter(AudioManager.RINGER_MODE_CHANGED_ACTION), Context.RECEIVER_NOT_EXPORTED)
+        }, audioFilter, Context.RECEIVER_NOT_EXPORTED)
         registered = true
     }
 }

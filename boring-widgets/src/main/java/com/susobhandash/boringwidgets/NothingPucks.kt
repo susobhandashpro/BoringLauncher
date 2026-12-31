@@ -20,8 +20,8 @@ internal object NothingPucks {
 
     fun accent(control: Control) = when (control) {
         Control.TORCH -> R.color.bw_peach
-        Control.MEDIA_MUTE -> R.color.bw_rose
-        Control.AUTO_BRIGHTNESS -> R.color.bw_mint
+        Control.MEDIA_MUTE, Control.DND -> R.color.bw_rose
+        Control.AUTO_BRIGHTNESS, Control.RING -> R.color.bw_mint
         else -> R.color.bw_blue
     }
 
@@ -113,7 +113,10 @@ internal object NothingPucks {
                 (kotlin.math.abs(row - col) >= 2 && mask(ring))
             null -> when (key.control) {
                 Control.TORCH -> mask(torch)
-                Control.RINGER -> mask(ring)
+                Control.RINGER, Control.RING -> mask(ring)
+                Control.VIBRATE -> mask(vibrate)
+                Control.SILENT -> (row == col && row in 1..11) || (kotlin.math.abs(row - col) >= 2 && mask(ring))
+                Control.DND -> mask(moon)
                 Control.MEDIA_MUTE -> mask(speaker)
                 Control.MEDIA_DOWN, Control.MEDIA_UP -> if (col < 7) mask(speaker) else cross(10)
                 Control.BRIGHTNESS_DOWN, Control.BRIGHTNESS_UP -> mask(sun) || cross(6)
@@ -213,5 +216,20 @@ internal object NothingPucks {
         "......#......",
         "..#.......#..",
         "......#......",
+    )
+    private val moon = listOf(
+        ".....###.....",
+        "...######....",
+        "..#####......",
+        ".#####.......",
+        ".####........",
+        "####.........",
+        "####.........",
+        "####.........",
+        ".####........",
+        ".#####.......",
+        "..#####......",
+        "...######....",
+        ".....###.....",
     )
 }

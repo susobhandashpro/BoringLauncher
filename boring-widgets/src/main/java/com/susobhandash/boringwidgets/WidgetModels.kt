@@ -592,3 +592,545 @@ internal object MediaProgressCalculator {
         }
     }
 }
+
+// ---------------------------------------------------------------------------
+// 6. Photo Slider Widget Config & Index Math (Build 12)
+// ---------------------------------------------------------------------------
+
+internal data class PhotoSliderConfig(
+    val folderUri: String? = null,
+    val folderName: String? = null,
+    val intervalMinutes: Int = 0, // 0 = Manual, else 15 / 30 / 60 / 1440
+    val currentIndex: Int = 0,
+    val currentUri: String? = null,
+    val fitCrop: Boolean = true
+) {
+    fun encode(): String = listOf(
+        "v1",
+        WidgetCodec.enc(folderUri.orEmpty()),
+        WidgetCodec.enc(folderName.orEmpty()),
+        intervalMinutes.coerceAtLeast(0).toString(),
+        currentIndex.coerceAtLeast(0).toString(),
+        WidgetCodec.enc(currentUri.orEmpty()),
+        if (fitCrop) "1" else "0"
+    ).joinToString("|")
+
+    companion object {
+        fun wrapIndex(current: Int, delta: Int, total: Int): Int {
+            if (total <= 0) return 0
+            return Math.floorMod(current + delta, total)
+        }
+
+        fun decode(raw: String?): PhotoSliderConfig {
+            if (raw.isNullOrBlank()) return PhotoSliderConfig()
+            val parts = raw.split('|', limit = 7)
+            if (parts.size < 6 || parts[0] != "v1") return PhotoSliderConfig()
+            return PhotoSliderConfig(
+                folderUri = WidgetCodec.dec(parts[1]).takeIf { it.isNotBlank() },
+                folderName = WidgetCodec.dec(parts[2]).takeIf { it.isNotBlank() },
+                intervalMinutes = parts[3].toIntOrNull()?.coerceAtLeast(0) ?: 0,
+                currentIndex = parts[4].toIntOrNull()?.coerceAtLeast(0) ?: 0,
+                currentUri = WidgetCodec.dec(parts[5]).takeIf { it.isNotBlank() },
+                fitCrop = parts.getOrNull(6) != "0"
+            )
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 7. Link Notes & Quick Notes (Build 12)
+// ---------------------------------------------------------------------------
+
+internal data class LinkNoteItem(
+    val id: String,
+    val title: String,
+    val url: String? = null,
+    val note: String? = null,
+    val sourceLabel: String? = null,
+    val createdAtEpochMs: Long = 0L
+) {
+    val hasDirectUrl: Boolean
+        get() = !url.isNullOrBlank()
+
+    fun displaySubtitle(): String = when {
+        !note.isNullOrBlank() && !url.isNullOrBlank() -> "${compactHost(url)} · $note"
+        !url.isNullOrBlank() -> compactHost(url)
+        !note.isNullOrBlank() -> note
+        else -> "Saved note"
+    }
+
+    private fun compactHost(rawUrl: String): String = rawUrl
+        .removePrefix("https://")
+        .removePrefix("http://")
+        .removePrefix("www.")
+        .trimEnd('/')
+}
+
+internal object LinkNotesCodec {
+    const val MAX_ITEMS = 40
+    private val HTTP_URL_REGEX = Regex("""https?://[^\s<>"'\)\]]+""", RegexOption.IGNORE_CASE)
+
+    fun extractHttpUrl(vararg candidates: String?): String? {
+        for (candidate in candidates) {
+            if (candidate.isNullOrBlank()) continue
+            val match = HTTP_URL_REGEX.find(candidate) ?: continue
+            val cleaned = match.value.trimEnd('.', ',', ';', ')', ']', '>', '"', '\'')
+            if (cleaned.startsWith("http://", ignoreCase = true) ||
+                cleaned.startsWith("https://", ignoreCase = true)
+            ) {
+                return cleaned
+            }
+        }
+        return null
+    }
+
+    fun normalizeUrl(rawUrl: String?): String? {
+        val trimmed = rawUrl?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val extracted = extractHttpUrl(trimmed)
+        if (extracted != null) return extracted
+        if (!trimmed.contains("://") && trimmed.contains('.') && !trimmed.contains(' ')) {
+            return "https://$trimmed"
+        }
+        return trimmed
+    }
+
+    fun upsert(
+        existing: List<LinkNoteItem>,
+        title: String,
+        url: String?,
+        note: String? = null,
+        sourceLabel: String? = null,
+        nowEpochMs: Long = System.currentTimeMillis()
+    ): List<LinkNoteItem> {
+        val cleanUrl = normalizeUrl(url)
+        val cleanNote = note?.trim()?.take(320)?.takeIf { it.isNotEmpty() }
+        val cleanSource = sourceLabel?.trim()?.take(40)?.takeIf { it.isNotEmpty() }
+        val cleanTitle = title.trim().take(120).ifBlank {
+            cleanUrl ?: cleanNote?.lineSequence()?.firstOrNull()?.take(80) ?: cleanSource ?: "Quick note"
+        }
+        if (cleanUrl == null && cleanNote == null && title.isBlank()) return existing
+
+        val dupIndex = if (cleanUrl != null) {
+            existing.indexOfFirst { it.url?.equals(cleanUrl, ignoreCase = true) == true }
+        } else {
+            -1
+        }
+        if (dupIndex >= 0) {
+            val prev = existing[dupIndex]
+            val merged = prev.copy(
+                title = cleanTitle.ifBlank { prev.title },
+                url = cleanUrl ?: prev.url,
+                note = cleanNote ?: prev.note,
+                sourceLabel = cleanSource ?: prev.sourceLabel,
+                createdAtEpochMs = nowEpochMs
+            )
+            return listOf(merged) + existing.filterIndexed { idx, _ -> idx != dupIndex }
+        }
+
+        val created = LinkNoteItem(
+            id = "ln_${UUID.randomUUID().toString().take(8)}",
+            title = cleanTitle,
+            url = cleanUrl,
+            note = cleanNote,
+            sourceLabel = cleanSource,
+            createdAtEpochMs = nowEpochMs
+        )
+        return (listOf(created) + existing).take(MAX_ITEMS)
+    }
+
+    fun update(existing: List<LinkNoteItem>, id: String, title: String, url: String?, note: String?): List<LinkNoteItem> {
+        val cleanUrl = normalizeUrl(url)
+        val cleanNote = note?.trim()?.take(320)?.takeIf { it.isNotEmpty() }
+        return existing.map { item ->
+            if (item.id != id) item
+            else item.copy(
+                title = title.trim().take(120).ifBlank { cleanUrl ?: item.title },
+                url = cleanUrl,
+                note = cleanNote
+            )
+        }
+    }
+
+    fun remove(existing: List<LinkNoteItem>, id: String): List<LinkNoteItem> =
+        existing.filterNot { it.id == id }
+
+    fun encode(items: List<LinkNoteItem>): String {
+        val encoded = items.take(MAX_ITEMS).joinToString(";") { item ->
+            listOf(
+                WidgetCodec.enc(item.id),
+                WidgetCodec.enc(item.title),
+                WidgetCodec.enc(item.url.orEmpty()),
+                WidgetCodec.enc(item.note.orEmpty()),
+                WidgetCodec.enc(item.sourceLabel.orEmpty()),
+                item.createdAtEpochMs.toString()
+            ).joinToString("~")
+        }
+        return "v1|$encoded"
+    }
+
+    fun decode(raw: String?): List<LinkNoteItem> {
+        if (raw.isNullOrBlank()) return emptyList()
+        val parts = raw.split('|', limit = 2)
+        if (parts.size < 2 || parts[0] != "v1" || parts[1].isBlank()) return emptyList()
+        return parts[1].split(';')
+            .filter { it.isNotBlank() }
+            .mapNotNull { chunk ->
+                val f = chunk.split('~', limit = 6)
+                if (f.size < 2) return@mapNotNull null
+                val id = WidgetCodec.dec(f[0]).takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                val title = WidgetCodec.dec(f[1]).takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                LinkNoteItem(
+                    id = id,
+                    title = title,
+                    url = f.getOrNull(2)?.let { WidgetCodec.dec(it) }?.takeIf { it.isNotBlank() },
+                    note = f.getOrNull(3)?.let { WidgetCodec.dec(it) }?.takeIf { it.isNotBlank() },
+                    sourceLabel = f.getOrNull(4)?.let { WidgetCodec.dec(it) }?.takeIf { it.isNotBlank() },
+                    createdAtEpochMs = f.getOrNull(5)?.toLongOrNull() ?: 0L
+                )
+            }
+            .take(MAX_ITEMS)
+    }
+
+    fun formatAsPlainText(items: List<LinkNoteItem>): String = items.joinToString("\n\n") { item ->
+        buildString {
+            append(item.title)
+            item.url?.let { append('\n').append(it) }
+            item.note?.let { append('\n').append(it) }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 8. Screen-Time Budget Math (Build 12)
+// ---------------------------------------------------------------------------
+
+internal data class ScreenTimeBudgetSummary(
+    val usedMs: Long,
+    val goalMs: Long,
+    val ratio: Float,
+    val percent: Int,
+    val isOverBudget: Boolean,
+    val usedLabel: String,
+    val goalLabel: String,
+    val statusLabel: String
+)
+
+internal object ScreenTimeBudgetCalculator {
+    const val MIN_GOAL_MINUTES = 30
+    const val MAX_GOAL_MINUTES = 720
+    const val DEFAULT_GOAL_MINUTES = 180
+
+    fun clampGoalMinutes(minutes: Int): Int = minutes.coerceIn(MIN_GOAL_MINUTES, MAX_GOAL_MINUTES)
+
+    fun compute(usedMs: Long, goalMinutes: Int): ScreenTimeBudgetSummary {
+        val clampedGoalMin = clampGoalMinutes(goalMinutes)
+        val goalMs = clampedGoalMin * 60_000L
+        val safeUsedMs = usedMs.coerceAtLeast(0L)
+        val ratio = (safeUsedMs.toFloat() / goalMs.toFloat()).coerceIn(0f, 1f)
+        val percent = ((safeUsedMs.toDouble() / goalMs.toDouble()) * 100.0).toInt().coerceAtLeast(0)
+        val over = safeUsedMs > goalMs
+        val deltaMs = kotlin.math.abs(goalMs - safeUsedMs)
+        val usedLabel = formatDuration(safeUsedMs)
+        val goalLabel = formatDuration(goalMs)
+        val statusLabel = if (over) {
+            "${formatDuration(deltaMs)} over budget"
+        } else {
+            "${formatDuration(deltaMs)} left today"
+        }
+        return ScreenTimeBudgetSummary(
+            usedMs = safeUsedMs,
+            goalMs = goalMs,
+            ratio = ratio,
+            percent = percent,
+            isOverBudget = over,
+            usedLabel = usedLabel,
+            goalLabel = goalLabel,
+            statusLabel = statusLabel
+        )
+    }
+
+    fun formatDuration(ms: Long): String {
+        val totalMinutes = (ms.coerceAtLeast(0L) / 60_000L)
+        val hours = totalMinutes / 60L
+        val mins = totalMinutes % 60L
+        return when {
+            hours > 0L && mins > 0L -> "${hours}h ${mins}m"
+            hours > 0L -> "${hours}h"
+            else -> "${mins}m"
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 9. Priority Contacts Config & Codec (Build 12)
+// ---------------------------------------------------------------------------
+
+internal data class PriorityContactEntry(
+    val id: String,
+    val name: String,
+    val phone: String = "",
+    val email: String = "",
+    val badge: String = "",
+    val accentIndex: Int = 0
+) {
+    val initials: String
+        get() {
+            val words = name.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+            return when {
+                words.isEmpty() -> "?"
+                words.size == 1 -> words[0].take(2).uppercase(Locale.US)
+                else -> "${words[0].first()}${words[1].first()}".uppercase(Locale.US)
+            }
+        }
+}
+
+internal data class PriorityContactsConfig(
+    val contacts: List<PriorityContactEntry> = emptyList(),
+    val directCall: Boolean = false
+) {
+    fun addOrUpdate(
+        name: String,
+        phone: String = "",
+        email: String = "",
+        badge: String = "",
+        existingId: String? = null
+    ): PriorityContactsConfig {
+        val cleanName = name.trim().take(32)
+        val cleanPhone = phone.trim().take(28)
+        val cleanEmail = email.trim().take(64)
+        val cleanBadge = badge.trim().take(16)
+        if (cleanName.isEmpty() || (cleanPhone.isEmpty() && cleanEmail.isEmpty())) return this
+        if (existingId != null) {
+            return copy(
+                contacts = contacts.map {
+                    if (it.id == existingId) {
+                        it.copy(name = cleanName, phone = cleanPhone, email = cleanEmail, badge = cleanBadge)
+                    } else it
+                }
+            )
+        }
+        if (contacts.size >= MAX_CONTACTS) return this
+        return copy(
+            contacts = contacts + PriorityContactEntry(
+                id = "pc_${UUID.randomUUID().toString().take(8)}",
+                name = cleanName,
+                phone = cleanPhone,
+                email = cleanEmail,
+                badge = cleanBadge,
+                accentIndex = contacts.size % 6
+            )
+        )
+    }
+
+    fun removeContact(id: String): PriorityContactsConfig =
+        copy(contacts = contacts.filterNot { it.id == id })
+
+    fun encode(): String {
+        val entriesEncoded = contacts.take(MAX_CONTACTS).joinToString(";") { c ->
+            listOf(
+                WidgetCodec.enc(c.id),
+                WidgetCodec.enc(c.name),
+                WidgetCodec.enc(c.phone),
+                WidgetCodec.enc(c.email),
+                WidgetCodec.enc(c.badge),
+                c.accentIndex.toString()
+            ).joinToString("~")
+        }
+        return "v1|${if (directCall) "1" else "0"}|$entriesEncoded"
+    }
+
+    companion object {
+        const val MAX_CONTACTS = 6
+
+        fun decode(raw: String?): PriorityContactsConfig {
+            if (raw.isNullOrBlank()) return PriorityContactsConfig()
+            val parts = raw.split('|', limit = 3)
+            if (parts.size < 3 || parts[0] != "v1") return PriorityContactsConfig()
+            val direct = parts[1] == "1"
+            val list = if (parts[2].isBlank()) emptyList() else {
+                parts[2].split(';')
+                    .filter { it.isNotBlank() }
+                    .mapIndexedNotNull { idx, chunk ->
+                        val f = chunk.split('~', limit = 6)
+                        if (f.size < 3) return@mapIndexedNotNull null
+                        val id = WidgetCodec.dec(f[0]).takeIf { it.isNotBlank() } ?: return@mapIndexedNotNull null
+                        val name = WidgetCodec.dec(f[1]).takeIf { it.isNotBlank() } ?: return@mapIndexedNotNull null
+                        val phone = WidgetCodec.dec(f[2])
+                        val email = f.getOrNull(3)?.let { WidgetCodec.dec(it) }.orEmpty()
+                        if (phone.isBlank() && email.isBlank()) return@mapIndexedNotNull null
+                        val badge = f.getOrNull(4)?.let { WidgetCodec.dec(it) }.orEmpty()
+                        val accent = f.getOrNull(5)?.toIntOrNull() ?: (idx % 6)
+                        PriorityContactEntry(id = id, name = name, phone = phone, email = email, badge = badge, accentIndex = accent)
+                    }
+                    .take(MAX_CONTACTS)
+            }
+            return PriorityContactsConfig(contacts = list, directCall = direct)
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 10. Coffee Tracker Config, Multi-Step Undo & Teddy Celebration (Build 12)
+// ---------------------------------------------------------------------------
+
+internal data class CoffeeTapSnapshot(
+    val count: Int,
+    val lastTapEpochMs: Long
+)
+
+internal data class CoffeeEntry(
+    val id: String,
+    val label: String,
+    val count: Int = 0,
+    val lastTapEpochMs: Long = 0L,
+    val undoHistory: List<CoffeeTapSnapshot> = emptyList(),
+    val celebrateUntilEpochMs: Long = 0L
+) {
+    val canUndo: Boolean
+        get() = undoHistory.isNotEmpty() || count > 0
+
+    fun isCelebrating(nowEpochMs: Long): Boolean =
+        celebrateUntilEpochMs > nowEpochMs
+}
+
+internal data class CoffeeTrackerConfig(
+    val entries: List<CoffeeEntry> = defaultEntries()
+) {
+    fun addEntry(label: String): CoffeeTrackerConfig {
+        val clean = label.trim().take(24)
+        if (clean.isEmpty() || entries.size >= MAX_ENTRIES) return this
+        return copy(
+            entries = entries + CoffeeEntry(
+                id = "cf_${UUID.randomUUID().toString().take(8)}",
+                label = clean
+            )
+        )
+    }
+
+    fun renameEntry(id: String, label: String): CoffeeTrackerConfig {
+        val clean = label.trim().take(24)
+        if (clean.isEmpty()) return this
+        return copy(entries = entries.map { if (it.id == id) it.copy(label = clean) else it })
+    }
+
+    fun removeEntry(id: String): CoffeeTrackerConfig =
+        copy(entries = entries.filterNot { it.id == id })
+
+    fun recordTap(id: String, nowEpochMs: Long, celebrationWindowMs: Long = DEFAULT_CELEBRATION_MS): CoffeeTrackerConfig =
+        copy(
+            entries = entries.map { entry ->
+                if (entry.id != id) {
+                    // Clear celebration on other cards so only the newly tapped card celebrates.
+                    if (entry.celebrateUntilEpochMs > 0L) entry.copy(celebrateUntilEpochMs = 0L) else entry
+                } else {
+                    val snapshot = CoffeeTapSnapshot(entry.count, entry.lastTapEpochMs)
+                    val updatedHistory = (entry.undoHistory + snapshot).takeLast(MAX_UNDO_HISTORY)
+                    entry.copy(
+                        count = (entry.count + 1).coerceAtMost(9_999),
+                        lastTapEpochMs = nowEpochMs,
+                        undoHistory = updatedHistory,
+                        celebrateUntilEpochMs = nowEpochMs + celebrationWindowMs
+                    )
+                }
+            }
+        )
+
+    fun undoTap(id: String): CoffeeTrackerConfig =
+        copy(
+            entries = entries.map { entry ->
+                if (entry.id != id) entry
+                else if (entry.undoHistory.isNotEmpty()) {
+                    val prev = entry.undoHistory.last()
+                    entry.copy(
+                        count = prev.count.coerceAtLeast(0),
+                        lastTapEpochMs = prev.lastTapEpochMs.coerceAtLeast(0L),
+                        undoHistory = entry.undoHistory.dropLast(1),
+                        celebrateUntilEpochMs = 0L
+                    )
+                } else if (entry.count > 0) {
+                    entry.copy(
+                        count = entry.count - 1,
+                        lastTapEpochMs = if (entry.count - 1 == 0) 0L else entry.lastTapEpochMs,
+                        celebrateUntilEpochMs = 0L
+                    )
+                } else {
+                    entry.copy(celebrateUntilEpochMs = 0L)
+                }
+            }
+        )
+
+    fun clearCelebrations(): CoffeeTrackerConfig =
+        copy(entries = entries.map { if (it.celebrateUntilEpochMs > 0L) it.copy(celebrateUntilEpochMs = 0L) else it })
+
+    fun resetAllCounts(): CoffeeTrackerConfig =
+        copy(
+            entries = entries.map {
+                it.copy(count = 0, lastTapEpochMs = 0L, undoHistory = emptyList(), celebrateUntilEpochMs = 0L)
+            }
+        )
+
+    fun encode(): String {
+        val serialized = entries.take(MAX_ENTRIES).joinToString(";") { entry ->
+            val hist = entry.undoHistory.takeLast(MAX_UNDO_HISTORY)
+                .joinToString(",") { "${it.count}:${it.lastTapEpochMs}" }
+            listOf(
+                WidgetCodec.enc(entry.id),
+                WidgetCodec.enc(entry.label),
+                entry.count.toString(),
+                entry.lastTapEpochMs.toString(),
+                WidgetCodec.enc(hist),
+                entry.celebrateUntilEpochMs.toString()
+            ).joinToString("~")
+        }
+        return "v1|$serialized"
+    }
+
+    companion object {
+        const val MAX_ENTRIES = 6
+        const val MAX_UNDO_HISTORY = 12
+        const val DEFAULT_CELEBRATION_MS = 3_000L
+
+        fun defaultEntries(): List<CoffeeEntry> = listOf(
+            CoffeeEntry(id = "cf_espresso", label = "Espresso"),
+            CoffeeEntry(id = "cf_brew", label = "House Brew")
+        )
+
+        fun decode(raw: String?): CoffeeTrackerConfig {
+            if (raw.isNullOrBlank()) return CoffeeTrackerConfig()
+            val parts = raw.split('|', limit = 2)
+            if (parts.size < 2 || parts[0] != "v1") return CoffeeTrackerConfig()
+            if (parts[1].isBlank()) return CoffeeTrackerConfig(entries = emptyList())
+            val list = parts[1].split(';')
+                .filter { it.isNotBlank() }
+                .mapNotNull { chunk ->
+                    val f = chunk.split('~', limit = 6)
+                    if (f.size < 4) return@mapNotNull null
+                    val id = WidgetCodec.dec(f[0]).takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    val label = WidgetCodec.dec(f[1]).takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    val count = f[2].toIntOrNull()?.coerceAtLeast(0) ?: 0
+                    val lastTap = f[3].toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+                    val undo = f.getOrNull(4)?.let { WidgetCodec.dec(it) }.orEmpty()
+                        .split(',')
+                        .mapNotNull { pair ->
+                            val kv = pair.split(':', limit = 2)
+                            if (kv.size != 2) return@mapNotNull null
+                            val c = kv[0].toIntOrNull() ?: return@mapNotNull null
+                            val t = kv[1].toLongOrNull() ?: return@mapNotNull null
+                            CoffeeTapSnapshot(c.coerceAtLeast(0), t.coerceAtLeast(0L))
+                        }
+                        .takeLast(MAX_UNDO_HISTORY)
+                    val celebrateUntil = f.getOrNull(5)?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+                    CoffeeEntry(
+                        id = id,
+                        label = label,
+                        count = count,
+                        lastTapEpochMs = lastTap,
+                        undoHistory = undo,
+                        celebrateUntilEpochMs = celebrateUntil
+                    )
+                }
+                .take(MAX_ENTRIES)
+            return CoffeeTrackerConfig(entries = list)
+        }
+    }
+}

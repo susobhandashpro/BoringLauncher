@@ -1,5 +1,6 @@
 package com.susobhandash.boringwidgets
 
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.content.Context
@@ -23,7 +24,11 @@ internal enum class Control(val label: String) {
     MEDIA_MUTE("Media mute"),
     MEDIA_DOWN("Media volume down"),
     MEDIA_UP("Media volume up"),
-    RINGER("Ringer mode"),
+    RINGER("Ringer cycle"),
+    RING("Ring mode"),
+    VIBRATE("Vibrate mode"),
+    SILENT("Silent mode"),
+    DND("Do Not Disturb"),
     BRIGHTNESS_DOWN("Brightness down"),
     BRIGHTNESS_UP("Brightness up"),
     AUTO_BRIGHTNESS("Adaptive brightness"),
@@ -32,8 +37,13 @@ internal enum class Control(val label: String) {
     val isBrightness: Boolean
         get() = this == BRIGHTNESS_DOWN || this == BRIGHTNESS_UP || this == AUTO_BRIGHTNESS
 
+    val needsPolicyAccess: Boolean
+        get() = this == SILENT || this == DND
+
     fun supported(context: Context): Boolean = when (this) {
         TORCH -> context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_FLASH)
+        VIBRATE -> context.getSystemService(VibratorManager::class.java)
+            ?.defaultVibrator?.hasVibrator() != false
         AUTO_BRIGHTNESS -> context.getSystemService(SensorManager::class.java)
             ?.getDefaultSensor(Sensor.TYPE_LIGHT) != null && brightnessMode(context) != null
         else -> true
@@ -76,16 +86,31 @@ class ControlsProvider : LabProvider() {
                 .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val needsAccess = !Settings.System.canWrite(context)
+        val needsBrightnessAccess = !Settings.System.canWrite(context)
+        val needsDndAccess = !hasPolicyAccess(context)
         val clicks = controls.map {
             when (it) {
                 Control.TORCH -> if (it.supported(context)) torchClick(context, id) else click(context, id, it.name)
                 Control.EMPTY -> null
-                else -> if (it.isBrightness && needsAccess) PendingIntent.getActivity(
-                    context, id, Intent(context, ControlsActivity::class.java).setAction("brightness-access")
-                        .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id),
-                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-                ) else click(context, id, it.name)
+                else -> when {
+                    it.isBrightness && needsBrightnessAccess -> PendingIntent.getActivity(
+                        context,
+                        id * 31 + 1,
+                        Intent(context, ControlsActivity::class.java)
+                            .setAction("brightness-access")
+                            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id),
+                        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+                    )
+                    it.needsPolicyAccess && needsDndAccess -> PendingIntent.getActivity(
+                        context,
+                        id * 31 + 2,
+                        Intent(context, ControlsActivity::class.java)
+                            .setAction("policy-access")
+                            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id),
+                        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+                    )
+                    else -> click(context, id, it.name)
+                }
             }
         }
 
@@ -103,6 +128,7 @@ class ControlsProvider : LabProvider() {
         val error = when {
             selected == Control.TORCH -> "Flashlight is unavailable right now."
             selected.isBrightness -> changeBrightness(context, selected)
+            selected == Control.DND -> toggleDnd(context)
             else -> changeAudio(context, selected)
         }
         if (error != null) showFeedback(context, error)
@@ -150,6 +176,25 @@ private fun presentation(context: Context, audio: AudioManager?, control: Contro
             AudioManager.RINGER_MODE_SILENT -> state("Ringer silent, change ringer mode", glyph = AudioGlyph.SILENT)
             else -> inactive("current mode unavailable")
         }
+        Control.RING -> state("Set ringer to Ring", active = audio?.ringerMode == AudioManager.RINGER_MODE_NORMAL)
+        Control.VIBRATE -> state("Set ringer to Vibrate", active = audio?.ringerMode == AudioManager.RINGER_MODE_VIBRATE)
+        Control.SILENT -> {
+            if (!hasPolicyAccess(context)) {
+                ControlPresentation(control, "${control.label}, tap to enable DND access", ControlMode.ACCESS)
+            } else {
+                state("Set ringer to Silent", active = audio?.ringerMode == AudioManager.RINGER_MODE_SILENT)
+            }
+        }
+        Control.DND -> {
+            if (!hasPolicyAccess(context)) {
+                ControlPresentation(control, "${control.label}, tap to enable DND access", ControlMode.ACCESS)
+            } else {
+                val nm = context.getSystemService(NotificationManager::class.java)
+                val filter = nm?.currentInterruptionFilter ?: NotificationManager.INTERRUPTION_FILTER_ALL
+                val on = filter != NotificationManager.INTERRUPTION_FILTER_ALL
+                state(if (on) "Do Not Disturb on, turn off" else "Do Not Disturb off, turn on", active = on)
+            }
+        }
         Control.AUTO_BRIGHTNESS -> {
             if (!Settings.System.canWrite(context)) return ControlPresentation(control, "${control.label}, tap to enable brightness access", ControlMode.ACCESS)
             val automatic = brightnessMode(context) == Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC
@@ -172,11 +217,16 @@ private fun AudioManager.mediaMuted(): Boolean =
 private fun changeAudio(context: Context, control: Control): String? {
     val audio = context.getSystemService(AudioManager::class.java) ?: return "Audio controls are unavailable."
     val stream = AudioManager.STREAM_MUSIC
-    if (control != Control.RINGER && audio.isVolumeFixed) return "This device uses fixed volume."
+    if (control !in setOf(Control.RINGER, Control.RING, Control.VIBRATE, Control.SILENT) && audio.isVolumeFixed) {
+        return "This device uses fixed volume."
+    }
 
     return try {
         when (control) {
             Control.RINGER -> cycleRinger(context, audio)
+            Control.RING -> setDirectRinger(audio, AudioManager.RINGER_MODE_NORMAL, context)
+            Control.VIBRATE -> setDirectRinger(audio, AudioManager.RINGER_MODE_VIBRATE, context)
+            Control.SILENT -> setDirectRinger(audio, AudioManager.RINGER_MODE_SILENT, context)
             Control.MEDIA_MUTE -> {
                 val muted = audio.mediaMuted()
                 audio.adjustStreamVolume(stream, if (muted) AudioManager.ADJUST_UNMUTE else AudioManager.ADJUST_MUTE, 0)
@@ -193,9 +243,50 @@ private fun changeAudio(context: Context, control: Control): String? {
             else -> null
         }
     } catch (_: SecurityException) {
-        "Android audio policy blocked this change."
+        if (!hasPolicyAccess(context)) "Allow Do Not Disturb access in grid settings first."
+        else "Android audio policy blocked this change."
     } finally {
         audioUpdated(context)
+    }
+}
+
+internal fun hasPolicyAccess(context: Context): Boolean =
+    runCatching { context.getSystemService(NotificationManager::class.java)?.isNotificationPolicyAccessGranted == true }
+        .getOrDefault(false)
+
+private fun setDirectRinger(context: Context, target: Int): String? {
+    val audio = context.getSystemService(AudioManager::class.java) ?: return "Audio unavailable."
+    return setDirectRinger(audio, target, context)
+}
+
+private fun setDirectRinger(audio: AudioManager, target: Int, context: Context): String? {
+    if (target == AudioManager.RINGER_MODE_SILENT && !hasPolicyAccess(context)) {
+        return "Allow Do Not Disturb access in grid settings first."
+    }
+    audio.ringerMode = target
+    if (target == AudioManager.RINGER_MODE_NORMAL) {
+        val now = audio.getStreamVolume(AudioManager.STREAM_RING)
+        val min = runCatching { audio.getStreamMinVolume(AudioManager.STREAM_RING) }.getOrDefault(0)
+        if (now <= min) {
+            val max = audio.getStreamMaxVolume(AudioManager.STREAM_RING).coerceAtLeast(1)
+            runCatching { audio.setStreamVolume(AudioManager.STREAM_RING, 1.coerceAtMost(max), 0) }
+        }
+    }
+    return if (audio.ringerMode == target) null else "Android kept the current ringer mode."
+}
+
+private fun toggleDnd(context: Context): String? {
+    if (!hasPolicyAccess(context)) return "Allow Do Not Disturb access in grid settings first."
+    val nm = context.getSystemService(NotificationManager::class.java) ?: return "Notification manager unavailable."
+    val active = nm.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL
+    val next = if (active) NotificationManager.INTERRUPTION_FILTER_ALL else NotificationManager.INTERRUPTION_FILTER_PRIORITY
+    return try {
+        nm.setInterruptionFilter(next)
+        null
+    } catch (_: SecurityException) {
+        "Allow Do Not Disturb access in grid settings first."
+    } finally {
+        refresh(context, ControlsProvider::class.java)
     }
 }
 

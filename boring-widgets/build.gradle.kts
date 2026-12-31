@@ -13,8 +13,8 @@ android {
         applicationId = "com.susobhandash.boringwidgets"
         minSdk = 34
         targetSdk = 36
-        versionCode = 11
-        versionName = "0.11.0"
+        versionCode = 13
+        versionName = "0.13.0"
     }
 
     buildFeatures {
@@ -90,6 +90,7 @@ dependencies {
     implementation(libs.material.icons)
 
     implementation(libs.coroutines.android)
+    implementation(libs.work)
 
     testImplementation(libs.junit)
 }

@@ -6,10 +6,16 @@
     <uses-permission android:name="android.permission.BIND_APPWIDGET" tools:ignore="ProtectedPermissions"/>
     <uses-permission android:name="android.permission.READ_CALENDAR"/>
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY"/>
+    <uses-permission android:name="android.permission.CALL_PHONE"/>
     <queries>
         <intent><action android:name="android.intent.action.SHOW_ALARMS"/></intent>
         <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.HOME"/></intent>
         <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent>
+        <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="https"/></intent>
+        <intent><action android:name="android.intent.action.DIAL"/></intent>
+        <intent><action android:name="android.intent.action.SENDTO"/><data android:scheme="mailto"/></intent>
+        <intent><action android:name="android.intent.action.SENDTO"/><data android:scheme="smsto"/></intent>
     </queries>
     <application android:label="BoringWidgets" android:allowBackup="false" android:icon="@drawable/face"
         android:theme="@android:style/Theme.Material.NoActionBar">
@@ -37,6 +43,29 @@
             android:windowSoftInputMode="adjustResize" android:exported="false"/>
         <activity android:name=".CalendarPermissionActivity"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" android:exported="false"/>
+        <activity android:name=".PhotoSliderActivity" android:theme="@style/WidgetEditor"
+            android:windowSoftInputMode="adjustResize" android:exported="false"/>
+        <activity android:name=".PhotoViewerActivity" android:theme="@style/WidgetEditor"
+            android:exported="false"/>
+        <activity android:name=".LinkNotesActivity" android:theme="@style/WidgetEditor"
+            android:windowSoftInputMode="adjustResize" android:exported="false"/>
+        <activity android:name=".LinkNotesActionActivity"
+            android:theme="@android:style/Theme.NoDisplay" android:exported="false"/>
+        <activity android:name=".ShareLinkActivity"
+            android:label="Save to Link Notes"
+            android:theme="@style/WidgetEditor"
+            android:windowSoftInputMode="adjustResize"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="text/plain"/>
+            </intent-filter>
+        </activity>
+        <activity android:name=".ContactsActivity" android:theme="@style/WidgetEditor"
+            android:windowSoftInputMode="adjustResize" android:exported="false"/>
+        <activity android:name=".CoffeeActivity" android:theme="@style/WidgetEditor"
+            android:windowSoftInputMode="adjustResize" android:exported="false"/>
         <receiver android:name=".WidgetUpgrade" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
@@ -103,6 +132,26 @@
         <receiver android:name=".QuoteProvider" android:label="Daily quote" android:exported="false">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/day_quote"/>
+        </receiver>
+        <receiver android:name=".PhotoSliderProvider" android:label="Photo slider" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/photo_slider"/>
+        </receiver>
+        <receiver android:name=".LinkNotesProvider" android:label="Link notes" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/link_notes"/>
+        </receiver>
+        <receiver android:name=".ScreenTimeProvider" android:label="Screen-time budget" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/screen_time"/>
+        </receiver>
+        <receiver android:name=".ContactsProvider" android:label="Priority contacts" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/contacts"/>
+        </receiver>
+        <receiver android:name=".CoffeeProvider" android:label="Coffee tracker" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/coffee"/>
         </receiver>
     </application>
 </manifest>

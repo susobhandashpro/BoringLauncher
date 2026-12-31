@@ -3,7 +3,7 @@
 This repository contains an offline, privacy-first Android 14+ customization ecosystem built in Kotlin & Jetpack Compose:
 
 - **BoringLauncher (`:app`)** — `com.susobhandash.boringlauncher` (`v0.9.42` / Build 61): 100% offline dual-mode launcher (**Regular** + **Minimal & Focus**), interactive dial folders, camera-aware Dynamic Island Status Pill, Left Shelf, built-in widgets & Swipeable Stack, and custom themes.
-- **BoringWidgets (`:boring-widgets`)** — `com.susobhandash.boringwidgets` (`v0.11.0` / Build 11): **standalone** 100% offline Android widget suite bringing BoringLauncher's tested widgets, clocks, and self-contained theme/font engine to **any Android launcher** (HyperOS/MIUI Home, Smart Launcher, Pixel Launcher, Nova, BoringLauncher, and more).
+- **BoringWidgets (`:boring-widgets`)** — `com.susobhandash.boringwidgets` (`v0.13.0` / Build 13): **standalone** 100% offline Android widget suite bringing BoringLauncher's tested widgets, clocks, and self-contained theme/font engine to **any Android launcher** (HyperOS/MIUI Home, Smart Launcher, Pixel Launcher, Nova, BoringLauncher, and more).
 - **BoringLink (`:boring-link`)** — `com.susobhandash.boringlink` (`v0.2.0` / Build 3): standalone LAN / private-VPN companion app in this same repository for local QR pairing, clipboard/link/file handoff, opt-in notifications/DND/call alerts, and launcher sync ([docs/boringlink/README.md](./docs/boringlink/README.md)).
 
 ### Get the Builds & APKs
@@ -61,19 +61,23 @@ I started **BoringLauncher** as a personal experiment for my own daily use, pull
 
 ## Widget Features & Screenshots (`BoringWidgets` · Standalone)
 
-[`boring-widgets`](./boring-widgets) packages **12 standalone offline widgets** (`v0.11.0` / Build 11, Android 14+) that run natively inside **any Android Home launcher**:
+[`boring-widgets`](./boring-widgets) packages **17 standalone offline widgets** (`v0.13.0` / Build 13, Android 14+) that run natively inside **any Android Home launcher**:
 
 ### Highlights
 - **Cross-Launcher Theme & Font Engine:** Self-contained 6-theme cards (**Nothing**, **Minimalist**, **Material**, **Fluid Expressive**, unified **`18%` smoked Frosted** glass with high-contrast white text, **Neon**) and bundled **Doto**, **Poppins**, **Montserrat**, **Space Grotesk**, **Space Mono**, and **System** fonts rendered reliably across launchers (bypassing Android `RemoteViews` cross-package Roboto fallback), with live Compose **My Widgets** & **Discover** dashboards.
 - **16 Analog & 11 Digital Clock Faces:** Full visual parity with BoringLauncher — Analog faces (`Swiss Dial`, `Pure Dot`, `Glyph Dial`, `Bauhaus Pop`, `Aero Chrono`, `Rams Dial`, `Jelly Bloom`, `Eclipse Dial`, `Disco Gold`, `Bold Dial`, `Orbit Pop`, `Memphis Pop`, `Cushion Chrono`, `Chrono Rings`, `Skeleton Pulse`, `Radar Sweep`) and Digital faces (`Soft Digits`, `Big Stack`, `Split Bar`, `NDot Matrix` in `Doto`, `Retro 7-Seg`, `Pop Sticker`, `Cyber HUD`, `Dayline`, `Bold Day`, `Bubble Time`, `Handwritten`) with tap-to-open system Clock.
-- **Daily Productivity Suite:**
+- **Daily Productivity, Notes, Photos & Coffee:**
   - **Calendar:** Fixed 7-column layout, **Grid | Strip | Agenda** direct tabs, explicit `‹` / `›` week navigation buttons on Strip mode (avoiding launcher swipe conflicts), vivid Today & Selected highlights, bottom selected-date event bar, and compact 1-row Strip support.
   - **Habit Tracker:** Up to 8 named daily habits per widget with independent ✓ / ✕ / undo toggles, streaks, and 7-day dot history.
+  - **Coffee Tracker:** Add people or coffee types with a single text input; cards auto-arrange side-by-side when wide and stack vertically when tall; each card taps independently with last-tap time, per-card undo, and a brief teddy-holding-coffee celebration sticker.
+  - **Link Notes & Quick Notes:** Save links via Android Share (`Save to Link Notes`) or type links/quick notes in the editor, tap to open URLs directly, and copy in 1 tap.
+  - **Photo Slider:** Pick a local folder, tap left/right edges to flip photos, and open a swipeable full-screen viewer.
   - **Checklist, Tap Counter & Daily Quote:** Always-reachable `+ Add` Compose editors, UUID-preserved completions, `1×1`–`2×2` Tap Counter, and 30 curated quotes + custom mantras.
-- **Controls, Media, Insights & Swipeable Stack:**
-  - **Volume Slider** & **Control Grid:** Direct Media/Ring levels, step buttons, Torch, Ringer cycle, and Brightness controls scaling down to `1×1` / `2×1` bars.
+- **Controls, Contacts, Budget, Media, Insights & Stack:**
+  - **Volume Slider** & **Control Grid:** Direct Media/Ring levels, step buttons, Torch, Ringer cycle, direct Ring/Vibrate/Silent/DND quick toggles, and Brightness controls scaling down to `1×1` / `2×1` bars.
+  - **Priority Contacts:** Pick or enter contacts with direct 1-tap Call/Dial, SMS, and Email buttons on the Home widget.
+  - **Screen-Time Budget & Usage Insights:** Today's foreground usage vs. daily goal gauge alongside multi-tab `Time` / `Opens` / `Rhythm` / `Trends` 90-day local charts.
   - **Music Player:** Live playback controls, artwork/player linking without idle session hijacks, direct target app launch on card tap, and clean progress bars (`1×1`, `2×1`, up to `4×3`).
-  - **Usage Insights:** Built-in `Time` / `Opens` / `Rhythm` / `Trends` widget with local 90-day SQLite history.
   - **Widget Stack:** Compose-configured container combining **built-in BoringWidgets and installed 3rd-party Android widgets** inline on Home or in an expanded live pager.
 - **Add-Widget Drawer Previews & Compact Resizing:** Visual rounded-glass thumbnails (`previewLayout` + `previewImage`) in launcher widget pickers and compact resize support (`48dp`–`96dp`) below `2×2` (`1×1`, `1×2`, `2×1`).
 
@@ -97,7 +101,8 @@ Both **BoringLauncher** and **BoringWidgets** request optional permissions only 
 | Accessibility Service (`BoringAccessibilityService`) | BoringLauncher | **Off by default.** Optional ephemeral biometric-safe lock (`WRITE_SECURE_SETTINGS` via ADB), camera-cutout Status Pill interaction, or notification-shade pull-down (`canRetrieveWindowContent="false"`, zero screen reading) | Optional |
 | Usage Access (`PACKAGE_USAGE_STATS`) | Both | Foreground time summaries, Usage Insights widget & BoringLauncher App Lock | Optional |
 | Display Over Other Apps (`SYSTEM_ALERT_WINDOW`) | BoringLauncher | Outside-launcher App Lock PIN overlay & Status Pill overlay | Optional |
-| Notification Policy (`ACCESS_NOTIFICATION_POLICY`) | BoringLauncher | Switching ringer mode to Silent (DND) on Minimal Screen 1 | Optional |
+| Notification Policy (`ACCESS_NOTIFICATION_POLICY`) | Both | Switching ringer mode to Silent or toggling Do Not Disturb directly | Optional |
+| Direct Call (`CALL_PHONE`) | BoringWidgets | Optional 1-tap direct calling in Priority Contacts (defaults to dialer if ungranted) | Optional |
 | Read Calendar (`READ_CALENDAR`) | Both | Today's events / Agenda views on Left Shelf & BoringWidgets Calendar | Optional |
 | Modify System Settings (`WRITE_SETTINGS`) | BoringWidgets | Optional Dim / Bright / Auto brightness tiles in Control Grid | Optional |
 | Alarms & Reminders (`SCHEDULE_EXACT_ALARM`) | BoringWidgets | Optional minute-accurate custom-font Digital Clock updates when Notification Access is off | Optional |

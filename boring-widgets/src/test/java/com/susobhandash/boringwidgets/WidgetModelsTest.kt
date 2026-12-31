@@ -316,6 +316,103 @@ class WidgetModelsTest {
         )
     }
 
+    @Test
+    fun coffeeTracker_tapsTimestampsMultiStepUndoCelebrationAndRoundTrip() {
+        var cfg = CoffeeTrackerConfig()
+        assertEquals(2, cfg.entries.size)
+        cfg = cfg.addEntry("Alex")
+        assertEquals(3, cfg.entries.size)
+        val alexId = cfg.entries.last().id
+
+        val t1 = 1_700_000_000_000L
+        val t2 = 1_700_000_060_000L
+        cfg = cfg.recordTap(alexId, t1, celebrationWindowMs = 3_000L)
+        var alex = cfg.entries.last()
+        assertEquals(1, alex.count)
+        assertEquals(t1, alex.lastTapEpochMs)
+        assertTrue(alex.isCelebrating(t1 + 1_500L))
+        assertFalse(alex.isCelebrating(t1 + 3_500L))
+
+        cfg = cfg.recordTap(alexId, t2, celebrationWindowMs = 3_000L)
+        alex = cfg.entries.last()
+        assertEquals(2, alex.count)
+        assertEquals(t2, alex.lastTapEpochMs)
+
+        // Undo second tap restores count=1 and exact previous timestamp t1
+        cfg = cfg.undoTap(alexId)
+        alex = cfg.entries.last()
+        assertEquals(1, alex.count)
+        assertEquals(t1, alex.lastTapEpochMs)
+        assertFalse(alex.isCelebrating(t2))
+
+        // Encode / decode round-trip preserves counts, timestamps, and undo history
+        val decoded = CoffeeTrackerConfig.decode(cfg.encode())
+        val decodedAlex = decoded.entries.last()
+        assertEquals("Alex", decodedAlex.label)
+        assertEquals(1, decodedAlex.count)
+        assertEquals(t1, decodedAlex.lastTapEpochMs)
+        assertTrue(decodedAlex.canUndo)
+
+        // Undo back to 0 clears timestamp
+        val backToZero = decoded.undoTap(alexId).entries.last()
+        assertEquals(0, backToZero.count)
+        assertEquals(0L, backToZero.lastTapEpochMs)
+        assertFalse(backToZero.canUndo)
+    }
+
+    @Test
+    fun linkNotes_screenTimeBudget_contacts_photoSlider_andControlsModels() {
+        // Link Notes: URL extraction, upsert deduplication, quick note, and round-trip
+        val url = LinkNotesCodec.extractHttpUrl("Check this out: https://developer.android.com/widgets.")
+        assertEquals("https://developer.android.com/widgets", url)
+        var notes = LinkNotesCodec.upsert(emptyList(), "", url, "Pinned article")
+        notes = LinkNotesCodec.upsert(notes, "Shopping note", null, "Coffee beans & milk")
+        assertEquals(2, notes.size)
+        val parsedNotes = LinkNotesCodec.decode(LinkNotesCodec.encode(notes))
+        assertEquals(2, parsedNotes.size)
+        assertEquals("Shopping note", parsedNotes[0].title)
+        assertFalse(parsedNotes[0].hasDirectUrl)
+        assertTrue(parsedNotes[1].hasDirectUrl)
+
+        // Screen-Time Budget
+        val under = ScreenTimeBudgetCalculator.compute(95L * 60_000L, 180)
+        assertFalse(under.isOverBudget)
+        assertEquals("1h 35m", under.usedLabel)
+        assertEquals("3h", under.goalLabel)
+        assertEquals("1h 25m left today", under.statusLabel)
+
+        val over = ScreenTimeBudgetCalculator.compute(200L * 60_000L, 180)
+        assertTrue(over.isOverBudget)
+        assertEquals("20m over budget", over.statusLabel)
+
+        // Priority Contacts
+        var contacts = PriorityContactsConfig()
+            .addOrUpdate("Maya Lin", "+15550100", "maya@example.com", "Family")
+            .addOrUpdate("Alex", "", "alex@example.com", "Work")
+        assertEquals(2, contacts.contacts.size)
+        assertEquals("ML", contacts.contacts[0].initials)
+        val decodedContacts = PriorityContactsConfig.decode(contacts.encode())
+        assertEquals("maya@example.com", decodedContacts.contacts[0].email)
+        contacts = decodedContacts.removeContact(decodedContacts.contacts[0].id)
+        assertEquals(1, contacts.contacts.size)
+
+        // Photo Slider wraparound & codec
+        assertEquals(4, PhotoSliderConfig.wrapIndex(0, -1, 5))
+        assertEquals(0, PhotoSliderConfig.wrapIndex(4, +1, 5))
+        val photoCfg = PhotoSliderConfig(folderUri = "content://tree/123", folderName = "Trips", intervalMinutes = 30, currentIndex = 2)
+        val decodedPhoto = PhotoSliderConfig.decode(photoCfg.encode())
+        assertEquals("Trips", decodedPhoto.folderName)
+        assertEquals(30, decodedPhoto.intervalMinutes)
+        assertEquals(2, decodedPhoto.currentIndex)
+
+        // Control Grid expanded quick toggles
+        assertTrue(Control.SILENT.needsPolicyAccess)
+        assertTrue(Control.DND.needsPolicyAccess)
+        assertFalse(Control.RING.needsPolicyAccess)
+        assertFalse(Control.VIBRATE.needsPolicyAccess)
+        assertEquals(Control.DND, Control.parse("DND"))
+    }
+
     private class InMemorySharedPreferences : android.content.SharedPreferences {
         private val data = linkedMapOf<String, Any?>()
 
