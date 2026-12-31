@@ -1,5 +1,8 @@
 # BoringLauncher — Next Build & Phase Checklist
 
+> **BoringWidgets · 30 December 2026** — [Gemini handoff](BORING_WIDGETS_GEMINI_HANDOFF.md). Build 7 is installed with open owner-reported defects. Continue in the existing BoringWidgets worktree. The standalone module is untracked. Build 8 has not started.
+
+
 Living backlog for upcoming builds. Add items here as you test on your device, and select which items to tackle at the start of the next build.
 
 ---
@@ -1149,3 +1152,112 @@ Known limitation — System heads-up banners can crowd the Pill highlight.
   - Remote media control handoff (`Play/Pause/Next` across paired devices) and experimental hotspot/tethering prompt helper.
   - Multi-tablet soak check (**OnePlus Pad Go / OxygenOS**, **Xiaomi tablet / HyperOS**) for OEM keep-alive reliability.
   - Public GitHub release housekeeping: add open-source `LICENSE`, verify GitHub Actions `KEYSTORE_*` secrets, and tag dual-APK release (`BoringLauncher` + `BoringLink`).
+
+## BoringWidgets feasibility lab (independent APK)
+- [x] Isolate offline app, verify APK and preserve launcher and BoringLink.
+- [x] Build and install v0.1.0 (1) on Pixel 8 with rotary, stack, insights, media, Swiss clock and control grid probes.
+- [ ] Owner placement and interaction checks per [lab matrix](BORING_WIDGETS_FEASIBILITY.md). Prioritize rotary, stack and Insights.
+- [ ] Compare across hosts, continue budget, remaining faces, media, controls, six themes and portable widgets. Exclude Next Wallpaper. No release.
+- [x] Owner Build 1 QA on Pixel 8: dial rotates in popup only, Insights looks close to launcher, grid opens system controls. No full parity or stack acceptance inferred.
+- [x] Media: choose a default player per widget. Launch it on empty state or any non-transport tap, including artwork and artist. Keep session switching separate from those taps.
+- [x] Owner superseded popup and angular zones with direct segmented volume slider. Configurable direct grid controls implemented.
+- [ ] Stack parity (owner clarification): swipe left/right between full widget pages on Home. Vertical StackView and saved tabs do not satisfy this requirement.
+- [ ] Let the user choose, add, reorder and remove widgets per stack, including installed third-party Android widgets as in BoringLauncher. Preserve child interactions and configuration. Fixed sample cards do not satisfy this requirement. Verify gesture ownership and hosting separately before proposing compromises.
+
+## BoringWidgets Build 2
+- [x] Investigate Glass Widgets and Everything Widgets interactions, horizontal paging and third-party hosting.
+- [x] Replace popup dial with tap slider if standard widgets cannot rotate. Direct controls only with icons and per-instance configuration.
+- [x] Implement owner QA default media app and investigate user-composed stacks. Preserve existing providers, launcher and Link. Owner runs QA.
+- [x] Build 2 compiled and installed in place on Pixel 8. No permission grants or runtime QA performed.
+- [ ] Compare expanded widget host with inline rendering, third-party updates, launch handling, resize, removal, two stacks and gesture ownership. Home horizontal parity remains open.
+- [ ] Owner verify slider endpoints, direct grid actions, default player and existing placements.
+- [x] Build 2 owner QA on Pixel 8 confirmed direct volume taps, flashlight, mute, ringer, default music app launch, adding Spotify and Calendar, and horizontal swipe in expanded view.
+- [ ] Inline chevrons appeared to work. Verify child actions and freshness separately. Horizontal swipe on Home did not work in this check. Next phase under discussion.
+
+## BoringWidgets Build 3 · Nothing
+- [x] Shared visual language independent of state and Android action handling. Keep other styles extensible and other widgets unchanged.
+- [x] Redesign Volume Slider, Control Grid and Music Player with Nothing typography, tactile controls and responsive states. Preserve Build 2 click behavior, settings, identity and offline operation.
+- [x] Package and inspect v0.3.0 (3). Keep device and visual acceptance separate.
+- [x] Pixel 8 installation only. Build 2 hash matched, Android package manager confirmed code 3.
+- [ ] Owner review of compact/wide slider, three/six grid slots, idle and active media, controls, text scaling and existing placements. See Build 3 in BORING_WIDGETS_FEASIBILITY.md.
+- [x] Build 3 Pixel 8 visual review requested by owner. Compared original Home page and adjacent standalone Usage Insights. Returned to original page.
+- [x] Owner feedback: use Usage Insights as visual benchmark, improve clock/date integration, give Media/Ring more space and refine stack navigation. Review volume proportions, player hierarchy and grid settings treatment together.
+
+## BoringWidgets Build 4 · visual alignment
+- [x] Refine volume, grid, player, Swiss clock and stack against the Pixel 8 Usage Insights reference. Preserve interactions, binding and preferences.
+- [x] Keep Usage Insights untouched and compare source hashes before and after.
+- [x] Build and install v0.4.0 (4) on Pixel 8 in place. Owner does QA.
+- [ ] Owner QA on existing Pixel 8 placements, resizing, active media, controls, clock and stack navigation.
+
+## BoringWidgets Build 5 · responsive layouts and brightness
+- [x] Guide brightness access and handle adaptive mode explicitly.
+- [x] Reflow all five layouts across compact and large placements. Preserve Insights.
+- [x] Assemble, verify package and install only on Pixel 8.
+- [ ] Owner QA on both pages.
+
+## BoringWidgets Build 6 · confirmed request
+- [x] Tap anywhere on the standalone Clock widget, including the date, to open the system Clock app. Cover all sizes and face variants. Keep face selection separate from the primary tap. Handle a missing Clock app gracefully.
+- [x] Eight faces in the same Analog Clock, date, seconds, numerals and light/dark options.
+- [x] Nothing, Minimalist and Material per placement with preview, accent, surface and opacity. Preserve Usage Insights.
+- [x] Assemble and verify Build 6 and update Pixel 8 in place.
+- [ ] Owner QA for both pages, brightness, configuration and clock launch.
+- [x] Package standard optional configuration, in-app editor and legacy host bounds support.
+- [ ] Cross-launcher acceptance on Pixel Launcher and a third-party host, including stack and resize.
+
+## BoringWidgets Build 7 · gallery, clock faces and everyday widgets
+
+Checked items record delivery only. See owner QA below for failed flows and outstanding acceptance.
+
+- [x] Owner confirmed all three themes work. Reviewed the open Pixel 8 Widget Lab screen and BoringLauncher clock source. Other Build 6 QA remains open.
+- [x] Replace the long Widget Lab dashboard with My Widgets and a separate Discover gallery. Show a visual preview per placement, with a short name and theme or face. Open the editor by tapping the preview. Differentiate duplicates without requiring a widget ID.
+- [x] Group appearance and widget actions in one detail view, including stack contents and default player. Move build, IDs and dimensions to details. Show setup and permissions when relevant. Preserve access to existing settings, privacy controls and launcher-specific placement guidance.
+- [x] Redesign all eight faces using the actual BoringLauncher renderers as reference. Match distinct dial composition, hands, markers, colour and numeral defaults. Examples include four dots on Pure Dot, quadrant blocks and geometric markers on Bauhaus Pop, and the Aero Chrono reticle. Show complete faces with hands in the picker.
+- [x] Keep one Analog Clock provider, per-placement choices, Clock tap, host timekeeping, all three themes, responsive sizing and cross-launcher support. Leave Usage Insights unchanged.
+- [x] Retain planned Digital Clock with multiple faces, Calendar and agenda, Checklist, Habit Tracker, Tap Counter and Daily Quote.
+- [x] Reviewed launcher picker, restored carousel, verified package and updated Pixel 8 to code 7.
+- [ ] Owner QA of gallery, placement actions, all six additions and clock faces side by side in the same theme at compact and large sizes. Cross-launcher checks remain open.
+
+## Build 7 owner QA · next fixes
+- [ ] Placement P0. BoringLauncher LauncherWidgetHost.kt passes pixel minWidth/minHeight to WidgetFootprintCalculator.kt as dp. Address in a separate launcher change, prefer valid targetCellWidth/Height and density-correct fallback, respect grid bounds. Verify actual default footprint, current-page placement when space exists, resize and other launchers. Preserve existing placements and BoringLink.
+- [x] Calendar. Replace padded text with seven fixed weekday columns. Check different week starts, 4–6 weeks, font scales and small placements. Enable agenda should directly guide permission and show events on success, with clear denial and empty states. *(Implementation & unit tests delivered in Build 8; Pixel 8 runtime verification pending install/QA.)*
+- [x] Checklist. Keep Add task reachable even when full. Direct entry with one save, refresh and reveal new task. Preserve checked state and support editing. *(Implementation & unit tests delivered in Build 8; Pixel 8 runtime verification pending install/QA.)*
+- [x] Habit Tracker. First-use naming, labelled weekdays and explicit Complete today and Undo actions. Explain streak and distinguish today from history. *(Implementation & unit tests delivered in Build 8; Pixel 8 runtime verification pending install/QA.)*
+- [x] Music. Replace event snapshot progress with elapsed time and advancing bar during playback without tapping. Reconcile position, timestamp, speed, pause, seek, track changes and end. Stop unnecessary updates when idle. Verify without touching widget. *(Implementation & `MediaProgressCalculator` unit tests delivered in Build 8; Pixel 8 runtime verification pending install/QA.)*
+- [x] Habit Tracker. Restore BoringLauncher parity using Build51WidgetModels.kt HabitTrackerConfig and Build51Widgets.kt HabitTrackerWidgetCard and HabitManagerDialog. Up to eight named activities per placement, direct management with add, rename and remove, independent dated check, cross and unmarked states, today totals and streaks. Keep history visually distinct from today's actions. Preserve existing Build 7 name and completed dates on upgrade. Verify two habits independently, undo, rename, day rollover and compact layout. *(Implementation & unit tests delivered in Build 8; Pixel 8 runtime verification pending install/QA.)*
+
+## BoringWidgets Build 8 · launcher-parity widgets, self-contained 6-theme engine & Compose UI (v0.8.0 / code 8)
+- [x] Self-contained 6-theme engine (`Nothing`, `Minimalist`, `Material`, `Fluid`, `Frosted`, `Neon`) with `ThemePolarity` (`System Auto` / `Dark` / `Light`), `WidgetThemeDefaults`, surface drawables, and Material 3 Jetpack Compose UI (`BoringWidgetsTheme` with `Doto`, `Space Grotesk`, `Space Mono`) replacing legacy View gallery/editor screens (`MainActivity.kt`, `AppearanceActivity.kt`).
+- [x] Launcher-parity Habit Tracker (`HabitTrackerConfig` / `HabitEntry` / `HabitMark`, up to 8 named activities per placement, independent check/cross/undo, streaks, 7-day dated history distinct from today's buttons, Compose `HabitManagerActivity`, and repeat-safe Build 7 migration).
+- [x] Fixed 7-column Calendar (`CalendarGridBuilder` with locale week start, 4–6 week rows, leap years, `Month Grid` / `Day Strip` / `Month Events` up to 320 events, `OpenCalendarActivity`, and `CalendarPermissionActivity`), always-reachable Checklist `＋ Add` + direct Compose `ChecklistEditorActivity` + UUID completion, live playback `Chronometer`/`ProgressBar` `MediaProvider` + `SessionListener` bounded ticker + metadata URI artwork + idle app-icon fallback, `1×1` `CounterProvider`, 30-quote `DailyQuoteLibrary`, `NDot Matrix` `DigitalProvider`, and midnight rollover updates.
+- [x] Verified offline JUnit suite (`WidgetModelsTest`: 7/7 passed), all three offline debug assemblies (`:boring-widgets:assembleDebug`, `:app:assembleDebug`, `:boring-link:assembleDebug`), all 11 protected Insights file hashes against `.artifacts/insights-before7.csv` (0 mismatches), and `.artifacts/BoringWidgets-v0.8.0-build8-debug.apk` (`67,446,270` bytes, SHA-256 `16489BD34E15A844F3DEA70C45016B60FAF8D1B3B2AECD820B158492C705CB34`, debug v2 signer, 0 network/location permissions, 12 providers). Left `:app` (`Placement P0`) and the sibling `BoringLauncher` `main` worktree untouched.
+- [x] Verified Build 7 signer & Build 8 APK hash, then installed `BoringWidgets` `v0.8.0` (`versionCode = 8`) in place (`--user 0 -r`) on Pixel 8, preserving existing user data (`firstInstallTime=2026-12-30 12:54:19`, `lastUpdateTime=2026-12-31 00:04:29`, `READ_CALENDAR` untouched at `granted=false`).
+- [ ] Owner runtime QA on Pixel 8 of multi-habit tracking, Calendar agenda/permission flow, direct Checklist entry, live Music progress without tapping, Counter `1×1`, Quote/Digital, all 6 self-contained themes across launchers, and separate `:app` `Placement P0` work.
+
+## BoringWidgets Build 9 · Pixel 8 QA repairs, Stack inline & preview picker, fonts/theme parity (v0.9.0 / code 9)
+- [x] Fixed `InflateException: Class not allowed to be inflated android.view.View` in `day_checklist.xml`, `day_habit.xml`, and `day_quote.xml`; added direct Compose `QuoteLibraryActivity` (tapping Daily Quote opens library + saves custom quotes immediately to widget) and immediate widget updates in `HabitManagerActivity`, `ChecklistEditorActivity`, and `CalendarPermissionActivity`; added BoringLauncher pin-support check in `MainActivity` Discover.
+- [x] Fixed `CalendarProvider` + `day_calendar.xml` + `AppearanceActivity`: unlocked `DAY_STRIP` ("Strip") unconditionally even before `READ_CALENDAR` permission, replaced `#24FFFFFF` `pill_badge`/`circle_badge` with opaque `#FFFFFFFF` tint bases + added `cal_selected_outline.xml` so Today and Selected dates pop clearly, restored BoringLauncher-style 7-day Strip + selected-date event rows and bottom `cal_bottom_card` on `MONTH_GRID`.
+- [x] Fixed `Media.kt` (`selectedMediaController`) to filter phantom `state=null`/`STATE_NONE` background sessions (such as `SpotiQ Ten` / `telecom`) so linking `Spotify` shows Spotify until another real media app actively plays, and rebuilt `MediaPickerActivity` in Compose with app icons.
+- [x] Enabled inline Home widget rendering by default for Stack widgets (`HostedStack` one-time migration + `StackActivity`), and rebuilt `StackActivity` in Jetpack Compose matching `BoringWidgetsTheme` with a searchable app-grouped `StackWidgetPickerSheet` displaying live/layout/drawable widget previews.
+- [x] Copied `Poppins`, `Montserrat`, and `Space Mono Bold` fonts from `app/res/font`, updated Compose `BoringWidgetsTheme` for all 6 themes + `FontPreset` + `BoringLauncher` Doto/Grotesk/Mono role pairing, and added `@font/...` + `skin_nothing.xml` + `skin_border_*.xml` card borders across widget layouts.
+- [x] Verified offline JUnit (`WidgetModelsTest`: 7/7 passed), all 3 offline debug builds (`:boring-widgets`, `:app`, `:boring-link`), and all 11 Insights hashes (`mismatches=0`). Left `:app` (`Placement P0`) and the sibling `BoringLauncher` `main` worktree untouched.
+- [x] Verified Build 8 (`versionCode=8`), V2 signer, and Build 9 APK SHA-256 (`500C0AE0D9F9E207CFF6D733295B0EEE46A228D7D37F05E2C42CA6E5072F9D6A`), then installed `BoringWidgets` `v0.9.0` (`versionCode = 9`) in place (`--user 0 -r`) on Pixel 8 preserving user data (`firstInstallTime=2026-12-30 12:54:19`, `lastUpdateTime=2026-12-31 00:33:53`).
+- [ ] Owner runtime QA on Pixel 8 of Calendar strip/highlights/bottom events, Checklist/Daily Quote/Habit tracker add flows, Music Spotify selection, Stack inline rendering & preview picker, fonts/theme styling, and separate `:app` `Placement P0`.
+
+## BoringWidgets Build 10 · real cross-launcher bitmap fonts, true Frosted glass, Calendar Strip buttons & polish (v0.10.0 / code 10)
+- [x] Standalone `WidgetFontEngine.kt` using `android.graphics.fonts.Font.Builder` (`Doto` wght 850 / ROND 100, `Poppins`, `Montserrat`, `Space Grotesk`, `Space Mono`, `System`) to bypass Android `RemoteViews` cross-package `@font/*.ttf` Roboto fallback across all launchers, plus guaranteed OS system `TypefaceSpan`s on live `TextClock` views (`DigitalProvider`, `SwissClock`).
+- [x] Standalone `WidgetSurfaceRenderer.kt` (`DEFAULT_FROSTED_OPACITY = 34`, permission-free `WallpaperManager.getWallpaperColors(FLAG_SYSTEM)` ambient tint diffusion, `48×48` frosted micro-grain shader, diagonal sheen, and soft `0.9dp` specular gradient rim) + one-time `frosted_v10_calibrated` migration (`78` -> `34`) in `WidgetThemeDefaults`, replacing opaque `#18202C` slabs and bright uniform `#5CFFFFFF` wireframe outlines across Volume, Control Grid, Media, Calendar, Habits, Checklist, Counter, Quote, Digital/Analog Clocks, and Stack.
+- [x] Explicit `Grid` | `Strip` | `Agenda` mode selector tabs and `‹` / `›` week navigation buttons (`cal_strip_prev`, `cal_strip_next`, `cal_strip_week_label`) in `CalendarProvider` / `day_calendar.xml`, fixing launcher horizontal-swipe interception in Day Strip mode.
+- [x] Compact 3-row Habit rows (`day_habit_row.xml` / `DailyWidgets.kt` with `habit_summary_img` and `27dp` check/cross pills) eliminating bottom clipping, plus self-explanatory Compose UI subtitles, live `Aa` font preview chips, and Light/Warm/Dark preview backdrop switcher in `MainActivity.kt` / `AppearanceActivity.kt` / `WidgetComposeTheme.kt`.
+- [x] Verified offline JUnit suite (`WidgetModelsTest`: `10/10` passed, `0` skipped/failed), all 3 offline debug assemblies (`:boring-widgets:assembleDebug`, `:app:assembleDebug`, `:boring-link:assembleDebug`), all 11 protected Usage Insights file hashes (`mismatches=0`), and `.artifacts/BoringWidgets-v0.10.0-build10-debug.apk` (`67,475,538` bytes, SHA-256 `79055B5204B89DBFD0B3064E79EB7A42D9629B2DF82114A6EAEFBB97F4F55837`, `versionCode=10`, `versionName=0.10.0`, V2 signer `89efa1bb...`, zero network/location/storage permissions).
+- [x] Installed `.artifacts/BoringWidgets-v0.10.0-build10-debug.apk` in place on Pixel 8, confirmed `versionCode=10` & preserved `READ_CALENDAR: granted=true`, zero `logcat` inflation/runtime exceptions, and verified Home Pages 5–7 via ADB screenshots (real `Doto`/`Space Grotesk` typography, translucent Frosted glass surfaces with subtle gradient rims, Calendar `Grid`/`Strip`/`Agenda` + `‹ ›` tabs, and unclipped 3-row Habits). Left `:app`, `:boring-link`, and the sibling `BoringLauncher` `main` worktree untouched.
+- [ ] Owner interactive QA on Pixel 8 and third-party launcher hosts (Calendar `Strip` `‹`/`›` taps & mode tabs, Habit/Checklist/Quote/Stack add flows, and separate `:app` `Placement P0`).
+
+## BoringWidgets Build 11 · unified Frosted glass, launcher previews, sub-2×2 resize, BoringLauncher clocks & Media launch (v0.11.0 / code 11)
+- [x] Single cohesive `Frosted` style (`WidgetSurfaceRenderer.kt`, `WidgetStyle.kt`, `WidgetComposeTheme.kt`, `AppearanceActivity.kt`, `MainActivity.kt`): replaced light/dark polarity switching and grain texture on `Frosted` with one silky `18%` smoky glass (`DEFAULT_FROSTED_OPACITY = 18`, `frostedVeilAlpha` mapping `18 -> 47`, specular diagonal rim, pure `#FFFFFFFF` / `#FFE4ECF7` contrasted ink, dark-smoked `badgeContainer`/`rowContainer` pills, and one-time `frosted_v11_calibrated` migration from legacy `34`/`78`).
+- [x] Launcher "Add Widget" previews for all 12 providers: generated 12 rounded smoked-glass preview PNGs (`res/drawable-nodpi/preview_*.png`) + 12 RemoteViews-safe `@layout/preview_*.xml`, wired `android:previewLayout` & `android:previewImage` on all 11 non-Insights `res/xml/*.xml` files, and added `registerDynamicInsightsPreview` (`AppWidgetManager.setWidgetPreview` on API 35+) without modifying protected `insights.xml`.
+- [x] Sub-`2×2` resizing (`1×1`, `1×2`, `2×1`): lowered `minResizeWidth`/`minResizeHeight` (`48dp`–`96dp`) across the 11 non-Insights provider XMLs and added responsive `1×1` / `2×1` variants & compact layouts (`dial_volume_mini.xml`, `dial_volume_bar.xml`, `media_card_mini.xml`, `media_card_bar.xml`, compact `NothingGrid`, `ClockProvider`, `DigitalProvider`, compact `QuoteProvider`, compact 1-row `CalendarProvider` Strip, and `stackPageOptions` `48×36dp` floors).
+- [x] BoringLauncher clock face parity: expanded `ClockArt.kt` & `Face` to all **16** BoringLauncher analog faces (`Pure Dot`, `Glyph Dial`, `Jelly Bloom`, `Eclipse Dial`, `Disco Gold`, `Bold Dial`, `Orbit Pop`, `Memphis Pop`, `Cushion Chrono`, `Chrono Rings`, `Skeleton Pulse`, `Radar Sweep`, etc.) and added `DigitalClockRenderer.kt` + live minute/screen-on ticks (`SessionListener`, `DigitalTickReceiver`) covering all **11** BoringLauncher digital faces (`Soft Digits`, `Big Stack`, `Split Bar`, `NDot Matrix` in `Doto`, `Retro 7-Seg`, `Pop Sticker`, `Cyber HUD`, `Dayline`, `Bold Day`, `Bubble Time`, `Handwritten`) with visual face pickers in `AppearanceActivity.kt` and safe OS `<TextClock>` fallback when ticks aren't permitted.
+- [x] Music launch & duration fixes (`Media.kt`, `MediaPickerActivity.kt`, `WidgetModels.kt`): `MediaProvider` card tap binds directly to the target player launch intent (`FLAG_ACTIVITY_NEW_TASK`) with `sessionActivity` + BAL-allowed `ActivityOptions` fallback instead of failing silent trampoline BAL drops; clamped sentinel livestream durations (`> 12h`, fixing `666:59:59` on YouTube Music radio) in `MediaProgressCalculator.compute`.
+- [x] Verified offline JUnit suite (`WidgetModelsTest`: `11/11` passed, `0` skipped/failed), all 3 offline debug builds (`:boring-widgets:assembleDebug`, `:app:assembleDebug`, `:boring-link:assembleDebug`), all 11 protected Usage Insights hashes (`mismatches=0`), and `.artifacts/BoringWidgets-v0.11.0-build11-debug.apk` (`67,906,110` bytes, SHA-256 `1BE1BC6034C5BDCE87A19687E27C738451AC67AE651E6E0BECF8412A86EDB8E0`, `versionCode=11`, `versionName=0.11.0`, V2 signer `89efa1bb...`, zero network/location/storage permissions).
+- [x] Installed `.artifacts/BoringWidgets-v0.11.0-build11-debug.apk` in place on Xiaomi Pad 7 (HyperOS `OS3.0` / Android 16), verified `versionCode=11` & zero `logcat` exceptions, and visually confirmed Home Screens 2 & 3 (unified `18%` Frosted glass with high-contrast white text over galaxy wallpaper, `NDot Matrix` Doto digital clock, `Jelly Bloom` / `Orbit Pop` analog clocks, clean media progress, and Stack hosting a 3rd-party Google widget). Left `:app`, `:boring-link`, and the sibling `BoringLauncher` `main` worktree untouched.
+- [ ] Owner manual QA on Xiaomi Pad 7 across MIUI/HyperOS Home and Smart Launcher (`Add widget` drawer previews, `< 2×2` resize handles, tapping Music to launch YouTube Music, all 16 analog + 11 digital faces, plus separate `:app` `Placement P0`).

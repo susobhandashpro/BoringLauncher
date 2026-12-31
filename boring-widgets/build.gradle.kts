@@ -1,0 +1,91 @@
+import java.util.Properties
+
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
+}
+
+android {
+    namespace = "com.susobhandash.boringwidgets"
+    compileSdk = 37
+
+    defaultConfig {
+        applicationId = "com.susobhandash.boringwidgets"
+        minSdk = 34
+        targetSdk = 36
+        versionCode = 11
+        versionName = "0.11.0"
+    }
+
+    buildFeatures {
+        compose = true
+    }
+
+    signingConfigs {
+        create("release") {
+            val propsFile = rootProject.file("keystore.properties")
+            val props = Properties()
+            if (propsFile.exists()) {
+                propsFile.inputStream().use { props.load(it) }
+            }
+            val storePath = props.getProperty("storeFile") ?: System.getenv("ANDROID_KEYSTORE_PATH")
+            if (!storePath.isNullOrBlank()) {
+                storeFile = file(storePath)
+                storePassword = props.getProperty("storePassword") ?: System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = props.getProperty("keyAlias") ?: System.getenv("ANDROID_KEYSTORE_ALIAS")
+                keyPassword = props.getProperty("keyPassword") ?: System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            val releaseSigning = signingConfigs.getByName("release")
+            if (releaseSigning.storeFile != null) {
+                signingConfig = releaseSigning
+            }
+            isMinifyEnabled = false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    packaging {
+        resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+    }
+
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
+}
+
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        val isSigned = android.signingConfigs.getByName("release").storeFile != null
+        val apkName = if (isSigned) "BoringWidgets.apk" else "BoringWidgets-unsigned.apk"
+        variant.outputs.forEach { output ->
+            output.outputFileName.set(apkName)
+        }
+    }
+}
+
+dependencies {
+    implementation(project(":utility:usage-intelligence"))
+    implementation(libs.core)
+    implementation(libs.activity)
+    implementation(libs.lifecycle.runtime)
+
+    implementation(platform(libs.compose.bom))
+    implementation(libs.compose.ui)
+    implementation(libs.compose.tooling)
+    implementation(libs.compose.animation)
+    implementation(libs.material3)
+    implementation(libs.material.icons)
+
+    implementation(libs.coroutines.android)
+
+    testImplementation(libs.junit)
+}

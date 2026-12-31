@@ -1,0 +1,50 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent">
+    <ImageView android:id="@+id/skin" android:layout_width="match_parent"
+        android:layout_height="match_parent" android:scaleType="fitXY"
+        android:importantForAccessibility="no"/>
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+
+        android:orientation="vertical"
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="6dp">
+
+        <include
+            layout="@layout/dial_nothing_heading"
+            android:layout_width="match_parent"
+            android:layout_height="34dp" />
+
+        <include
+            layout="@layout/dial_nothing_modes"
+            android:layout_width="match_parent"
+            android:layout_height="44dp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:gravity="center_vertical"
+            android:orientation="vertical">
+
+            <include
+                layout="@layout/dial_nothing_readout"
+                android:layout_width="match_parent"
+                android:layout_height="52dp" />
+
+            <include
+                layout="@layout/dial_nothing_meter"
+                android:layout_width="match_parent"
+                android:layout_height="36dp" />
+
+            <include
+                layout="@layout/dial_nothing_steps"
+                android:layout_width="96dp"
+                android:layout_height="44dp"
+                android:layout_gravity="center_horizontal" />
+
+        </LinearLayout>
+
+    </LinearLayout>
+</FrameLayout>

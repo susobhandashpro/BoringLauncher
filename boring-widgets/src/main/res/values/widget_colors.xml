@@ -1,0 +1,15 @@
+<resources>
+    <color name="bw_base">#171719</color>
+    <color name="bw_panel">#252529</color>
+    <color name="bw_track">#39393F</color>
+    <color name="bw_rim">#34343A</color>
+    <color name="bw_recess">#2B2B33</color>
+    <color name="bw_silver">#8C8E96</color>
+    <color name="bw_ink">#FFFFFF</color>
+    <color name="bw_secondary">#B6B6BC</color>
+    <color name="bw_accent">#D71921</color>
+    <color name="bw_blue">#73B4FF</color>
+    <color name="bw_mint">#70DBB9</color>
+    <color name="bw_rose">#FF8DB0</color>
+    <color name="bw_peach">#FFAC82</color>
+</resources>

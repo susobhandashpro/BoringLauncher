@@ -1,0 +1,108 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove"/>
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" tools:ignore="ProtectedPermissions"/>
+    <uses-permission android:name="android.permission.BIND_APPWIDGET" tools:ignore="ProtectedPermissions"/>
+    <uses-permission android:name="android.permission.READ_CALENDAR"/>
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
+    <queries>
+        <intent><action android:name="android.intent.action.SHOW_ALARMS"/></intent>
+        <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.HOME"/></intent>
+        <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent>
+    </queries>
+    <application android:label="BoringWidgets" android:allowBackup="false" android:icon="@drawable/face"
+        android:theme="@android:style/Theme.Material.NoActionBar">
+        <activity android:name=".MainActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+        <activity android:name=".AppearanceActivity" android:exported="true" android:theme="@style/WidgetEditor">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE"/></intent-filter>
+        </activity>
+        <activity android:name=".OpenClockActivity" android:exported="false" android:theme="@android:style/Theme.NoDisplay"/>
+        <activity android:name=".OpenCalendarActivity" android:exported="false" android:theme="@android:style/Theme.NoDisplay"/>
+        <activity android:name=".StackActivity" android:theme="@style/WidgetEditor"
+            android:windowSoftInputMode="adjustResize" android:exported="false"/>
+        <activity android:name=".ControlsActivity" android:theme="@style/WidgetEditor" android:exported="false"/>
+        <activity android:name=".MediaPickerActivity" android:theme="@style/WidgetEditor"
+            android:windowSoftInputMode="adjustResize" android:exported="false"/>
+        <activity android:name=".HabitManagerActivity" android:theme="@style/WidgetEditor"
+            android:windowSoftInputMode="adjustResize" android:exported="false"/>
+        <activity android:name=".ChecklistEditorActivity" android:theme="@style/WidgetEditor"
+            android:windowSoftInputMode="adjustResize" android:exported="false"/>
+        <activity android:name=".QuoteLibraryActivity" android:theme="@style/WidgetEditor"
+            android:windowSoftInputMode="adjustResize" android:exported="false"/>
+        <activity android:name=".CalendarPermissionActivity"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" android:exported="false"/>
+        <receiver android:name=".WidgetUpgrade" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+                <action android:name="android.intent.action.DATE_CHANGED"/>
+                <action android:name="android.intent.action.TIME_SET"/>
+                <action android:name="android.intent.action.TIMEZONE_CHANGED"/>
+            </intent-filter>
+        </receiver>
+        <receiver android:name=".DigitalTickReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"/>
+            </intent-filter>
+        </receiver>
+        <receiver android:name=".TorchReceiver" android:exported="false"/>
+        <receiver android:name=".DialProvider" android:label="Volume slider" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/dial"/>
+        </receiver>
+        <receiver android:name=".StackProvider" android:label="Widget stack" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/stack"/>
+        </receiver>
+        <receiver android:name=".InsightsProvider" android:label="Usage insights" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/insights"/>
+        </receiver>
+        <receiver android:name=".ClockProvider" android:label="Analog clock" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/clock"/>
+        </receiver>
+        <receiver android:name=".ControlsProvider" android:label="Control grid" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/controls"/>
+        </receiver>
+        <service android:name=".SessionListener" android:exported="false"
+            android:label="BoringWidgets media controls"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter><action android:name="android.service.notification.NotificationListenerService"/></intent-filter>
+        </service>
+        <receiver android:name=".MediaProvider" android:label="Media player" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/media"/>
+        </receiver>
+        <receiver android:name=".DigitalProvider" android:label="Digital clock" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/day_digital"/>
+        </receiver>
+        <receiver android:name=".CalendarProvider" android:label="Calendar" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/day_calendar"/>
+        </receiver>
+        <receiver android:name=".ChecklistProvider" android:label="Checklist" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/day_checklist"/>
+        </receiver>
+        <receiver android:name=".HabitProvider" android:label="Habit tracker" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/day_habit"/>
+        </receiver>
+        <receiver android:name=".CounterProvider" android:label="Tap counter" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/day_counter"/>
+        </receiver>
+        <receiver android:name=".QuoteProvider" android:label="Daily quote" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/day_quote"/>
+        </receiver>
+    </application>
+</manifest>

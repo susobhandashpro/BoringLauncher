@@ -1,5 +1,8 @@
 # BoringLauncher — Project & Architecture Handoff Hub
 
+> **BoringWidgets · 30 December 2026** — [Gemini handoff](docs/BORING_WIDGETS_GEMINI_HANDOFF.md). Build 7 is installed with open owner-reported defects. Continue in the existing BoringWidgets worktree. The standalone module is untracked. Build 8 has not started.
+
+
 > Living project brief designed so any developer or new AI thread can immediately understand the app vision, tech stack, implemented builds, pending backlog, and engineering constraints.
 
 ---
@@ -377,3 +380,26 @@ Adds `:utility:link-contract` (`com.susobhandash.utilities.link`, zero permissio
 - **BoringLauncher APK (`v0.9.42` / code `61` with BoringLink bridge):** `56,306,774` bytes, SHA-256 `DEB8E9865B0F54366F408A578BF8FBA3BA7BF25967954251FB3950B4658AC529` (`89/89` app + `5/5` status-pill tests, `:app:lintVitalRelease`).
 - **BoringLink APK (`v0.2.0` / code `3`):** `59,875,092` bytes, SHA-256 `0AE94CFE9AAA07E0F246B65974DBB6D7D54945F70C2F42E12FD7073EEEAD774F` (`8/8` link-contract + `6/6` boring-link tests = `108/108` total, `:boring-link:lintVitalRelease`, matching V2 signer `133fac6d...`).
 - Installed on Pixel 6a & Pixel 8 (`user 0`); **owner confirmed setup/pairing and clipboard sharing working (`2026-12-29`)**; Phase 2 live checks pending owner review. Docs: `docs/boringlink/`.
+
+## BoringWidgets feasibility lab
+The independent offline `:boring-widgets` APK v0.1.0 (1) includes six experimental Android widgets. Installed on Pixel 8 for owner testing. [Audit, host checks and current gaps](docs/BORING_WIDGETS_FEASIBILITY.md). Launcher and BoringLink releases are unchanged.
+
+**Widget lab update v0.2.0 (2)** — Pixel 8 updated in place for owner QA. Tap volume slider, configurable direct controls, default media apps and user-composed stack experiment. Horizontal gestures are in the expanded host. Third-party inline behavior is unverified. See [Build 2 findings](docs/BORING_WIDGETS_FEASIBILITY.md).
+
+**Widget lab v0.3.0 (3)** — Volume Slider, Control Grid and Music Player now use dedicated Nothing renderers behind a shared style selection point. Pixel 8 updated in place. [Design details and pending owner checks](docs/BORING_WIDGETS_FEASIBILITY.md). Existing launcher and Link builds are unchanged.
+
+**Widget lab v0.4.0 (4)** — Five widgets now follow the Usage Insights design. Usage Insights remains unchanged. Installed on Pixel 8 for [owner QA](docs/BORING_WIDGETS_FEASIBILITY.md).
+
+**Widget lab v0.5.0 (5)** — Responsive layouts and brightness setup installed on Pixel 8. See [Build 5 and owner QA](docs/BORING_WIDGETS_FEASIBILITY.md).
+
+**Widget lab v0.6.0 (6)** — Installed on Pixel 8. Open BoringWidgets and select Customise for a placed widget. One Analog Clock includes eight faces. See [Build 6 compatibility and QA](docs/BORING_WIDGETS_FEASIBILITY.md).
+
+**BoringWidgets v0.7.0 (7)** — My widgets and Discover, revised analog faces and six added providers. Installed on Pixel 8. [Build 7 owner checks](docs/BORING_WIDGETS_FEASIBILITY.md).
+
+**BoringWidgets v0.8.0 (8)** — Rebuilt `:boring-widgets` around BoringLauncher parity: multi-activity Habit Tracker + Build 7 migration, 7-column Calendar + 3 variants + direct agenda flow, direct Checklist entry with UUID completion, live Music progress (`Chronometer` + bounded `ProgressBar` ticks), self-contained 6-theme engine across launchers, and Compose UI/editors. Offline debug assembly + `7/7` unit tests + `11/11` Insights hash checks passed; installed in place on Pixel 8 for owner QA.
+
+**BoringWidgets v0.9.0 (9)** — Resolved Build 8 owner QA issues: removed `<View>` spacers causing Checklist/Habit/Quote Home inflation failures, fixed `#24FFFFFF` tint masking on `pill_badge`/`circle_badge`, enabled unconditional Calendar Day Strip + vivid Today/Selected highlights + bottom selected-date events, added direct Compose `QuoteLibraryActivity`, filtered idle `state=null` ghost media sessions (`SpotiQ Ten`) + built Compose `MediaPickerActivity`, enabled inline Stack rendering by default + rebuilt Compose `StackActivity` with preview picker, and bundled full BoringLauncher fonts (`Poppins`, `Montserrat`, `Doto`, `Space Grotesk`, `Space Mono`) + 6-theme card borders & Compose theming. Verified offline (`7/7` tests, `11/11` Insights hashes); installed in place on Pixel 8 for owner QA.
+
+**BoringWidgets v0.10.0 (10)** — Added standalone `WidgetFontEngine` (`Font.Builder` + density-tagged bitmaps so `Doto`, `Poppins`, `Montserrat`, `Space Grotesk`, and `Space Mono` render reliably across third-party launchers without Android `RemoteViews` Roboto fallback), `WidgetSurfaceRenderer` (`DEFAULT_FROSTED_OPACITY = 34`, permission-free `WallpaperColors` ambient tint diffusion, frosted micro-grain, diagonal sheen, `0.9dp` specular gradient rim, and one-time `78 -> 34` migration), explicit `Grid` | `Strip` | `Agenda` Calendar tabs + `‹` / `›` Day Strip week navigation buttons, unclipped 3-row Habits layout, and Compose UX polish (`Aa` font chips, Light/Warm/Dark preview backdrops, quick-action pills). Offline debug builds + `10/10` unit tests + `11/11` Insights hashes verified; installed in place on Pixel 8 (`versionCode = 10`) and visually confirmed across Home screens 5–7; owner interactive QA pending.
+
+**BoringWidgets v0.11.0 (11)** — Unified `Frosted` to one grain-free `18%` smoky glass style with high-contrast white ink (no light/dark Frosted switch), added Add-Widget `previewLayout` + `previewImage` cards for all widgets (plus API 35+ dynamic preview registration for protected Insights), enabled sub-`2×2` resizing (`48dp`–`96dp`) with new `1×1`/`2×1` compact layouts, ported all **16 Analog** & **11 Digital** BoringLauncher-matching clock faces (`DigitalClockRenderer` + live `ACTION_TIME_TICK`/exact-alarm updates + visual face previews), fixed direct Music app launch on tap, and clamped `> 12h` livestream sentinel durations. Verified offline (`11/11` unit tests, `11/11` Insights hashes intact); installed in place on Xiaomi Pad 7 (`versionCode = 11`) and visually verified across Home screens 2–3 (including a 3rd-party Google YouTube widget hosted inside Stack); owner manual MIUI/Smart Launcher QA pending.

@@ -1,0 +1,31 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/media_open"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:paddingHorizontal="14dp" android:paddingVertical="6dp"
+    android:background="@drawable/surface" android:orientation="vertical">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:gravity="center_vertical">
+        <ImageView android:id="@+id/art" android:layout_width="56dp" android:layout_height="56dp"
+            android:scaleType="centerCrop" android:layout_marginEnd="12dp" android:importantForAccessibility="no"/>
+        <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:maxLines="1" android:ellipsize="end" android:textColor="#FFFFFF" android:textSize="17sp" android:textStyle="bold"/>
+            <TextView android:id="@+id/source" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:maxLines="2" android:gravity="center_vertical" android:ellipsize="end" android:textColor="#CECED3" android:textSize="13sp"/>
+        </LinearLayout>
+    </LinearLayout>
+    <ProgressBar android:id="@+id/progress" style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent" android:layout_height="8dp" android:progressTint="#FF5548"/>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="48dp">
+        <TextView android:id="@+id/prev" android:layout_width="0dp" android:layout_weight="1"
+            android:layout_height="match_parent" android:gravity="center" android:text="|◀"
+            android:textColor="#FFFFFF" android:textSize="22sp"/>
+        <TextView android:id="@+id/play" android:layout_width="0dp" android:layout_weight="1"
+            android:layout_height="match_parent" android:gravity="center" android:text="▶"
+            android:textColor="#FFFFFF" android:textSize="22sp"/>
+        <TextView android:id="@+id/next" android:layout_width="0dp" android:layout_weight="1"
+            android:layout_height="match_parent" android:gravity="center" android:text="▶|"
+            android:textColor="#FFFFFF" android:textSize="22sp"/>
+    </LinearLayout>
+</LinearLayout>
